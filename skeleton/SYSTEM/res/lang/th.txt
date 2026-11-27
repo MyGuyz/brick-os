@@ -1336,6 +1336,6 @@ Could not start	เปิดไม่ได้
 Another app is using port 8080. Close it and open this again.	มีแอปอื่นใช้พอร์ต 8080 อยู่ ปิดแอปนั้นแล้วเปิดหน้านี้ใหม่
 Still sending. Files not finished will be deleted. Leave?	ยังส่งไม่เสร็จ ไฟล์ที่ยังไม่ครบจะถูกลบ ออกเลยไหม?
 Leave WiFi Transfer?	ปิดการส่งไฟล์ไหม?
-Close WiFi Transfer? The phone can't send files until you open it again.	ปิดการส่งไฟล์ไหม? มือถือจะส่งไฟล์ไม่ได้จนกว่าจะเปิดหน้านี้อีกครั้ง
+Close WiFi Transfer? The phone can't send files until you open it again.	ปิดการส่งไฟล์ไหม? มือถือจะส่งไฟล์ไม่ได้จนกว่าจะเปิดใหม่
 Restore	คืนค่า
 Refresh	รีเฟรช
