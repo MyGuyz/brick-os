@@ -513,6 +513,9 @@ typedef struct {
 	char text[400];
 } NoteBlock;
 static NoteBlock note_blocks[NOTE_MAX];
+// the top of every text line: the page only stops on one, so a line above the view never shows its marks (ู ุ)
+#define NOTE_TOPS 400
+static int note_tops[NOTE_TOPS], note_ntops;
 
 static int note_lh(void) { return BOS_lineH(BOS_FS_SMALL); }
 static int note_indent(void) { return BOS_px(32); }
@@ -521,6 +524,7 @@ static int note_indent(void) { return BOS_px(32); }
 static int notes_layout(const char* notes, int w, int* total) {
 	int n = 0;
 	*total = 0;
+	note_ntops = 0;
 	for (const char* p = notes; *p && n < NOTE_MAX;) {
 		const char* e = strchr(p, '\n');
 		size_t len = e ? (size_t)(e - p) : strlen(p);
@@ -534,7 +538,10 @@ static int notes_layout(const char* notes, int w, int* total) {
 		} else {
 			int tw = b->kind == NOTE_BULLET ? w - note_indent() : w;
 			int weight = b->kind == NOTE_HEADING ? 700 : 400;
-			b->h = BOS_textLines(b->text, BOS_FS_SMALL, weight, tw, 99) * note_lh() + BOS_px(6);
+			int lines = BOS_textLines(b->text, BOS_FS_SMALL, weight, tw, 99);
+			for (int k = 0; k < lines && note_ntops < NOTE_TOPS; k++)
+				note_tops[note_ntops++] = *total + k * note_lh();
+			b->h = lines * note_lh() + BOS_px(6);
 		}
 		*total += b->h;
 		n++;
@@ -542,6 +549,29 @@ static int notes_layout(const char* notes, int w, int* total) {
 	while (n > 0 && note_blocks[n - 1].kind == NOTE_BLANK) // no gap at the end
 		*total -= note_blocks[--n].h;
 	return n;
+}
+
+// Where the page stops for a wanted scroll: the line top at or before it (after `from` when moving down);
+// the last stop is the first line top that shows the end
+static int notes_stop(int want, int from, int total, int view_h) {
+	int last = 0;
+	for (int i = 0; i < note_ntops; i++) {
+		last = note_tops[i];
+		if (note_tops[i] >= total - view_h)
+			break;
+	}
+	if (want >= last)
+		return last;
+	int at = 0;
+	for (int i = 0; i < note_ntops && note_tops[i] <= want; i++)
+		at = note_tops[i];
+	if (want > from && at <= from) // moving down always moves at least one line
+		for (int i = 0; i < note_ntops; i++)
+			if (note_tops[i] > from) {
+				at = note_tops[i];
+				break;
+			}
+	return at < 0 ? 0 : at;
 }
 
 // Show update info (version + every line of the release notes) with A to confirm, B to cancel; ▲▼ scroll the notes,
@@ -574,10 +604,9 @@ static int show_update_info(SDL_Surface* screen, ReleaseInfo* release) {
 				to += page;
 			if (PAD_justRepeated(BTN_L1))
 				to -= page;
-			if (to > total - view_h)
-				to = total - view_h;
 			if (to < 0)
 				to = 0;
+			to = notes_stop(to, scroll, total, view_h);
 			if (to != scroll) {
 				scroll = to;
 				dirty = true;
@@ -601,8 +630,8 @@ static int show_update_info(SDL_Surface* screen, ReleaseInfo* release) {
 		y += BOS_px(24);
 		view_top = y;
 		view_h = screen->h - BOS_px(BOS_BAR_H) - BOS_px(8) - view_top;
-		if (scroll > total - view_h)
-			scroll = total - view_h > 0 ? total - view_h : 0;
+		if (scroll > 0)
+			scroll = notes_stop(scroll, scroll, total, view_h);
 		SDL_Rect view = {0, view_top, screen->w, view_h};
 		BOS_clip(screen, &view);
 		int by = view_top - scroll;
@@ -621,7 +650,8 @@ static int show_update_info(SDL_Surface* screen, ReleaseInfo* release) {
 		}
 		BOS_clip(screen, NULL);
 		if (total > view_h) { // a scroll mark (DESIGN 5: 6 px textoff at the right)
-			int mh = view_h * view_h / total, my = view_top + (view_h - mh) * scroll / (total - view_h);
+			int mh = view_h * view_h / total, sc = scroll < total - view_h ? scroll : total - view_h;
+			int my = view_top + (view_h - mh) * sc / (total - view_h);
 			BOS_rrect(screen, screen->w - BOS_px(14), my, BOS_px(6), mh, BOS_px(3), BOS_C_TEXTOFF);
 		}
 		BosHint r[] = {{"A", I18N_text("Install")}, {"B", I18N_text("Cancel")}};
