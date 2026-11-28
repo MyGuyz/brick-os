@@ -14,41 +14,34 @@
 @media (prefers-color-scheme: light){:root{--bg:#f2f2f7;--card:#fff;--card2:#e5e5ea;--line:#d1d1d6;--text:#0b0b0d;--text2:#55555c;--off:#8e8e93;--focus:#0b0b0d;--onfocus:#fff;--primary:#0a6cff;--ok:#1a8f3c;--warn:#a26b00;--danger:#d70015}}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent;touch-action:manipulation}
 html,body{height:100%;overflow:hidden;overscroll-behavior:none;margin:0;background:var(--bg);color:var(--text);font:16px/1.4 system-ui,-apple-system,"Segoe UI","Noto Sans Thai",sans-serif}
-body{height:100dvh;display:flex;flex-direction:column;max-width:720px;margin:0 auto;-webkit-user-select:none;user-select:none}
+body{height:100dvh;display:flex;flex-direction:column;max-width:720px;margin:0 auto;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
 header{flex:none;display:flex;align-items:center;gap:10px;min-height:60px;padding:env(safe-area-inset-top) 16px 0;border-bottom:1px solid var(--line)}
 header h1{font-size:21px;margin:0;flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 header .free{font-size:13px;color:var(--text2);white-space:nowrap}
-.back{width:40px;height:40px;border-radius:20px;border:0;background:var(--card);color:var(--text);font-size:22px;line-height:1;cursor:pointer}
-main{flex:1;min-height:0;position:relative}
-.pane{position:absolute;inset:0;overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;display:flex;flex-direction:column;padding:14px 16px 16px}
-.pane[hidden]{display:none}
-.tabs{flex:none;display:grid;grid-template-columns:1fr 1fr;border-top:1px solid var(--line);padding:6px 16px calc(6px + env(safe-area-inset-bottom))}
-.tabs[hidden]{display:none}
-.tabs button{display:flex;flex-direction:column;align-items:center;gap:2px;border:0;background:none;color:var(--off);font:inherit;font-size:13px;min-height:52px;cursor:pointer;border-radius:12px}
-.tabs button svg{width:26px;height:26px}
-.tabs button.sel{color:var(--text);font-weight:600}
-.pane>*{flex-shrink:0}
+.back{width:40px;height:40px;border-radius:20px;border:0;background:var(--card);color:var(--text);font-size:22px;line-height:1;cursor:pointer;flex:none}
+.back.x{font-size:18px}
+.selall{border:0;background:none;color:var(--primary);font:inherit;font-weight:600;font-size:15px;cursor:pointer;padding:8px 0;white-space:nowrap}
+main{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;display:flex;flex-direction:column;padding:14px 16px 16px}
+main>*{flex-shrink:0}
 .grp{color:var(--text2);font-size:14px;margin:18px 0 8px}
 .sub{color:var(--text2);font-size:14px;margin:0 0 12px}
-.home{flex:1;display:grid;grid-template-rows:1fr 1fr;gap:16px;min-height:320px}
-.big{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;text-align:center;border-radius:24px;background:var(--card);border:0;color:var(--text);padding:16px;cursor:pointer;font:inherit}
-.big svg{width:56px;height:56px}
-.big b{font-size:24px}
-.big span{color:var(--text2);font-size:15px;max-width:22em}
 .list{background:var(--card);border-radius:16px;overflow:hidden}
-.row{display:flex;align-items:center;gap:12px;height:var(--row);padding:0 16px;border-top:1px solid var(--line);cursor:pointer;width:100%;background:none;border-left:0;border-right:0;border-bottom:0;color:inherit;font:inherit;text-align:left}
+.row{display:flex;align-items:center;gap:12px;height:var(--row);padding:0 8px 0 16px;border-top:1px solid var(--line);cursor:pointer;width:100%;background:none;border-left:0;border-right:0;border-bottom:0;color:inherit;font:inherit;text-align:left;outline-offset:-2px}
 .row:first-child{border-top:0}
 .row .ic{width:28px;height:28px;flex:none;color:var(--text2)}
 .row .tx{flex:1;min-width:0}
 .row .t1,.row .t2{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .row .t2{color:var(--text2);font-size:14px}
-.row .chev{color:var(--off);flex:none;width:20px;height:20px}
-.box svg{width:16px;height:16px}
+.row .t1 b{color:var(--text);font-weight:700}
+.row .chev{color:var(--off);flex:none;width:20px;height:20px;margin-right:8px}
 .thumb{width:40px;height:52px;border-radius:6px;background:var(--card2);flex:none;object-fit:cover}
+.thumb.none{display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:700;color:var(--off);overflow:hidden}
 .box{width:24px;height:24px;border-radius:7px;border:2px solid var(--off);flex:none;display:flex;align-items:center;justify-content:center}
+.box svg{width:16px;height:16px}
 .on .box{background:var(--focus);border-color:var(--focus);color:var(--onfocus)}
-.chips{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 12px}
-.chip{background:var(--card2);border-radius:999px;padding:4px 10px;font-size:13px}
+.more{width:44px;height:44px;border-radius:22px;border:0;background:none;color:var(--text2);flex:none;display:flex;align-items:center;justify-content:center;cursor:pointer;padding:0}
+.more svg{width:22px;height:22px}
+.more:active{background:var(--card2)}
 .btn{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;min-height:52px;border-radius:14px;border:0;background:var(--focus);color:var(--onfocus);font:inherit;font-weight:600;font-size:17px;cursor:pointer;padding:0 16px}
 .btn2{display:flex;align-items:center;justify-content:center;gap:6px;width:100%;min-height:52px;border-radius:14px;border:1px solid var(--line);background:var(--card);color:var(--text);font:inherit;font-weight:600;font-size:17px;cursor:pointer;padding:0 16px}
 .btn svg,.btn2 svg{width:20px;height:20px;flex:none}
@@ -56,17 +49,37 @@ main{flex:1;min-height:0;position:relative}
 .btn2.bad{color:var(--danger)}
 .btn.badfill{background:var(--danger);color:#fff}
 .btns{display:grid;grid-template-columns:auto 1fr;gap:8px}
-.btns.one{grid-template-columns:1fr}
-.gap{height:12px}
 .ok,.row .t2.ok{color:var(--ok)}.bad,.row .t2.bad{color:var(--danger)}.warn,.row .t2.warn{color:var(--warn)}
 .note{border-radius:14px;padding:12px 14px;margin:0 0 12px;font-size:14px}
 .note.bad{background:color-mix(in srgb,var(--danger) 16%,transparent)}
 .foot{position:sticky;bottom:-16px;background:var(--bg);padding:12px 0 16px;margin:auto 0 -16px}
 .foot:empty{display:none}
-.thumb.none{display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:700;color:var(--off);overflow:hidden}
-.row .ic+.tx,.row .thumb+.tx{margin-left:0}
-.row .t1 b{color:var(--text);font-weight:700}
-.row.more{justify-content:center;height:52px;color:var(--primary);font-weight:600}
+.hint{color:var(--text2);font-size:13px;text-align:center;margin:8px 0 0}
+.seg{display:grid;grid-template-columns:1fr 1fr;background:var(--card);border-radius:12px;padding:4px;margin:0 0 10px}
+.seg button{border:0;border-radius:9px;min-height:40px;background:none;color:var(--text2);font:inherit;cursor:pointer}
+.seg button.sel{background:var(--focus);color:var(--onfocus);font-weight:600}
+.pbar{display:block;height:8px;border-radius:4px;background:var(--card2);overflow:hidden}
+.pbar i{display:block;height:100%;background:var(--primary);border-radius:4px;width:0}
+.pbar.thin{height:5px;margin-top:5px}
+.pbar.ok i{background:var(--ok)}
+.sum{background:var(--card);border-radius:14px;padding:12px 14px;display:grid;gap:8px;margin:0 0 10px}
+.sum .l{display:flex;justify-content:space-between;gap:12px;font-size:14px;color:var(--text2);font-variant-numeric:tabular-nums}
+.sum .l b{color:var(--text);font-size:16px}
+.sum .l b.ok{color:var(--ok)}
+#q .list{margin:0 0 6px}
+.pin{display:flex;gap:12px;justify-content:center;margin:24px 0}
+.pin span{width:60px;height:72px;border-radius:16px;background:var(--card);display:flex;align-items:center;justify-content:center;font-size:34px;font-weight:700}
+.pin span.cur{outline:2px solid var(--focus)}
+.pad{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;width:100%;max-width:340px;margin:0 auto}
+.pad button{min-height:60px;border-radius:16px;border:0;background:var(--card);color:var(--text);font:inherit;font-size:24px;cursor:pointer}
+.modal{position:fixed;inset:0;background:rgba(0,0,0,.6);display:flex;align-items:center;justify-content:center;padding:16px;z-index:9}
+.dlg{background:var(--card);border-radius:20px;padding:20px;max-width:440px;width:100%}
+.dlg h2{font-size:19px;margin:0 0 8px}
+.dlg p{margin:0 0 10px;color:var(--text2);font-size:15px;white-space:pre-line;max-height:40vh;overflow:auto}
+.dlg .two{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:8px}
+.dlg .two.wide{grid-template-columns:auto 1fr}
+select{width:100%;min-height:44px;border-radius:10px;background:var(--card2);color:var(--text);border:0;font:inherit;padding:0 10px;margin:4px 0 10px}
+.empty{color:var(--text2);text-align:center;padding:32px 16px}
 .vid{width:96px;height:54px;border-radius:7px;flex:none;position:relative;overflow:hidden;background:var(--card2) center/cover no-repeat;display:flex;align-items:center;justify-content:center;color:var(--off)}
 .vid svg{width:24px;height:24px}
 .vid.has svg{display:none}
@@ -86,51 +99,50 @@ main{flex:1;min-height:0;position:relative}
 .srch input{flex:1;min-width:0;border:0;background:none;color:var(--text);font:inherit;font-size:16px;outline:0;height:44px;-webkit-user-select:text;user-select:text}
 .srch .clr{width:44px;height:44px;border:0;background:none;color:var(--text2);font-size:24px;cursor:pointer}
 .srch .clr[hidden],.srch[hidden]{display:none}
-.found{margin-top:8px}
+.cnt{margin:8px 0 8px}
 .opt{display:flex;gap:12px;align-items:flex-start;background:var(--card2);border-radius:12px;padding:12px;margin:0 0 8px;width:100%;border:0;color:inherit;font:inherit;text-align:left;cursor:pointer}
 .opt b{display:block;font-weight:600}
 .opt span.d{display:block;color:var(--text2);font-size:14px}
 .opt.on .box{background:var(--focus);border-color:var(--focus);color:var(--onfocus)}
+.sheetm{align-items:flex-end;padding:0}
+.sheet{background:var(--card);border-radius:22px 22px 0 0;padding:10px 14px calc(16px + env(safe-area-inset-bottom));width:100%;max-width:720px;display:grid;gap:2px;max-height:85dvh;overflow-y:auto}
+.sheet .grab{width:40px;height:5px;border-radius:3px;background:var(--off);margin:0 auto 6px}
+.sheet .hd{display:flex;gap:12px;align-items:center;padding:4px 2px 10px;border-bottom:1px solid var(--line);margin-bottom:4px;min-width:0}
+.sheet .hd .thumb{width:48px;height:64px}
+.sheet .hd>div{min-width:0}
+.sheet .hd b{display:block;font-size:17px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sheet .hd span{color:var(--text2);font-size:13px}
+.act{display:flex;align-items:center;gap:14px;min-height:52px;padding:0 8px;border-radius:12px;font:inherit;font-size:16px;border:0;background:none;color:var(--text);text-align:left;cursor:pointer;width:100%}
+.act:active{background:var(--card2)}
+.act svg{width:22px;height:22px;color:var(--text2);flex:none}
+.act.bad,.act.bad svg{color:var(--danger)}
+.act small{margin-left:auto;color:var(--text2);font-size:13px}
+.sep{height:1px;background:var(--line);margin:4px 0}
+.drop{position:fixed;inset:76px 16px 16px;max-width:688px;margin:0 auto;border:3px dashed var(--primary);border-radius:20px;background:color-mix(in srgb,var(--primary) 14%,rgba(0,0,0,.8));display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;text-align:center;z-index:11;pointer-events:none;padding:16px}
+.drop[hidden]{display:none}
+.drop svg{width:56px;height:56px;color:var(--primary)}
+.drop b{font-size:22px;color:#fff}
+.drop span{color:#d0d0d6;font-size:15px}
 .toast{position:fixed;left:16px;right:16px;max-width:688px;margin:0 auto;background:var(--focus);color:var(--onfocus);border-radius:12px;padding:12px 14px;font-weight:600;display:flex;align-items:center;gap:8px;z-index:10}
 .toast[hidden]{display:none}
 .toast svg{width:20px;height:20px;color:var(--ok);flex:none}
-.viewer{position:fixed;top:0;left:0;right:0;max-width:720px;margin:0 auto;background:var(--bg);z-index:8;display:flex;flex-direction:column}
+.viewer{position:fixed;top:0;bottom:0;left:0;right:0;max-width:720px;margin:0 auto;background:var(--bg);z-index:8;display:flex;flex-direction:column}
 .viewer .vimg{flex:1;min-height:0;display:flex;align-items:center;justify-content:center;touch-action:pan-y}
 .viewer .vimg img{width:100%;height:100%;object-fit:contain;-webkit-user-drag:none}
 .viewer .cap{display:flex;justify-content:space-between;gap:12px;padding:10px 16px 0;color:var(--text2);font-size:14px;font-variant-numeric:tabular-nums}
-.viewer .cnt{text-align:center;color:var(--text2);font-size:13px;padding:4px 0 0}
-.viewer .btns{padding:10px 16px 12px}
-.seg{display:grid;grid-template-columns:1fr 1fr;background:var(--card);border-radius:12px;padding:4px;margin:0 0 10px}
-.seg button{border:0;border-radius:9px;min-height:40px;background:none;color:var(--text2);font:inherit;cursor:pointer}
-.seg button.sel{background:var(--focus);color:var(--onfocus);font-weight:600}
-.bar{height:4px;border-radius:2px;background:var(--card2);overflow:hidden;margin-top:4px}
-.bar i{display:block;height:100%;background:var(--primary);width:0}
-.pin{display:flex;gap:12px;justify-content:center;margin:24px 0}
-.pin span{width:60px;height:72px;border-radius:16px;background:var(--card);display:flex;align-items:center;justify-content:center;font-size:34px;font-weight:700}
-.pin span.cur{outline:2px solid var(--focus)}
-#pinin{position:absolute;opacity:0;pointer-events:none}
-.pad{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;width:100%;max-width:340px;margin:0 auto}
-.pad button{min-height:60px;border-radius:16px;border:0;background:var(--card);color:var(--text);font:inherit;font-size:24px;cursor:pointer}
-.modal{position:fixed;inset:0;background:rgba(0,0,0,.6);display:flex;align-items:center;justify-content:center;padding:16px;z-index:9}
-.dlg{background:var(--card);border-radius:20px;padding:20px;max-width:440px;width:100%}
-.dlg h2{font-size:19px;margin:0 0 8px}
-.dlg p{margin:0 0 10px;color:var(--text2);font-size:15px;white-space:pre-line;max-height:40vh;overflow:auto}
-.dlg .two{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:8px}
-.dlg .two.wide{grid-template-columns:auto 1fr}
-select{width:100%;min-height:44px;border-radius:10px;background:var(--card2);color:var(--text);border:0;font:inherit;padding:0 10px;margin:4px 0 10px}
-.empty{color:var(--text2);text-align:center;padding:32px 16px}
+.viewer .cnt{text-align:center;color:var(--text2);font-size:13px;padding:4px 0 0;margin:0}
+.viewer .btns{padding:10px 16px calc(12px + env(safe-area-inset-bottom))}
 </style>
 </head>
 <body>
 <header><button class="back" id="back" hidden aria-label="กลับ">‹</button><h1 id="title">Brick OS</h1><span class="free" id="free"></span></header>
-<main id="main"><div class="pane" id="p-home"></div><div class="pane" id="p-up" hidden></div><div class="pane" id="p-down" hidden></div></main>
-<nav class="tabs" id="tabs" hidden><button data-tab="up" id="tab-up"></button><button data-tab="down" id="tab-down"></button></nav>
+<main id="main"></main>
+<div class="drop" id="drop" hidden></div>
 <input type="file" id="pick" multiple hidden>
 <script>
 "use strict";
 const $=s=>document.querySelector(s);
-let main=$('#p-home'); // the pane on screen
-function show(t){for(const x of ['home','up','down'])$('#p-'+x).hidden=x!==t;main=$('#p-'+t)}
+const main=$('#main');
 const ICON={
  up:'<path d="M12 16V4m0 0l-5 5m5-5l5 5M5 20h14"/>',
  down:'<path d="M12 4v12m0 0l-5-5m5 5l5-5M5 20h14"/>',
@@ -145,24 +157,29 @@ const ICON={
  check:'<path d="M5 12l5 5 9-10"/>',
  trash:'<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6"/>',
  search:'<circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/>',
+ view:'<path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>',
 };
 const svg=(n,c='ic')=>`<svg class="${c}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${ICON[n]}</svg>`;
+const MORE='<svg viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg>';
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const ext=n=>{const i=n.lastIndexOf('.');return i>0?n.slice(i+1).toLowerCase():''};
 const base=n=>{const i=n.lastIndexOf('.');return i>0?n.slice(0,i):n};
 const size=b=>b>=1e9?(b/1e9).toFixed(1)+' GB':b>=1e6?(b/1e6).toFixed(1)+' MB':Math.max(1,Math.round(b/1e3))+' KB';
+const num=n=>n.toLocaleString();
+// one page per kind (DESIGN §6.13, board v8): up = the send button's words (none: nothing can be sent in)
 const KINDS={
- games:{name:'เกม',up:'ไฟล์เกมของแต่ละเครื่อง',down:'ไฟล์เกมของแต่ละเครื่อง',console:true},
- saves:{name:'เซฟเกม',up:'เอาเซฟที่มีไปเล่นต่อ',down:'เซฟและสเตตของแต่ละเกม',console:true},
- covers:{name:'ภาพปก',up:'ทีละเกม หรือหลายรูปตามชื่อ',down:'ได้ชื่อไฟล์ตามชื่อเกม',console:true},
- music:{name:'เพลง',up:'mp3 flac ogg opus wav m4a aac',down:'เพลงทั้งหมดในเครื่อง',exts:'mp3 wav ogg opus flac m4a aac mod xm s3m it'},
- videos:{name:'วิดีโอ',up:'mp4 mkv avi webm mov ts',down:'วิดีโอและคลิปที่อัดไว้',exts:'mp4 mkv avi webm mov ts flv m4v wmv mpg'},
- bios:{name:'BIOS',up:'ไฟล์ระบบที่บางเครื่องต้องใช้',down:'ไฟล์ระบบของแต่ละเครื่อง',console:true,exts:'bin rom zip img dat sys bios'},
- shots:{name:'ภาพหน้าจอ',down:'ภาพที่จับจากหน้าจอเครื่อง'},
+ games:{name:'เกม',unit:'เกม',console:true,up:'ส่งเกมเข้าเครื่อง'},
+ saves:{name:'เซฟเกม',unit:'เกม',console:true,up:'ส่งเซฟเข้าเครื่อง',hint:'ชื่อไฟล์เซฟต้องตรงกับชื่อเกม เช่น Pokemon Emerald.srm'},
+ covers:{name:'ภาพปก',unit:'ปก',console:true,up:'ส่งภาพปกเข้าเครื่อง',hint:'ชื่อรูปต้องตรงกับชื่อเกม (jpg png webp) · ใส่ปกทีละเกมได้ที่ ⋯ ในหน้าเกม'},
+ music:{name:'เพลง',unit:'เพลง',up:'ส่งเพลงเข้าเครื่อง',exts:'mp3 wav ogg opus flac m4a aac mod xm s3m it'},
+ videos:{name:'วิดีโอ',unit:'คลิป',up:'ส่งวิดีโอเข้าเครื่อง',exts:'mp4 mkv avi webm mov ts flv m4v wmv mpg'},
+ bios:{name:'BIOS',unit:'ไฟล์',console:true,up:'ส่ง BIOS เข้าเครื่อง',exts:'bin rom zip img dat sys bios'},
+ shots:{name:'ภาพหน้าจอ',unit:'ภาพ'},
 };
 const COVER_EXTS='jpg jpeg png webp';
 const SAVE_RE=/\.(srm|sav|dsv|state|state\d|state\.\d|state\.auto|st\d)$/i;
-let info=null, busy=0;
+const fine=matchMedia('(pointer:fine)').matches; // a mouse: files can be dragged in
+let info=null,busy=0,page=null,pageHash=null;
 
 async function api(path,opt){
  const r=await fetch(path,Object.assign({credentials:'same-origin'},opt||{}));
@@ -173,12 +190,13 @@ async function api(path,opt){
 function head(title,back){
  main._head=[title,back];
  $('#title').textContent=title;
- $('#back').hidden=!back;
- $('#back').onclick=back?()=>go(parentOf(location.hash.slice(1))):null;
- if(info)$('#free').textContent='ว่าง '+size(info.free);
+ const b=$('#back');b.hidden=!back;b.textContent='‹';b.className='back';b.setAttribute('aria-label','กลับ');
+ b.onclick=back?()=>go(parentOf(location.hash.slice(1))):null;
+ $('#free').textContent=info?'ว่าง '+size(info.free):'';
 }
+function showFree(){if(info&&!(main._L&&main._L.sel.size))$('#free').textContent='ว่าง '+size(info.free)}
 
-// ---------- the popup ----------
+// ---------- popups ----------
 function ask(title,text,okWord='ตกลง',extra){
  return new Promise(res=>{
   const m=document.createElement('div');m.className='modal';
@@ -195,11 +213,30 @@ function tell(title,text){
   document.body.appendChild(m);
  });
 }
+function toast(t){
+ let e=$('#toast');
+ if(!e){e=document.createElement('div');e.id='toast';e.className='toast';e.setAttribute('role','status');document.body.appendChild(e)}
+ const f=$('#foot');
+ e.innerHTML=svg('check','')+esc(t);e.style.bottom=((f&&f.offsetHeight)||0)+12+'px';e.hidden=false;
+ clearTimeout(e._t);e._t=setTimeout(()=>e.hidden=true,3000);
+}
+// the ⋯ sheet: acts = [{ic,t,s,bad,fn}] and 0 for a line between groups
+function sheet(headHTML,acts){
+ acts=acts.filter((a,i,v)=>a||(i>0&&i<v.length-1&&v[i-1]&&v.slice(i+1).some(Boolean)));
+ const m=document.createElement('div');m.className='modal sheetm';
+ m.innerHTML=`<div class="sheet" role="dialog" aria-modal="true"><div class="grab"></div><div class="hd">${headHTML}</div>${acts.map((a,i)=>a?`<button class="act${a.bad?' bad':''}" data-a="${i}">${svg(a.bad?'trash':a.ic,'')}<span>${esc(a.t)}</span>${a.s?`<small>${esc(a.s)}</small>`:''}</button>`:'<div class="sep"></div>').join('')}</div>`;
+ let y0=null;
+ const sh=m.querySelector('.sheet');
+ sh.addEventListener('touchstart',e=>{y0=sh.scrollTop?null:e.touches[0].clientY},{passive:true});
+ sh.addEventListener('touchend',e=>{if(y0!==null&&e.changedTouches[0].clientY-y0>80)m.remove();y0=null}); // swipe down closes
+ m.onclick=e=>{const b=e.target.closest('[data-a]');if(b||e.target===m){m.remove();if(b)acts[+b.dataset.a].fn()}};
+ document.body.appendChild(m);
+}
 
 // ---------- PIN ----------
 function showPin(){
- document.querySelectorAll('.pane').forEach(x=>x._h=null);show('home');
- head('ใส่รหัส',false);tabs('');
+ page=null;pageHash=null;main._L=null;
+ head('ใส่รหัส',false);
  main.innerHTML=`<p class="sub" style="text-align:center;margin-top:16px">ใส่รหัส 4 หลักที่ขึ้นบนจอเครื่อง</p><div class="pin" id="boxes">${'<span></span>'.repeat(4)}</div><p class="sub bad" id="pinerr" style="text-align:center;min-height:20px"></p><div class="pad">${[1,2,3,4,5,6,7,8,9,'',0,'⌫'].map(k=>k===''?'<span></span>':`<button data-k="${k}">${k}</button>`).join('')}</div>`;
  let v='';
  const draw=()=>{[...document.querySelectorAll('#boxes span')].forEach((s,i)=>{s.textContent=v[i]?'•':'';s.className=i===v.length?'cur':''})};
@@ -216,7 +253,7 @@ function showPin(){
  draw();
 }
 
-// ---------- pages ----------
+// ---------- consoles ----------
 async function loadInfo(){const j=await api('/api/info');if(j.consoles){j.groups=groupsOf(j.consoles);info=j}return info}
 function groupsOf(cs){ // one row per console: its folders (one per emulator) are shown as one, like on the device
  const by=new Map();
@@ -238,27 +275,6 @@ function folderFor(it){ // which folder of the console a file goes to
  if(it.k==='games'){const e=ext(it.name);const ok=f=>f.exts.split(' ').includes(e)||(f.zip&&(e==='zip'||e==='7z'));if(ok(g.main))return g.main.c;const o=g.folders.find(ok);if(o)return o.c}
  return g.main.c;
 }
-
-function rowHTML(o){
- return `<button class="row${o.on?' on':''}" ${o.attr||''}>${o.lead||''}<span class="tx"><span class="t1">${esc(o.t1)}</span><span class="t2${o.c2?' '+o.c2:''}">${esc(o.t2||' ')}</span></span>${o.chev?svg('chev','chev'):''}</button>`;
-}
-function home(){
- head('Brick OS',false);
- main.innerHTML=`<div class="home"><button class="big" data-go="up">${svg('up','')}<b>อัปโหลดเข้าเครื่อง</b><span>เกม เซฟเกม ภาพปก เพลง วิดีโอ BIOS</span></button><button class="big" data-go="down">${svg('down','')}<b>ดาวน์โหลดจากเครื่อง</b><span>เกม เซฟเกม ภาพปก เพลง วิดีโอ BIOS ภาพหน้าจอ</span></button></div>`;
-}
-function menu(dir){
- head(dir==='up'?'อัปโหลดเข้าเครื่อง':'ดาวน์โหลดจากเครื่อง',true);
- const ks=Object.keys(KINDS).filter(k=>KINDS[k][dir]);
- main.innerHTML=`<p class="sub">${dir==='up'?'จะอัปโหลดอะไร':'จะดาวน์โหลดอะไร'}</p><div class="list">${ks.map(k=>rowHTML({lead:svg(k),t1:KINDS[k].name,t2:KINDS[k][dir],chev:1,attr:`data-go="${dir}/${k}"`})).join('')}</div>`;
-}
-function consoles(dir,k){
- head(KINDS[k].name,true);
- let cs=info.groups;
- if(k==='saves')cs=cs.filter(c=>c.saves);
- const row=c=>rowHTML({t1:c.name,t2:c.games+' เกม · '+(k==='bios'?'Bios/'+c.tag:c.exts.split(' ').slice(0,6).join(' ')),chev:1,attr:`data-go="${esc(dir+'/'+k+'/'+encodeURIComponent(c.c))}"`});
- const has=cs.filter(c=>c.games),none=cs.filter(c=>!c.games);
- main.innerHTML=`<p class="sub">${dir==='up'?'อัปโหลดเข้าเครื่องไหน':'ของเครื่องไหน'}</p>${has.length?`<div class="list">${has.map(row).join('')}</div>`:''}${none.length?`<p class="grp">ยังไม่มีเกม</p><div class="list">${none.map(row).join('')}</div>`:''}${k==='saves'?'<p class="sub" style="margin-top:12px">PSP ใช้เซฟของ PPSSPP เอง จึงไม่อยู่ในรายการนี้</p>':''}`;
-}
 const findC=c=>info.groups.find(x=>x.c===c);
 function allowed(k,c){ // the types this destination takes
  if(k==='games'){const x=c.exts.split(' ');return c.zip?x.concat(['zip','7z']).filter((v,i,a)=>a.indexOf(v)===i):x}
@@ -273,61 +289,55 @@ function typeOk(k,c,name){
 }
 function whereName(k,c){return c?c.name:KINDS[k].name}
 
-// ---------- upload ----------
-let queue=[];
-async function upPage(k,cid){
- const pane=main;
- const c=cid?findC(cid):null;
- if(KINDS[k].console&&!c){go('up/'+k);return}
- head(c?KINDS[k].name+' '+c.name:KINDS[k].name,true);
- const types=allowed(k,c);
- let games=[];
- if(k==='saves'||k==='covers')games=await listAll('games',c);
- const pickWord=k==='covers'?'เลือกรูป (หลายรูปได้)':'เลือกไฟล์ส่งเข้าเครื่อง';
- const hint=k==='covers'?'ชื่อรูปต้องตรงกับชื่อเกม เช่น '+(games[0]?base(games[0].n):'Crash Bandicoot')+'.png':k==='saves'?'ชื่อไฟล์เซฟต้องตรงกับชื่อเกม เช่น '+(games[0]?base(games[0].n):'Crash Bandicoot')+'.srm':'รับเฉพาะไฟล์ที่เครื่องเปิดได้';
- pane.innerHTML=`<p class="sub">${esc(hint)}</p><div class="chips">${types.map(t=>`<span class="chip">${esc(t)}</span>`).join('')}</div>${k==='covers'?`<button class="btn" id="pickb">${pickWord}</button><div class="gap"></div>`:''}<div id="q"></div>${k!=='covers'?'<div id="have"><div class="empty">กำลังโหลด…</div></div><div class="foot" id="upfoot"></div>':''}${k==='covers'?'<div class="gap"></div><p class="sub">หรือเลือกทีละเกม</p><div class="list" id="glist"></div>':''}`;
- const pick=$('#pick');
- const doPick=()=>{pick.value='';pick.accept=k==='covers'?'image/*':'';pick.onchange=()=>prepare(k,c,[...pick.files],games);pick.click()};
- if(k==='covers'){$('#pickb').onclick=doPick;drawCoverList(c,games)}
- pane._pick=doPick;pane._pickWord=pickWord;pane._relist=()=>drawHave(k,c);
- queue=[];drawQueue();
- if(k!=='covers')drawHave(k,c);
+// ---------- pages ----------
+function rowHTML(o){
+ return `<button class="row${o.on?' on':''}" ${o.attr||''}>${o.lead||''}<span class="tx"><span class="t1">${esc(o.t1)}</span><span class="t2${o.c2?' '+o.c2:''}">${esc(o.t2||' ')}</span></span>${o.chev?svg('chev','chev'):''}</button>`;
 }
-async function drawHave(k,c){ // "ในเครื่องตอนนี้": the same list as the download tab, the pick button as its main one
- const h=$('#have');if(!h)return;
- const pane=h.closest('.pane');
- await mountList(h,k,c,'up',{foot:$('#upfoot'),primary:`<button class="btn" data-pick>${svg('up','')}${esc(pane._pickWord)}</button>`,onPrimary:()=>pane._pick()});
+function home(){
+ head('Brick OS',false);
+ const g=info.groups.filter(x=>x.games),games=g.reduce((a,x)=>a+x.games,0);
+ const t2={games:num(games)+' เกม · '+g.length+' เครื่อง',saves:'เซฟและสเตตของแต่ละเกม',covers:'ปกเกมของแต่ละเครื่อง',music:'กำลังนับ…',videos:'กำลังนับ…',bios:'ไฟล์ระบบของแต่ละเครื่อง',shots:'กำลังนับ…'};
+ main.innerHTML=`<p class="sub">ไฟล์ในเครื่อง · แตะเพื่อดู ส่งเข้า หรือเอาออก</p><div class="list">${Object.keys(KINDS).map(k=>rowHTML({lead:svg(k),t1:KINDS[k].name,t2:t2[k],chev:1,attr:`data-go="${k}" data-k="${k}"`})).join('')}</div>`;
+ const h=pageHash;
+ for(const k of ['music','videos','shots'])api('/api/list?'+qs({k})).then(j=>{
+  if(pageHash!==h)return;const el=main.querySelector(`[data-k="${k}"] .t2`);
+  if(el)el.textContent=j.items?(j.items.length?num(j.items.length)+' '+KINDS[k].unit:'ยังไม่มี'):'';
+ }).catch(()=>{});
 }
-function drawCoverList(c,games){
- const g=$('#glist');if(!g)return;
- const real=games.filter(x=>!x.part);
- g.innerHTML=real.length?real.map((x,i)=>rowHTML({lead:x.cover?`<img class="thumb" loading="lazy" src="/api/cover?r=${encodeURIComponent(x.r)}&t=${x.ct||0}" alt="">`:'<span class="thumb"></span>',t1:base(x.n),t2:x.cover?'แตะเพื่อเปลี่ยนหรือลบปก':'+ ปก',attr:`data-i="${i}"`})).join(''):'<div class="empty">ยังไม่มีเกมในเครื่องนี้</div>';
- g.querySelectorAll('[data-i]').forEach(b=>b.onclick=async()=>{
-  const x=real[+b.dataset.i];
-  if(x.cover){
-   const a=await askCover(x);
-   if(a==='del'){if(await ask('ลบปก?','ลบปกของ '+base(x.n)+' ออกจากเครื่อง\nลบแล้วเอาคืนไม่ได้','ลบ')){await api('/api/delcover?r='+encodeURIComponent(x.r),{method:'POST'});x.cover=false;drawCoverList(c,games)}return}
-   if(a!=='change')return;
-  }
-  const pick=$('#pick');pick.value='';pick.accept='image/*';
-  pick.onchange=()=>{const f=pick.files[0];if(f)prepare('covers',c,[f],games,x)};pick.click();
- });
+function consoles(k){
+ head(KINDS[k].name,true);
+ let cs=info.groups;
+ if(k==='saves')cs=cs.filter(c=>c.saves);
+ const row=c=>rowHTML({t1:c.name,t2:c.games+' เกม · '+(k==='bios'?'Bios/'+c.tag:c.exts.split(' ').slice(0,6).join(' ')),chev:1,attr:`data-go="${esc(k+'/'+encodeURIComponent(c.c))}"`});
+ const has=cs.filter(c=>c.games),none=cs.filter(c=>!c.games);
+ main.innerHTML=`<p class="sub">ของเครื่องไหน</p>${has.length?`<div class="list">${has.map(row).join('')}</div>`:''}${none.length?`<p class="grp">ยังไม่มีเกม</p><div class="list">${none.map(row).join('')}</div>`:''}${k==='saves'?'<p class="sub" style="margin-top:12px">PSP ใช้เซฟของ PPSSPP เอง จึงไม่อยู่ในรายการนี้</p>':''}`;
 }
-function askCover(x){
- return new Promise(res=>{
-  const m=document.createElement('div');m.className='modal';
-  m.innerHTML=`<div class="dlg"><h2>${esc(base(x.n))}</h2><p>มีปกอยู่แล้ว</p><button class="btn" data-a="change">เปลี่ยนปก</button><div class="gap"></div><button class="btn2 bad" data-a="del">ลบปก</button><div class="gap"></div><button class="btn2" data-a="">ยกเลิก</button></div>`;
-  m.onclick=e=>{const a=e.target.dataset&&e.target.dataset.a;if(a!==undefined||e.target===m){m.remove();res(a||'')}};
-  document.body.appendChild(m);
- });
+async function listPage(k,cid){
+ const c=cid?findC(cid):null,K=KINDS[k];
+ if(K.console&&!c){go(k);return}
+ head(c?K.name+' '+c.name:K.name,true);
+ main.innerHTML=`${K.hint?`<p class="sub">${esc(K.hint)}</p>`:''}<div id="q"></div><div class="lbox"><div class="empty">กำลังโหลด…</div></div><div class="foot" id="foot"></div>`;
+ const pg={k,c,games:[],hash:pageHash};page=pg;
+ queue=queue.filter(i=>i.state==='send'||i.state==='wait');drawQueue();
+ if(k==='saves'||k==='covers')pg.games=await listAll('games',c).catch(()=>[]);
+ if(page!==pg)return;
+ main._relist=async()=>{const st=main.scrollTop;await mountList(main.querySelector('.lbox'),k,c,$('#foot'));main.scrollTop=st};
+ await main._relist();
+}
+
+// ---------- sending files in ----------
+let queue=[],t0=0;
+function pickFor(k,c,game){ // the phone's file picker; game: one game this file is for (its cover or save)
+ const pick=$('#pick');pick.value='';pick.multiple=!game;pick.accept=k==='covers'?'image/*':'';
+ pick.onchange=()=>{const f=[...pick.files];if(f.length)prepare(k,c,f,page?page.games:[],game)};
+ pick.click();
 }
 const norm=s=>s.toLowerCase().replace(/\s+/g,' ').trim();
 function matchGame(name,games){ // a save or picture to the game with the same name
  let b=name;
  b=b.replace(/\.(state\.auto|state\.\d|state\d?|st\d|srm|sav|dsv|png|jpe?g|webp)$/i,'');
  const real=games.filter(g=>!g.part);
- const pools=[real,games];
- for(const p of pools){
+ for(const p of [real,games]){
   let g=p.find(x=>norm(base(x.n))===norm(b));if(g)return g;
   g=p.find(x=>norm(x.n)===norm(b));if(g)return g; // Game.gba.sav
  }
@@ -337,9 +347,12 @@ async function cueNeeds(file){
  try{const t=await file.text();const out=[];for(const m of t.matchAll(/^\s*FILE\s+(?:"([^"]+)"|(\S+))/gim))out.push((m[1]||m[2]).split(/[\\/]/).pop());return out}catch(e){return[]}
 }
 async function prepare(k,c,files,games,forGame){
+ files=files.filter(f=>!f.name.startsWith('.'));
  const names=new Set(files.map(f=>f.name.toLowerCase()));
  let onDevice=new Set();
  if(k==='games')(await listAll('games',c)).forEach(x=>onDevice.add(x.n.toLowerCase()));
+ if(!queue.some(i=>i.state==='send'||i.state==='wait')){queue=[];t0=0}
+ const add=[];
  for(const f of files){
   const it={f,name:f.name,k,c,state:'wait',msg:'',game:null};
   if(!typeOk(k,c,f.name)){it.state='bad';it.msg=k==='covers'?'รับแค่ jpg png webp':(whereName(k,c)+' เปิดไฟล์ .'+(ext(f.name)||'?')+' ไม่ได้')}
@@ -351,24 +364,35 @@ async function prepare(k,c,files,games,forGame){
    it.game=forGame||matchGame(f.name,games);
    if(!it.game){it.state='nogame';it.msg='ไม่มีเกมชื่อนี้'}
   }
-  queue.push(it);
+  add.push(it);
  }
+ queue.push(...add);
  const total=queue.filter(i=>i.state==='wait').reduce((a,i)=>a+i.f.size,0);
- if(info&&total+8e6>info.free){await tell('ที่ในเมมไม่พอ','ไฟล์ที่เลือกรวม '+size(total)+' แต่เครื่องเหลือที่ '+size(info.free)+'\nต้องเหลือที่อีก '+size(total+8e6-info.free)+' ลบไฟล์บางอย่างออกก่อน');queue.forEach(i=>{if(i.state==='wait'){i.state='bad';i.msg='ที่ในเมมไม่พอ'}});drawQueue();return}
+ if(info&&total+8e6>info.free){await tell('ที่ในเมมไม่พอ','ไฟล์ที่เลือกรวม '+size(total)+' แต่เครื่องเหลือที่ '+size(info.free)+'\nต้องเหลือที่อีก '+size(total+8e6-info.free)+' ลบไฟล์บางอย่างออกก่อน');add.forEach(i=>{if(i.state==='wait'){i.state='bad';i.msg='ที่ในเมมไม่พอ'}});drawQueue();return}
  drawQueue();
+ main.scrollTo({top:0,behavior:'smooth'});
  await run();
 }
+const secs=s=>s<60?'เหลืออีกราว '+Math.max(1,Math.round(s))+' วินาที':'เหลืออีกราว '+Math.round(s/60)+' นาที';
 function drawQueue(){
  const q=$('#q');if(!q)return;
  if(!queue.length){q.innerHTML='';return}
- const bad=queue.filter(i=>i.state==='bad').length;
- q.innerHTML=(bad?`<div class="note bad">ส่งไม่ได้ ${bad} ไฟล์ · ดูเหตุผลที่แต่ละไฟล์</div>`:'')+`<div class="list">${queue.map((it,i)=>{
-  const st=it.state==='done'?['ส่งแล้ว','ok']:it.state==='bad'||it.state==='fail'?[it.msg||'ส่งไม่สำเร็จ','bad']:it.state==='nogame'?[it.msg+' · แตะเพื่อเลือกเกมเอง','bad']:it.state==='skip'?['ข้ามไฟล์นี้','']:it.state==='send'?[Math.round(it.p||0)+'% · '+size(it.f.size),'']:[it.msg||('รอส่ง · '+size(it.f.size)),it.msg?'warn':''];
-  return `<button class="row" data-i="${i}"><span class="tx"><span class="t1">${esc(it.name)}${it.game&&it.k!=='games'?' → '+esc(base(it.game.n)):''}</span><span class="t2 ${st[1]}">${esc(st[0])}</span>${it.state==='send'?`<span class="bar"><i style="width:${it.p||0}%"></i></span>`:''}</span></button>`}).join('')}</div>`;
+ const live=queue.filter(i=>i.state==='wait'||i.state==='send'||i.state==='done'||(i.state==='fail'&&i.sent));
+ const tot=live.reduce((a,i)=>a+i.f.size,0),got=live.reduce((a,i)=>a+(i.state==='done'?i.f.size:i.state==='send'?i.f.size*(i.p||0)/100:0),0);
+ const nd=live.filter(i=>i.state==='done').length,moving=live.some(i=>i.state==='send'||i.state==='wait');
+ const pct=tot?Math.floor(got*100/tot):0,el=t0?(Date.now()-t0)/1000:0,left=got&&el>1?(tot-got)/(got/el):0;
+ const bad=queue.filter(i=>i.state==='bad'||i.state==='fail').length;
+ const sum=live.length?(moving
+  ?`<div class="sum"><div class="l"><b>กำลังส่ง ${Math.min(nd+1,live.length)} จาก ${live.length} ไฟล์</b><span>${pct}%</span></div><span class="pbar"><i style="width:${pct}%"></i></span><div class="l"><span>${size(got)} จาก ${size(tot)}</span><span>${left?secs(left):''}</span></div></div>`
+  :nd?`<div class="sum"><div class="l"><b class="ok">ส่งแล้ว ${nd} ไฟล์</b><span>${size(tot)}</span></div><span class="pbar ok"><i style="width:100%"></i></span></div>`:''):'';
+ q.innerHTML=sum+(bad?`<div class="note bad">ส่งไม่ได้ ${bad} ไฟล์ · ดูเหตุผลที่แต่ละไฟล์</div>`:'')+`<div class="list">${queue.map((it,i)=>{
+  const st=it.state==='done'?['ส่งแล้ว · '+size(it.f.size),'ok']:it.state==='bad'||it.state==='fail'?[it.msg||'ส่งไม่สำเร็จ','bad']:it.state==='nogame'?[it.msg+' · แตะเพื่อเลือกเกมเอง','bad']:it.state==='skip'?['ข้ามไฟล์นี้','']:it.state==='send'?[Math.round(it.p||0)+'% · '+size(it.f.size*(it.p||0)/100)+' จาก '+size(it.f.size),'']:[it.msg||('รอส่ง · '+size(it.f.size)),it.msg?'warn':''];
+  const bar=it.state==='done'?'<span class="pbar thin ok"><i style="width:100%"></i></span>':it.state==='send'||it.state==='wait'?`<span class="pbar thin"><i style="width:${it.state==='send'?it.p||0:0}%"></i></span>`:'';
+  return `<button class="row" data-i="${i}"><span class="tx"><span class="t1">${esc(it.name)}${it.game&&it.k!=='games'?' → '+esc(base(it.game.n)):''}</span><span class="t2 ${st[1]}">${esc(st[0])}</span>${bar}</span></button>`}).join('')}</div>`;
  q.querySelectorAll('[data-i]').forEach(b=>b.onclick=()=>pickGameFor(queue[+b.dataset.i]));
 }
 async function pickGameFor(it){
- if(it.state!=='nogame'||busy)return;
+ if(!it||it.state!=='nogame'||busy)return;
  const gs=(await listAll('games',it.c)).filter(x=>!x.part);
  if(!gs.length){tell('ยังไม่มีเกม','เครื่องนี้ยังไม่มีเกมให้เลือก');return}
  const v=await ask('เลือกเกมเอง',it.name+' จะเป็น'+(it.k==='covers'?'ปก':'เซฟ')+'ของเกมไหน','เลือก',`<select>${gs.map((g,i)=>`<option value="${i}">${esc(base(g.n))}</option>`).join('')}</select>`);
@@ -400,9 +424,10 @@ let running=false;
 async function run(){
  if(running)return;running=true;
  // ask first about every one that would replace a file
- const todo=queue.filter(i=>i.state==='wait');
+ const todo=queue.filter(i=>i.state==='wait'&&!i.asked);
  const repl=[];
  for(const it of todo){
+  it.asked=1;
   const j=await api('/api/up?'+qs({k:it.k,c:folderFor(it),n:it.k==='covers'?'cover.png':it.name,g:it.game&&it.game.n,q:1}),{method:'PUT',body:''});
   if(j.exists)repl.push(it);
   else if(!j.ok){it.state='bad';it.msg=why(j)}
@@ -414,28 +439,58 @@ async function run(){
   repl.forEach(i=>{if(ok)i.replace=1;else{i.state='skip'}});
  }
  drawQueue();
- busy++;
- for(const it of queue){
+ busy++;if(!t0)t0=Date.now();
+ for(let n=0;n<queue.length;n++){ // files added while sending are sent too
+  const it=queue[n];
   if(it.state!=='wait')continue;
-  it.state='send';it.p=0;drawQueue();
+  if(!it.asked){running=false;busy--;return run()}
+  it.state='send';it.p=0;it.sent=1;drawQueue();
   let body=it.f;
   if(it.k==='covers'){try{body=await toPng(it.f)}catch(e){it.state='bad';it.msg='รูปนี้เปิดไม่ได้';drawQueue();continue}}
   const j=await put('/api/up?'+qs({k:it.k,c:folderFor(it),n:it.k==='covers'?'cover.png':it.name,g:it.game&&it.game.n,x:it.replace?1:0}),body,p=>{it.p=p;drawQueue()});
-  if(j.ok){it.state='done';if(it.k==='covers'&&it.game){it.game.cover=true;it.game.ct=Date.now()}}
+  if(j.ok)it.state='done';
   else if(j._status===409){it.state='skip'}
   else{it.state='fail';it.msg=why(j)}
   drawQueue();
  }
- busy--;running=false;ver++;
- if(queue[0]&&queue[0].k!=='covers')drawHave(queue[0].k,queue[0].c);
- loadInfo().then(()=>{if(info)$('#free').textContent='ว่าง '+size(info.free)});
- const g=$('#glist');if(g&&queue[0]&&queue[0].k==='covers'){drawCoverList(queue[0].c,await listAll('games',queue[0].c))}
+ busy--;running=false;
+ await loadInfo().catch(()=>{});showFree();
+ if(main._relist&&page&&queue.some(i=>i.state==='done'))main._relist();
 }
 window.addEventListener('beforeunload',e=>{if(busy){e.preventDefault();e.returnValue='ยังส่งไม่เสร็จ ถ้าออกตอนนี้ ไฟล์ที่ยังไม่ครบจะถูกลบ'}});
 
-// ---------- the list both tabs share (DESIGN §6.13: previews and delete) ----------
-const UNIT={games:'เกม',saves:'เกม',covers:'ปก',music:'เพลง',videos:'คลิป',bios:'ไฟล์',shots:'ภาพ'};
-const CHUNK=60,SEARCH_AT=20,FEW=5;
+// drag and drop (a PC): the files, and the files inside a dropped folder
+const hasFiles=e=>e.dataTransfer&&[...e.dataTransfer.types].includes('Files');
+let dragN=0;
+function showDrop(on,e){
+ const d=$('#drop');d.hidden=!on;if(!on)return;
+ const K=page&&KINDS[page.k],n=e&&e.dataTransfer&&e.dataTransfer.items?e.dataTransfer.items.length:0;
+ d.innerHTML=K&&K.up?`${svg('up','')}<b>วางไฟล์ที่นี่</b><span>ส่งเข้า ${esc(whereName(page.k,page.c))}${n?' · '+n+' ไฟล์':''}</span>`:`${svg('up','')}<b>เลือกที่จะส่งก่อน</b><span>เปิดหน้าของไฟล์ชนิดนั้นก่อน เช่น เกม › เครื่องที่จะส่งเข้า</span>`;
+}
+async function dropped(dt){
+ const entries=[...dt.items].filter(i=>i.kind==='file').map(i=>i.webkitGetAsEntry&&i.webkitGetAsEntry()).filter(Boolean);
+ if(!entries.length)return [...dt.files];
+ const out=[];
+ const walkE=async en=>{
+  if(en.name.startsWith('.'))return;
+  if(en.isFile){try{out.push(await new Promise((res,rej)=>en.file(res,rej)))}catch(e){}}
+  else if(en.isDirectory){const rd=en.createReader();for(;;){const b=await new Promise((res,rej)=>rd.readEntries(res,rej)).catch(()=>[]);if(!b.length)break;for(const x of b)await walkE(x)}}
+ };
+ for(const en of entries)await walkE(en);
+ return out;
+}
+document.addEventListener('dragenter',e=>{if(!hasFiles(e))return;e.preventDefault();dragN++;showDrop(true,e)});
+document.addEventListener('dragover',e=>{if(!hasFiles(e))return;e.preventDefault();e.dataTransfer.dropEffect=page&&KINDS[page.k].up?'copy':'none'});
+document.addEventListener('dragleave',e=>{if(!hasFiles(e))return;if(--dragN<=0){dragN=0;showDrop(false)}});
+document.addEventListener('drop',async e=>{
+ if(!hasFiles(e))return;e.preventDefault();dragN=0;showDrop(false);
+ const pg=page;if(!pg||!KINDS[pg.k].up)return;
+ const files=await dropped(e.dataTransfer);
+ if(files.length)prepare(pg.k,pg.c,files,pg.games);
+});
+
+// ---------- the list (DESIGN §6.13: one page per kind, previews, ⋯, delete) ----------
+const CHUNK=60,SEARCH_AT=20;
 const SAVE_STRIP=/\.(state\.auto|state\.\d|state\d?|st\d|srm|sav|dsv|rtc)$/i;
 const isState=n=>/\.(state|st\d)/i.test(n)&&!/\.(srm|sav|dsv|rtc)$/i.test(n);
 const dkey=d=>d.getFullYear()+'-'+d.getMonth()+'-'+d.getDate();
@@ -448,15 +503,15 @@ const hm=t=>new Date(t*1000).toLocaleTimeString('th-TH',{hour:'2-digit',minute:'
 const dur=s=>{s=Math.round(s);const h=Math.floor(s/3600),m=Math.floor(s/60)%60,x=String(s%60).padStart(2,'0');return h?h+':'+String(m).padStart(2,'0')+':'+x:m+':'+x};
 const coverUrl=x=>`/api/cover?r=${encodeURIComponent(x.r)}&t=${x.ct||0}`;
 async function itemsOf(k,c){return c?await listAll(k,c):((await api('/api/list?'+qs({k}))).items||[])}
-function rowsOf(k,items,saves){ // {t1,t2,refs:[],size, thumb|tag|v|shot, g (group), t}
+function rowsOf(k,items,saves){ // {t1,t2,refs,size, thumb|tag|v|shot, g (group), t}; games also x, dl, cr, saveRefs
  if(k==='games'){
   const real=items.filter(x=>!x.part),parts=items.filter(x=>x.part),sv={};
   for(const s of saves||[]){const b=norm(s.n.replace(SAVE_STRIP,''));(sv[b]=sv[b]||[]).push(s)}
   return real.map(x=>{
-   const b=base(x.n);let sz=x.s;
-   if(/^(cue|m3u|gdi)$/.test(ext(x.n)))parts.forEach(p=>{if(norm(p.n).startsWith(norm(b)))sz+=p.s});
+   const b=base(x.n),dl=[x.r];let sz=x.s;
+   if(/^(cue|m3u|gdi)$/.test(ext(x.n)))parts.forEach(p=>{if(norm(p.n).startsWith(norm(b))){sz+=p.s;dl.push(p.r)}});
    const ss=[...(sv[norm(b)]||[]),...(norm(x.n)!==norm(b)?sv[norm(x.n)]||[]:[])],nt=ss.filter(s=>isState(s.n)).length,ns=ss.length-nt;
-   return {t1:b,t2:[size(sz),ns?'เซฟ '+ns:'',nt?'สเตต '+nt:'',x.cover?'':'ยังไม่มีปก'].filter(Boolean).join(' · '),refs:[x.r],size:sz,thumb:x.cover?coverUrl(x):'',tag:x.tag,saveRefs:ss.map(s=>s.r),saveSize:ss.reduce((a,s)=>a+s.s,0)};
+   return {t1:b,t2:[size(sz),ns?'เซฟ '+ns:'',nt?'สเตต '+nt:'',x.cover?'':'ยังไม่มีปก'].filter(Boolean).join(' · '),refs:[x.r],dl,size:sz,thumb:x.cover?coverUrl(x):'',tag:x.tag,x,cr:x.cr,cs:x.cs||0,saveRefs:ss.map(s=>s.r),saveSize:ss.reduce((a,s)=>a+s.s,0)};
   }).sort((a,b)=>a.t1.localeCompare(b.t1));
  }
  if(k==='saves'){
@@ -467,11 +522,11 @@ function rowsOf(k,items,saves){ // {t1,t2,refs:[],size, thumb|tag|v|shot, g (gro
   }
   return Object.values(by).sort((a,b)=>a.name.localeCompare(b.name)).map(g=>({t1:g.name,t2:[g.saves?'เซฟ':'',g.states?'สเตต '+g.states+' ไฟล์':''].filter(Boolean).join(' + ')+' · '+size(g.size),refs:g.refs,size:g.size}));
  }
- if(k==='covers')return items.filter(x=>x.cover&&!x.part&&x.cr).map(x=>({t1:x.cr.split('/').pop(),t2:'ปกของ '+base(x.n)+' · '+size(x.cs||0),refs:[x.cr],size:x.cs||0,thumb:coverUrl(x)})).sort((a,b)=>a.t1.localeCompare(b.t1));
+ if(k==='covers')return items.filter(x=>x.cover&&!x.part&&x.cr).map(x=>({t1:x.cr.split('/').pop(),t2:'ปกของ '+base(x.n)+' · '+size(x.cs||0),refs:[x.cr],size:x.cs||0,thumb:coverUrl(x),x})).sort((a,b)=>a.t1.localeCompare(b.t1));
  if(k==='shots')return items.map(x=>({t1:x.n,t2:size(x.s),refs:[x.r],size:x.s,shot:x.r,t:x.t})).sort((a,b)=>b.t-a.t).map(r=>(r.g=dayName(r.t),r));
  if(k==='videos'){
   const rec=items.filter(x=>x.r.includes('/Recordings/')).sort((a,b)=>b.t-a.t),rest=items.filter(x=>!x.r.includes('/Recordings/')).sort((a,b)=>a.n.localeCompare(b.n));
-  return [...rec.map(x=>({t1:base(x.n),t2:size(x.s)+' · '+dayName(x.t),g:'คลิปที่อัดไว้'})),...rest.map(x=>({t1:x.n,t2:size(x.s),g:'วิดีโอ'}))].map((r,i)=>{const x=[...rec,...rest][i];return Object.assign(r,{refs:[x.r],size:x.s,v:x.r})});
+  return [...rec.map(x=>({x,t1:base(x.n),t2:size(x.s)+' · '+dayName(x.t),g:'คลิปที่อัดไว้'})),...rest.map(x=>({x,t1:x.n,t2:size(x.s),g:'วิดีโอ'}))].map(r=>Object.assign(r,{refs:[r.x.r],size:r.x.s,v:r.x.r}));
  }
  return items.map(x=>({t1:x.n,t2:size(x.s),refs:[x.r],size:x.s})).sort((a,b)=>a.t1.localeCompare(b.t1));
 }
@@ -490,29 +545,24 @@ function leadOf(k,r){
  return svg(k);
 }
 const tick=on=>on?svg('check',''):'';
-function lrow(L,i){const r=L.rows[i],on=L.sel.has(i);return `<button class="row${on?' on':''}" data-i="${i}"><span class="box">${tick(on)}</span>${leadOf(L.k,r)}<span class="tx"><span class="t1">${hl(r.t1,L.q)}</span><span class="t2">${esc(r.t2||' ')}</span></span></button>`}
+function lrow(L,i){const r=L.rows[i],on=L.sel.has(i);return `<div class="row${on?' on':''}" data-i="${i}" tabindex="0" role="checkbox" aria-checked="${on}"><span class="box">${tick(on)}</span>${leadOf(L.k,r)}<span class="tx"><span class="t1">${hl(r.t1,L.q)}</span><span class="t2">${esc(r.t2||' ')}</span></span><button class="more" data-mi="${i}" aria-label="คำสั่งของ ${esc(r.t1)}">${MORE}</button></div>`}
 function lshot(L,i){const r=L.rows[i],on=L.sel.has(i);return `<div class="shot${on?' on':''}" data-i="${i}"><img loading="lazy" src="/api/view?r=${encodeURIComponent(r.shot)}" alt=""><button class="ck" data-ck="${i}" aria-label="เลือก"><span>${tick(on)}</span></button></div>`}
 
-// box: where the list goes; o.foot: the pane's sticky foot (ลบ + the main button)
-async function mountList(box,k,c,dir,o){
- const pane=box.closest('.pane'),h=location.hash,u=UNIT[k];
+async function mountList(box,k,c,foot){
+ const u=KINDS[k].unit,K=KINDS[k],h=pageHash;
  let rows;try{rows=await rowsFor(k,c)}catch(e){return}
- if(!box.isConnected)return;
- const same=pane._qh===pane._h;
- const L={k,c,dir,rows,sel:new Set(),q:same?pane._q||'':'',exp:dir==='down'||rows.length<=FEW||(same&&pane._exp),grid:k==='shots'};
- pane._qh=pane._h;pane._q=L.q;pane._exp=L.exp;
- const none=`<div class="empty">ยังไม่มี${KINDS[k].name}${c?'ของ '+esc(c.name):''}ในเครื่อง</div>`;
- const top=dir==='up'?`<p class="grp">ในเครื่องตอนนี้ · ${rows.length.toLocaleString()} ${u}</p>`:`<p class="sub">${L.grid?'แตะภาพเพื่อดูใหญ่ · แตะวงกลมเพื่อเลือก':'เลือกได้หลายอัน'}</p>`;
- box.innerHTML=top+(rows.length?`<div class="srch" hidden>${svg('search','')}<input type="text" enterkeyhint="search" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="ค้นหา${u}" aria-label="ค้นหา"><button class="clr" aria-label="ล้างคำค้น" hidden>×</button></div><p class="grp found" hidden></p><div class="lv"></div>`:none);
- const lv=box.querySelector('.lv'),srch=box.querySelector('.srch'),inp=srch&&srch.querySelector('input'),clr=srch&&srch.querySelector('.clr'),found=box.querySelector('.found');
+ if(!box.isConnected||pageHash!==h)return;
+ const L={k,c,rows,sel:new Set(),q:main._qh===h?main._q||'':'',grid:k==='shots',games:page&&page.games};
+ main._qh=h;main._q=L.q;main._L=L;
+ const none=`<div class="empty">ยังไม่มี${K.name}${c?'ของ '+esc(c.name):''}ในเครื่อง</div>`;
+ box.innerHTML=(L.grid&&rows.length?'<p class="sub">แตะภาพเพื่อดูใหญ่ · แตะวงกลมเพื่อเลือก</p>':'')+(rows.length?`<div class="srch" hidden>${svg('search','')}<input type="text" enterkeyhint="search" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="ค้นหา${u}" aria-label="ค้นหา"><button class="clr" aria-label="ล้างคำค้น" hidden>×</button></div><p class="grp cnt"></p><div class="lv"></div>`:none);
+ const lv=box.querySelector('.lv'),srch=box.querySelector('.srch'),inp=srch&&srch.querySelector('input'),clr=srch&&srch.querySelector('.clr'),cnt=box.querySelector('.cnt');
  let vis=[],shown=0,cur=null;
  const total=rows.reduce((a,r)=>a+r.size,0);
  const gcount={};rows.forEach(r=>{if(r.g)gcount[r.g]=(gcount[r.g]||0)+1});
  const allOn=()=>vis.length>0&&vis.every(i=>L.sel.has(i));
- const allRow=()=>{const on=allOn();return `<button class="row${on?' on':''}" data-all="1"><span class="box">${tick(on)}</span><span class="tx"><span class="t1">${L.q.trim()?'เลือกทั้ง '+vis.length.toLocaleString()+' '+u+'ที่เจอ':'เลือกทั้งหมด'}</span><span class="t2">${rows.length.toLocaleString()} ${u}${total?' · '+size(total):''}</span></span></button>`};
  const more=()=>{
-  if(!L.exp&&shown>=FEW)return;
-  const end=Math.min(vis.length,L.exp?shown+CHUNK:FEW);
+  const end=Math.min(vis.length,shown+CHUNK);
   let html='',into=cur.el;
   const flush=()=>{if(html){into.insertAdjacentHTML('beforeend',html);html=''}};
   for(;shown<end;shown++){
@@ -520,67 +570,121 @@ async function mountList(box,k,c,dir,o){
    if(r.g!==cur.g){flush();cur.g=r.g;lv.insertAdjacentHTML('beforeend',`<p class="grp">${esc(r.g)}${L.q.trim()?'':' · '+gcount[r.g]+' '+u}</p><div class="${L.grid?'grid':'list'}"></div>`);into=cur.el=lv.lastElementChild}
    html+=L.grid?lshot(L,i):lrow(L,i);
   }
-  flush();
-  if(!L.exp&&vis.length>FEW)lv.insertAdjacentHTML('beforeend',`<div class="list" style="margin-top:8px"><button class="row more" data-more="1">ดูทั้งหมด ${rows.length.toLocaleString()} ${u} ›</button></div>`);
-  near();
+  flush();near();
  };
  // the next chunk when the end comes near; clips' frames when they come into view
  const near=()=>{
-  if(!lv.isConnected||pane.hidden)return;
-  if(L.exp&&shown<vis.length&&pane.scrollTop+pane.clientHeight>pane.scrollHeight-1200){more();return}
-  const bottom=pane.getBoundingClientRect().bottom+200;
+  if(!lv.isConnected)return;
+  if(shown<vis.length&&main.scrollTop+main.clientHeight>main.scrollHeight-1200){more();return}
+  const bottom=main.getBoundingClientRect().bottom+200;
   lv.querySelectorAll('.vid[data-v]:not([data-w])').forEach(el=>{if(el.getBoundingClientRect().top<bottom){el.dataset.w=1;wantVid(el)}});
  };
- pane._near=near;
- if(!pane._sl){pane._sl=1;pane.addEventListener('scroll',()=>pane._near&&pane._near(),{passive:true})}
+ main._near=near;
  const draw=()=>{
   const q=L.q.trim().toLowerCase();
   vis=rows.map((r,i)=>i).filter(i=>!q||rows[i].t1.toLowerCase().includes(q));
   shown=0;
-  if(srch){srch.hidden=!(L.exp&&rows.length>SEARCH_AT);clr.hidden=!L.q;if(inp.value!==L.q)inp.value=L.q}
-  found.hidden=!q;found.textContent=vis.length?'เจอ '+vis.length.toLocaleString()+' จาก '+rows.length.toLocaleString()+' '+u:'ไม่เจอ'+u+'ที่มีคำว่า "'+L.q.trim()+'"';
-  lv.innerHTML=L.exp?`<div class="list">${vis.length?allRow():''}</div>`:'<div></div>';
-  if(L.exp&&!vis.length)lv.innerHTML='';
-  cur={g:undefined,el:lv.firstElementChild||lv};
-  if(!L.exp)cur.el.className=L.grid?'grid':'list';
-  more();
+  if(srch){srch.hidden=rows.length<=SEARCH_AT;clr.hidden=!L.q;if(inp.value!==L.q)inp.value=L.q}
+  cnt.textContent=q?(vis.length?'เจอ '+num(vis.length)+' จาก '+num(rows.length)+' '+u:'ไม่เจอ'+u+'ที่มีคำว่า "'+L.q.trim()+'"'):num(rows.length)+' '+u+(total?' · '+size(total):'');
+  lv.innerHTML='<div></div>';
+  cur={g:undefined,el:lv.firstElementChild};cur.el.className=L.grid?'grid':'list';
+  if(!vis.length)lv.innerHTML='';
+  else more();
  };
- const foot=o.foot;
+ // select mode: the top bar and the foot change while something is ticked
+ const drawHead=()=>{
+  const n=L.sel.size;
+  if(!n){if(main._selPushed){main._selPushed=false;history.back()}head(...main._head);return}
+  if(!main._selPushed){main._selPushed=true;history.pushState({wtsel:1},'')}
+  const b=$('#back');b.hidden=false;b.textContent='✕';b.className='back x';b.setAttribute('aria-label','ยกเลิกที่เลือก');b.onclick=()=>clear();
+  $('#title').textContent='เลือก '+num(n)+' '+u;
+  $('#free').innerHTML=`<button class="selall">${allOn()?'ไม่เลือกเลย':'เลือกทั้งหมด'}</button>`;
+  $('#free').firstChild.onclick=()=>{const on=allOn();vis.forEach(i=>on?L.sel.delete(i):L.sel.add(i));vis.slice(0,shown).forEach(setTick);changed()};
+ };
  const drawFoot=()=>{
-  if(!foot)return;
   const n=L.sel.size,tot=[...L.sel].reduce((a,i)=>a+rows[i].size,0);
-  const del=rows.length?`<button class="btn2 bad" data-del ${n?'':'disabled'}>${svg('trash','')}ลบ</button>`:'';
-  if(dir==='up'){foot.innerHTML=`<div class="btns${del?'':' one'}">${del}${o.primary}</div>`;return}
-  if(!rows.length){foot.innerHTML='';return}
+  if(!n){
+   const how=rows.length?(L.grid?'แตะวงกลมเพื่อเลือก ดาวน์โหลดหรือลบ':'แตะเพื่อเลือก ดาวน์โหลดหรือลบ · ⋯ คำสั่งของแต่ละอัน'):'';
+   foot.innerHTML=(K.up?`<button class="btn" data-pick>${svg('up','')}${esc(K.up)}</button>`:'')+((how||(K.up&&fine))?`<p class="hint">${[how,K.up&&fine?'ลากไฟล์มาวางก็ได้':''].filter(Boolean).join(' · ')}</p>`:'');
+   return;
+  }
   const files=k==='videos';
-  foot.innerHTML=(files?'':`<div class="seg"><button data-m="zip" class="${mode==='zip'?'sel':''}">zip ไฟล์เดียว</button><button data-m="files" class="${mode==='files'?'sel':''}">ไฟล์แยก</button></div>`)+`<div class="btns">${del}<button class="btn" data-dl ${n?'':'disabled'}>${svg('down','')}${n?'ดาวน์โหลด '+n.toLocaleString()+' '+u+(tot?' · '+size(tot):''):'เลือกอย่างน้อย 1 '+u}</button></div><p class="sub" style="margin:8px 0 0">${files?'วิดีโอโหลดเป็นไฟล์แยกเสมอ':mode==='zip'?'รวมเป็นไฟล์ .zip เดียว เครื่องไม่ต้องบีบอัด':'โหลดทีละไฟล์ เบราว์เซอร์อาจถามว่าให้โหลดหลายไฟล์ไหม'}</p>`;
+  foot.innerHTML=(files?'':`<div class="seg"><button data-m="zip" class="${mode==='zip'?'sel':''}">zip ไฟล์เดียว</button><button data-m="files" class="${mode==='files'?'sel':''}">ไฟล์แยก</button></div>`)+`<div class="btns"><button class="btn2 bad" data-del>${svg('trash','')}ลบ</button><button class="btn" data-dl>${svg('down','')}ดาวน์โหลด ${num(n)} ${u}${tot?' · '+size(tot):''}</button></div>`;
  };
+ const changed=()=>{drawHead();drawFoot()};
  const setTick=i=>{
   const on=L.sel.has(i),el=lv.querySelector(`[data-i="${i}"]`);
-  if(el){el.classList.toggle('on',on);const b=el.querySelector('.box,.ck span');if(b)b.innerHTML=tick(on)}
+  if(el){el.classList.toggle('on',on);el.setAttribute('aria-checked',on);const b=el.querySelector('.box,.ck span');if(b)b.innerHTML=tick(on)}
  };
- const syncAll=()=>{const a=lv.querySelector('[data-all]');if(a)a.outerHTML=allRow()};
- lv&&(lv.onclick=e=>{
-  const ck=e.target.closest('[data-ck]'),it=e.target.closest('[data-i]'),all=e.target.closest('[data-all]');
-  if(e.target.closest('[data-more]')){L.exp=pane._exp=true;draw();return}
-  if(all){const on=allOn();vis.forEach(i=>on?L.sel.delete(i):L.sel.add(i));vis.slice(0,shown).forEach(setTick);syncAll();drawFoot();return}
-  if(L.grid&&it&&!ck){viewer(L,vis,vis.indexOf(+it.dataset.i));return}
-  const i=ck?+ck.dataset.ck:it?+it.dataset.i:-1;if(i<0)return;
-  L.sel.has(i)?L.sel.delete(i):L.sel.add(i);setTick(i);syncAll();drawFoot();
- });
- if(inp){
-  inp.oninput=()=>{L.q=pane._q=inp.value;draw()};
-  inp.onkeydown=e=>{if(e.key==='Enter')inp.blur()};
-  clr.onclick=()=>{L.q=pane._q='';draw();inp.focus()};
+ const clear=()=>{const was=[...L.sel];L.sel.clear();was.forEach(setTick);changed()};
+ L.clear=popped=>{if(popped)main._selPushed=false;clear()}; // popped: the phone's back already took the step
+ const toggle=i=>{L.sel.has(i)?L.sel.delete(i):L.sel.add(i);setTick(i);changed()};
+ const menu=i=>openMenu(L,i,()=>viewer(L,vis,vis.indexOf(i)));
+ if(lv){
+  let held=0,timer=null,x0=0,y0=0;
+  lv.onclick=e=>{
+   if(Date.now()-held<700)return; // the click that ends a long-press
+   const mi=e.target.closest('[data-mi]');if(mi){menu(+mi.dataset.mi);return}
+   const ck=e.target.closest('[data-ck]'),it=e.target.closest('[data-i]');
+   if(L.grid&&it&&!ck){viewer(L,vis,vis.indexOf(+it.dataset.i));return}
+   const i=ck?+ck.dataset.ck:it?+it.dataset.i:-1;if(i>=0)toggle(i);
+  };
+  lv.onkeydown=e=>{const it=e.target.closest('.row[data-i]');if(it&&e.target===it&&(e.key===' '||e.key==='Enter')){e.preventDefault();toggle(+it.dataset.i)}};
+  lv.oncontextmenu=e=>{const it=e.target.closest('[data-i]');if(!it)return;e.preventDefault();clearTimeout(timer);timer=null;if(Date.now()-held<700)return;held=Date.now();menu(+it.dataset.i)};
+  lv.onpointerdown=e=>{
+   const it=e.target.closest('[data-i]');if(!it||e.button||e.target.closest('[data-mi],[data-ck]'))return;
+   x0=e.clientX;y0=e.clientY;clearTimeout(timer);
+   timer=setTimeout(()=>{timer=null;if(Date.now()-held<700)return;held=Date.now();menu(+it.dataset.i)},550);
+  };
+  lv.onpointermove=e=>{if(timer&&Math.hypot(e.clientX-x0,e.clientY-y0)>10){clearTimeout(timer);timer=null}};
+  lv.onpointerup=lv.onpointercancel=()=>{clearTimeout(timer);timer=null};
  }
- if(foot)foot.onclick=e=>{
+ if(inp){
+  inp.oninput=()=>{L.q=main._q=inp.value;draw();if(L.sel.size)drawHead()};
+  inp.onkeydown=e=>{if(e.key==='Enter')inp.blur()};
+  clr.onclick=()=>{L.q=main._q='';draw();inp.focus();if(L.sel.size)drawHead()};
+ }
+ foot.onclick=e=>{
+  if(e.target.closest('[data-pick]')){pickFor(k,c);return}
   if(e.target.closest('[data-del]')){delRows(L,[...L.sel]);return}
-  if(e.target.closest('[data-pick]')){o.onPrimary();return}
-  if(e.target.closest('[data-dl]')){const refs=[...L.sel].flatMap(i=>rows[i].refs);download(refs,(c?c.tag+' ':'')+KINDS[k].name,k==='videos');return}
+  if(e.target.closest('[data-dl]')){download([...L.sel].flatMap(i=>rows[i].dl||rows[i].refs),(c?c.tag+' ':'')+K.name,k==='videos');return}
   const m=e.target.closest('[data-m]');if(m){mode=m.dataset.m;try{localStorage.setItem('wt_mode',mode)}catch(e){}drawFoot()}
  };
+ if(main._selPushed){main._selPushed=false;history.back()}
+ head(...main._head);
  if(rows.length)draw();
  drawFoot();
+}
+main.addEventListener('scroll',()=>main._near&&main._near(),{passive:true});
+window.addEventListener('popstate',e=>{ // the phone's back while ticking: clear the ticks, stay on the page
+ if(e.state&&e.state.wtsel)return;
+ if(main._selPushed&&main._L){main._L.clear(true)}
+});
+
+// ⋯ / long-press / right-click: what can be done with one item
+function openMenu(L,i,view){
+ const r=L.rows[i],k=L.k,c=L.c,a=[];
+ const dlOne={ic:'down',t:k==='games'?'ดาวน์โหลดเกม':'ดาวน์โหลด',s:r.size?size(r.size):'',fn:()=>download(r.dl||r.refs,(c?c.tag+' ':'')+r.t1,r.refs.length===1&&!(r.dl&&r.dl.length>1))};
+ if(k==='games'){
+  a.push({ic:'covers',t:r.thumb?'เปลี่ยนปก':'เพิ่มปก',fn:()=>pickFor('covers',c,r.x)},dlOne,0);
+  a.push({ic:'up',t:'ส่งเซฟเข้าเกมนี้',fn:()=>pickFor('saves',c,r.x)});
+  if(r.saveRefs.length)a.push({ic:'saves',t:'ดาวน์โหลดเซฟและสเตต',s:r.saveRefs.length+' ไฟล์',fn:()=>download(r.saveRefs,c.tag+' '+r.t1+' เซฟ')});
+  a.push(0);
+  if(r.cr)a.push({bad:1,t:'ลบปก',fn:()=>delRefs(L,'ลบปกของ '+r.t1+'?','• '+r.cr.split('/').pop(),r.cs,[r.cr],'ลบปก 1 เกม','ลบปกแล้ว')});
+  if(r.saveRefs.length)a.push({bad:1,t:'ลบเซฟและสเตต',s:r.saveRefs.length+' ไฟล์',fn:()=>delRefs(L,'ลบเซฟและสเตตของ '+r.t1+'?',r.saveRefs.map(x=>'• '+x.split('/').pop()).join('\n'),r.saveSize,r.saveRefs,'ลบเซฟ 1 เกม','ลบเซฟแล้ว')});
+  a.push({bad:1,t:'ลบเกม',fn:()=>delRows(L,[i])});
+ }else if(k==='saves'){
+  a.push({...dlOne,s:r.refs.length+' ไฟล์',fn:()=>download(r.refs,(c?c.tag+' ':'')+r.t1+' เซฟ')});
+  const g=matchGame(r.t1+'.sav',L.games||[]);
+  if(g)a.push({ic:'up',t:'ส่งเซฟใหม่แทน',fn:()=>pickFor('saves',c,g)});
+  a.push(0,{bad:1,t:'ลบ',fn:()=>delRows(L,[i])});
+ }else{
+  if(k==='shots')a.push({ic:'view',t:'ดูใหญ่',fn:view});
+  if(k==='covers'&&r.x)a.push({ic:'covers',t:'เปลี่ยนปก',fn:()=>pickFor('covers',c,r.x)});
+  a.push(dlOne,0,{bad:1,t:'ลบ',fn:()=>delRows(L,[i])});
+ }
+ const lead=r.shot?`<img class="thumb" style="width:64px;height:48px" src="/api/view?r=${encodeURIComponent(r.shot)}" alt="">`:leadOf(k,r);
+ sheet(`${lead}<div><b>${esc(r.t1)}</b><span>${esc(r.t2||'')}</span></div>`,a);
 }
 
 // a frame and the length of a clip: the phone reads the start of the file (the device answers byte ranges),
@@ -657,10 +761,10 @@ function play(ref){
 // a screenshot large: swipe for the next one, ✕ or the phone's back to return
 function viewer(L,vis,at){
  if(at<0)return;
- const v=document.createElement('div');v.className='viewer';v.style.bottom=$('#tabs').offsetHeight+'px';
+ const v=document.createElement('div');v.className='viewer';
  const draw=()=>{
   const r=L.rows[vis[at]];
-  v.innerHTML=`<header><button class="back" data-x aria-label="ปิด">✕</button><h1>${esc(r.t1)}</h1></header><div class="vimg"><img src="/api/view?r=${encodeURIComponent(r.shot)}" alt=""></div><div class="cap"><span>${esc(dayName(r.t)+' '+hm(r.t))}</span><span class="px">${size(r.size)}</span></div><div class="cnt">${at+1} / ${vis.length}</div><div class="btns"><button class="btn2 bad" data-vdel>${svg('trash','')}ลบ</button><button class="btn" data-vdl>${svg('down','')}ดาวน์โหลดภาพนี้</button></div>`;
+  v.innerHTML=`<header><button class="back x" data-x aria-label="ปิด">✕</button><h1>${esc(r.t1)}</h1></header><div class="vimg"><img src="/api/view?r=${encodeURIComponent(r.shot)}" alt=""></div><div class="cap"><span>${esc(dayName(r.t)+' '+hm(r.t))}</span><span class="px">${size(r.size)}</span></div><p class="cnt">${at+1} / ${vis.length}</p><div class="btns"><button class="btn2 bad" data-vdel>${svg('trash','')}ลบ</button><button class="btn" data-vdl>${svg('down','')}ดาวน์โหลดภาพนี้</button></div>`;
   const im=v.querySelector('img');im.onload=()=>{v.querySelector('.px').textContent=im.naturalWidth+' × '+im.naturalHeight+' · '+size(r.size)};
  };
  const step=d=>{const n=at+d;if(n>=0&&n<vis.length){at=n;draw()}};
@@ -699,47 +803,45 @@ function askDel(title,names,bytes,svBytes,hasCv,hasSv,word){
  });
 }
 const WHY={gone:'ไม่มีไฟล์นี้แล้ว',perm:'เครื่องไม่ยอมให้ลบ',busy:'ไฟล์ถูกใช้อยู่',bad:'ลบไฟล์นี้ไม่ได้'};
+async function postDel(refs,cv,label){
+ const body=new URLSearchParams();refs.forEach(r=>body.append('f',r));if(cv)body.append('cv','1');body.append('l',label);
+ const j=await api('/api/del',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:body.toString()});
+ if(!j.ok){tell('ลบไม่สำเร็จ','การเชื่อมต่อหลุด ลองใหม่');return null}
+ if(info&&j.free!==undefined)info.free=j.free;
+ return j;
+}
+function afterDel(j,okText){
+ const bad=j.failed||[];
+ if(okText)toast(okText);
+ if(bad.length)tell('ลบไม่ได้ '+bad.length+' ไฟล์',bad.map(f=>'• '+f.n+' · '+(WHY[f.e]||WHY.bad)).join('\n'));
+ if(main._L&&main._L.sel.size)main._L.clear();
+ if(main._relist)main._relist();
+ showFree();
+}
 async function delRows(L,idx,one){
  if(!idx.length)return false;
- const {k,rows}=L,u=UNIT[k],n=idx.length,rs=idx.map(i=>rows[i]);
- const names=rs.slice(0,8).map(r=>'• '+r.t1).join('\n')+(n>8?'\n• และอีก '+(n-8).toLocaleString()+' '+u:'');
+ const {k,rows}=L,u=KINDS[k].unit,n=idx.length,rs=idx.map(i=>rows[i]);
+ const names=rs.slice(0,8).map(r=>'• '+r.t1).join('\n')+(n>8?'\n• และอีก '+num(n-8)+' '+u:'');
  const bytes=rs.reduce((a,r)=>a+r.size,0),svBytes=rs.reduce((a,r)=>a+(r.saveSize||0),0);
  const hasCv=k==='games'&&rs.some(r=>r.thumb),hasSv=k==='games'&&rs.some(r=>r.saveRefs&&r.saveRefs.length);
- const what=k==='saves'?'เซฟของ '+n+' เกม':k==='covers'?'ปก '+n+' เกม':' '+n.toLocaleString()+' '+u;
+ const what=k==='saves'?'เซฟของ '+n+' เกม':k==='covers'?'ปก '+n+' เกม':' '+num(n)+' '+u;
  const a=await askDel(one&&k==='shots'?'ลบภาพนี้?':'ลบ'+what+'?',names,bytes,svBytes,hasCv,hasSv,'ลบ'+(one&&k==='shots'?'ภาพนี้':what));
  if(!a)return false;
- const body=new URLSearchParams();
- rs.flatMap(r=>r.refs).concat(a.sv?rs.flatMap(r=>r.saveRefs||[]):[]).forEach(r=>body.append('f',r));
- if(a.cv)body.append('cv','1');
- body.append('l','ลบ'+what+(a.sv?' และเซฟ':''));
- const j=await api('/api/del',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:body.toString()});
- if(!j.ok){tell('ลบไม่สำเร็จ','การเชื่อมต่อหลุด ลองใหม่');return false}
+ const j=await postDel(rs.flatMap(r=>r.refs).concat(a.sv?rs.flatMap(r=>r.saveRefs||[]):[]),a.cv,'ลบ'+what+(a.sv?' และเซฟ':''));
+ if(!j)return false;
  const bad=new Set((j.failed||[]).map(f=>f.n));
  const okRows=rs.filter(r=>!r.refs.some(x=>bad.has(x.split('/').pop()))).length;
- if(okRows)toast('ลบแล้ว '+(k==='saves'?'เซฟของ '+okRows+' เกม':k==='covers'?'ปก '+okRows+' เกม':okRows.toLocaleString()+' '+u));
- if(bad.size)tell('ลบไม่ได้ '+bad.size+' ไฟล์',(j.failed||[]).map(f=>'• '+f.n+' · '+(WHY[f.e]||WHY.bad)).join('\n')+(okRows?'\n\nที่เหลือลบแล้ว':''));
- if(info&&j.free!==undefined){info.free=j.free;$('#free').textContent='ว่าง '+size(info.free)}
- ver++;
- document.querySelectorAll('.pane').forEach(p=>p._stale=1);
- if(main._relist){main._stale=0;main._relist()}else route(); // the upload page keeps its queue
+ afterDel(j,okRows?'ลบแล้ว '+(k==='saves'?'เซฟของ '+okRows+' เกม':k==='covers'?'ปก '+okRows+' เกม':num(okRows)+' '+u):'');
  return true;
 }
-function toast(t){
- let e=$('#toast');
- if(!e){e=document.createElement('div');e.id='toast';e.className='toast';e.setAttribute('role','status');document.body.appendChild(e)}
- e.innerHTML=svg('check','')+esc(t);e.style.bottom=($('#tabs').hidden?16:$('#tabs').offsetHeight+12)+'px';e.hidden=false;
- clearTimeout(e._t);e._t=setTimeout(()=>e.hidden=true,3000);
+async function delRefs(L,title,names,bytes,refs,label,okText){ // one game's cover or saves, from its ⋯
+ const a=await askDel(title,names,bytes,0,false,false,'ลบ');
+ if(!a)return;
+ const j=await postDel(refs,false,label);
+ if(j)afterDel(j,j.n?okText:'');
 }
 
 let mode=localStorage.getItem('wt_mode')||'zip';
-async function downPage(k,cid){
- const pane=main;
- const c=cid?findC(cid):null;
- if(KINDS[k].console&&!c){go('down/'+k);return}
- head(c?KINDS[k].name+' '+c.name:KINDS[k].name,true);
- pane.innerHTML='<div class="lbox"><div class="empty">กำลังโหลด…</div></div><div class="foot"></div>';
- await mountList(pane.querySelector('.lbox'),k,c,'down',{foot:pane.querySelector('.foot')});
-}
 function download(refs,label,files){
  if(!refs.length)return;
  if(!files&&mode==='zip'&&refs.length>1){
@@ -753,50 +855,22 @@ function download(refs,label,files){
  tell('กำลังดาวน์โหลด','ดูไฟล์ได้ที่ที่เก็บไฟล์ดาวน์โหลดของเบราว์เซอร์');
 }
 
-// ---------- routes ----------
+// ---------- routes: #<kind>[/<console>] ----------
 function go(h){if(location.hash.slice(1)===h)route();else location.hash=h}
 function parentOf(h){const p=h.split('/');p.pop();return p.join('/')}
-document.addEventListener('click',e=>{if(e.target.closest('.modal'))return;const b=e.target.closest('[data-go]');if(b)go(b.dataset.go);const t=e.target.closest('[data-tab]');if(t)go(tabTo(t.dataset.tab))});
-let ver=0;const lastAt={};
-function tabTo(t){
- const h=location.hash.slice(1),p=h.split('/');
- if(p[0]===t){$('#p-'+t).scrollTo({top:0,behavior:'smooth'});return t==='up'&&busy?h:t} // the tab you are on: back to its start
- if(lastAt[t])return lastAt[t];
- const k=p[1];if(k&&KINDS[k]&&KINDS[k][t])return [t,...p.slice(1)].join('/');
- return t;
-}
-function tabs(where){
- const t=$('#tabs');t.hidden=!where;
- $('#tab-up').innerHTML=svg('up','')+'อัปโหลด';$('#tab-down').innerHTML=svg('down','')+'ดาวน์โหลด';
- $('#tab-up').className=where==='up'?'sel':'';$('#tab-down').className=where==='down'?'sel':'';
-}
+document.addEventListener('click',e=>{if(e.target.closest('.modal'))return;const b=e.target.closest('[data-go]');if(b)go(b.dataset.go)});
 async function route(){
  if(!info&&!(await loadInfo().catch(()=>null)))return;
  const h=location.hash.slice(1),p=h.split('/').map(decodeURIComponent);
- const t=p[0]==='up'||p[0]==='down'?p[0]:'home';
- show(t);tabs(t==='home'?'':t);
- if(t!=='home')lastAt[t]=h;
- if(main._h===h&&!main._stale&&(t!=='down'||main._v===ver)){head(...main._head);if(main._near)main._near();return} // as you left it
- if(main._h===h&&main._stale&&t==='up'&&main._relist){main._stale=0;head(...main._head);main._relist();return} // keeps the sending queue
- main._stale=0;
- const keep=main._h===h?main.scrollTop:0;
- main._h=h;main._v=ver;main.scrollTop=0;
- await page(p);
- if(keep)main.scrollTop=keep;
+ page=null;pageHash=h;main._relist=null;main._L=null;main._near=null;main._selPushed=false;main.scrollTop=0;
+ if(!p[0]||!KINDS[p[0]])return home();
+ if(KINDS[p[0]].console&&!p[1])return consoles(p[0]);
+ return listPage(p[0],p[1]);
 }
-async function page(p){
- if(!p[0])return home();
- if(p[0]!=='up'&&p[0]!=='down')return home();
- if(!p[1])return menu(p[0]);
- const k=p[1];if(!KINDS[k]||!KINDS[k][p[0]])return menu(p[0]);
- if(KINDS[k].console&&!p[2])return consoles(p[0],k);
- return p[0]==='up'?upPage(k,p[2]):downPage(k,p[2]);
-}
-let lastHash=location.hash, comingBack=false;
+let lastHash=location.hash,comingBack=false;
 window.addEventListener('hashchange',async()=>{
  if(comingBack){comingBack=false;return}
- const up=$('#p-up')._h,nh=location.hash.slice(1);
- if(busy&&nh.split('/')[0]==='up'&&nh!==up){
+ if(busy&&location.hash!==lastHash){ // leaving the page that is sending
   const to=location.hash;comingBack=true;location.hash=lastHash; // stay until the answer
   if(!(await ask('ยังส่งไม่เสร็จ','ถ้าออกจากหน้านี้ตอนนี้ ไฟล์ที่ยังส่งไม่ครบจะถูกลบ','ออก')))return;
   queue.forEach(i=>{if(i.state==='wait')i.state='skip'});if(curX)curX.abort();
