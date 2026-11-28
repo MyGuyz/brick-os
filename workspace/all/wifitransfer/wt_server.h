@@ -11,7 +11,8 @@
 typedef struct {
 	char name[160];
 	char folder[96];
-	bool up; // into the device
+	bool up;  // into the device
+	bool del; // deleted from the phone / PC page: name says what ("ลบ 2 ภาพ")
 	uint64_t done, total;
 	int state; // 0 moving, 1 done, 2 failed
 } WtRecent;

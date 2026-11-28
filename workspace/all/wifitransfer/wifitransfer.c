@@ -141,17 +141,18 @@ static void draw_recent(int x, int y, int w, int bottom) {
 		int ry = y + i * rh, ic = BOS_px(32), px = x + BOS_px(24);
 		if (i)
 			SDL_FillRect(screen, &(SDL_Rect){px, ry, w - 2 * BOS_px(24), 1}, BOS_map(screen, BOS_C_SEPARATOR));
-		uint32_t col = r[i].state == 2 ? BOS_C_DANGER : r[i].state == 1 ? BOS_C_OK : BOS_C_TEXT2;
-		BOS_icon(screen, r[i].up ? "upload" : "download", col, 1, px, ry + (rh - ic) / 2, ic);
+		uint32_t col = r[i].del ? BOS_C_TEXT2 : r[i].state == 2 ? BOS_C_DANGER : r[i].state == 1 ? BOS_C_OK : BOS_C_TEXT2;
+		BOS_icon(screen, r[i].del ? "trash" : r[i].up ? "upload" : "download", col, 1, px, ry + (rh - ic) / 2, ic);
 		int tx = px + ic + BOS_px(16), right = x + w - BOS_px(24), bar = BOS_px(160);
 		int tw = right - bar - BOS_px(24) - tx;
 		char fit[256];
 		BOS_fit(r[i].name, BOS_FS_SMALL, 500, tw, fit, sizeof(fit));
 		BOS_text(screen, fit, BOS_FS_SMALL, 500, BOS_C_TEXT, 1, tx, ry + BOS_px(10));
-		const char* sub = r[i].state == 2 ? I18N_text("Did not finish") : r[i].up ? r[i].folder : I18N_text("To the phone / PC");
+		const char* sub = r[i].del ? I18N_text("Deleted from the phone / PC") : r[i].state == 2 ? I18N_text("Did not finish")
+						  : r[i].up ? r[i].folder : I18N_text("To the phone / PC");
 		BOS_fit(sub, BOS_FS_BADGE, 400, tw, fit, sizeof(fit));
 		BOS_text(screen, fit, BOS_FS_BADGE, 400, BOS_C_TEXT2, 1, tx, ry + BOS_px(10) + BOS_lineH(BOS_FS_SMALL));
-		if (r[i].state == 1)
+		if (r[i].state == 1 && !r[i].del)
 			BOS_icon(screen, "check", BOS_C_OK, 1, right - ic, ry + (rh - ic) / 2, ic);
 		else if (r[i].state == 0) {
 			int pct = r[i].total ? (int)(r[i].done * 100 / r[i].total) : 0;

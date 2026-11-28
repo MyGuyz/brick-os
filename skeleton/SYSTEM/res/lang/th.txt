@@ -1329,6 +1329,7 @@ Enter this code	ใส่รหัสนี้
 Nothing yet. Files you send show here.	ยังไม่มีไฟล์ ไฟล์ที่ส่งจะขึ้นที่นี่
 Did not finish	ส่งไม่สำเร็จ
 To the phone / PC	ไปที่มือถือ / คอม
+Deleted from the phone / PC	ลบจากมือถือ / คอม
 New code	รหัสใหม่
 Turn on WiFi first	เปิด WiFi ก่อน
 Connect to WiFi in Settings > Network. This page starts by itself once it is connected.	ต่อ WiFi ที่ ตั้งค่า > เครือข่าย หน้านี้จะเริ่มเองเมื่อต่อแล้ว

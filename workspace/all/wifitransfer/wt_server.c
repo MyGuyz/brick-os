@@ -142,6 +142,7 @@ typedef struct {
 	char query[HDR_MAX];
 	char cookie[512];
 	long long clen;
+	long long r0, r1; // "Range: bytes=r0-r1"; r0 < 0 when there is none, r1 < 0 for "to the end"
 	char* extra; // body bytes read with the header
 	size_t nextra;
 	char hdr[HDR_MAX + 1];
@@ -164,7 +165,7 @@ static bool send_all(int fd, const void* buf, size_t n) {
 static bool zip_out(void* ctx, const void* b, size_t n) { return send_all(*(int*)ctx, b, n); }
 
 static void reply(Req* r, int code, const char* type, const char* body, size_t n, const char* extra_hdr) {
-	const char* st = code == 200 ? "OK" : code == 401 ? "Unauthorized" : code == 404 ? "Not Found" : code == 409 ? "Conflict"
+	const char* st = code == 200 ? "OK" : code == 416 ? "Range Not Satisfiable" : code == 401 ? "Unauthorized" : code == 404 ? "Not Found" : code == 409 ? "Conflict"
 					 : code == 507 ? "Insufficient Storage" : code == 429 ? "Too Many Requests" : "Bad Request";
 	char h[1024];
 	int hn = snprintf(h, sizeof(h),
@@ -212,11 +213,20 @@ static bool read_request(Req* r) {
 	url_decode(target, strlen(target), r->path, sizeof(r->path));
 	snprintf(r->query, sizeof(r->query), "%s", q ? q : "");
 	r->clen = -1;
+	r->r0 = r->r1 = -1;
 	r->cookie[0] = '\0';
 	for (char* line = strstr(r->hdr, "\r\n"); line; line = strstr(line, "\r\n")) {
 		line += 2;
 		if (!strncasecmp(line, "Content-Length:", 15))
 			r->clen = atoll(line + 15);
+		else if (!strncasecmp(line, "Range:", 6)) {
+			long long a = -1, b = -1;
+			const char* q = strstr(line, "bytes=");
+			if (q && q[6] >= '0' && q[6] <= '9' && sscanf(q + 6, "%lld-%lld", &a, &b) >= 1) {
+				r->r0 = a;
+				r->r1 = b;
+			}
+		}
 		else if (!strncasecmp(line, "Cookie:", 7)) {
 			char* e = strstr(line, "\r\n");
 			snprintf(r->cookie, sizeof(r->cookie), "%.*s", (int)(e ? e - line - 7 : (long)strlen(line + 7)), line + 7);
@@ -280,6 +290,16 @@ static int recent_add(const char* name, const char* folder, bool up, uint64_t to
 	changed = 1;
 	pthread_mutex_unlock(&mx);
 	return id;
+}
+// a delete from the page: one finished row with the trash icon
+static void recent_del(const char* label, uint64_t freed) {
+	recent_add(label, "", false, freed);
+	pthread_mutex_lock(&mx);
+	recent[nrecent - 1].del = true;
+	recent[nrecent - 1].state = 1;
+	recent[nrecent - 1].done = freed;
+	changed = 1;
+	pthread_mutex_unlock(&mx);
 }
 // the entries move when an old one drops: find ours again by name
 static void recent_set(const char* name, uint64_t done, int state) {
@@ -360,12 +380,14 @@ static bool cover_path(const char* rom_ref, char* out, size_t n, bool any_ext) {
 	struct stat st;
 	if (!any_ext || is_file(out, &st))
 		return true;
-	static const char* alt[] = {"jpg", "jpeg", "webp"};
-	for (int i = 0; i < 3; i++) {
-		snprintf(out, n, "%s/.media/%s.%s", dir, base, alt[i]);
-		if (is_file(out, &st))
-			return true;
-	}
+	static const char* sub[] = {"", "boxart/", "boxart2d/", "mix/", "screenshot/", "wheel/"};
+	static const char* ext[] = {"png", "jpg", "jpeg", "webp"};
+	for (int v = 0; v < 6; v++)
+		for (int i = 0; i < 4; i++) {
+			snprintf(out, n, "%s/.media/%s%s.%s", dir, sub[v], base, ext[i]);
+			if (is_file(out, &st))
+				return true;
+		}
 	snprintf(out, n, "%s/.media/%s.png", dir, base);
 	return false;
 }
@@ -616,8 +638,10 @@ static void list_folder(Buf* b, bool* first, const char* rel, bool (*ok)(const c
 			bool has = cover_path(ref, cp, sizeof(cp), true) && is_file(cp, &cs);
 			b_fmt(b, ",\"cover\":%s,\"part\":%s", has ? "true" : "false",
 				  counts_as_game(tag, v[i], sheet) ? "false" : "true");
-			if (has)
-				b_fmt(b, ",\"ct\":%lld", (long long)cs.st_mtime);
+			if (has) {
+				b_fmt(b, ",\"ct\":%lld,\"cs\":%llu,\"cr\":", (long long)cs.st_mtime, (unsigned long long)cs.st_size);
+				b_json(b, cp + strlen(sd) + 1);
+			}
 		}
 		b_str(b, "}");
 	}
@@ -706,7 +730,8 @@ static const char* mime(const char* name) {
 	char e[16];
 	wt_ext(name, e, sizeof(e));
 	return !strcmp(e, "png") ? "image/png" : !strcmp(e, "jpg") || !strcmp(e, "jpeg") ? "image/jpeg"
-		   : !strcmp(e, "webp") ? "image/webp" : !strcmp(e, "mp4") ? "video/mp4" : !strcmp(e, "mp3") ? "audio/mpeg"
+		   : !strcmp(e, "webp") ? "image/webp" : !strcmp(e, "mp4") || !strcmp(e, "m4v") || !strcmp(e, "mov") ? "video/mp4"
+		   : !strcmp(e, "webm") || !strcmp(e, "mkv") ? "video/webm" : !strcmp(e, "mp3") ? "audio/mpeg"
 		   : "application/octet-stream";
 }
 
@@ -737,16 +762,39 @@ static void send_file(Req* r, const char* path, const char* name, bool attach, b
 	}
 	char disp[1400], h[1800];
 	disposition(name, attach, disp, sizeof(disp));
-	int hn = snprintf(h, sizeof(h),
-					  "HTTP/1.1 200 OK\r\nContent-Type: %s\r\nContent-Length: %llu\r\n%sCache-Control: no-store\r\nConnection: close\r\n\r\n",
+	uint64_t from = 0, len = (uint64_t)st.st_size;
+	int hn;
+	if (!track && r->r0 >= 0) { // a range: only when viewing, never for a tracked download
+		if ((uint64_t)r->r0 >= (uint64_t)st.st_size) {
+			fclose(f);
+			char cr[64];
+			snprintf(cr, sizeof(cr), "Content-Range: bytes */%llu\r\n", (unsigned long long)st.st_size);
+			reply(r, 416, "text/plain", "", 0, cr);
+			return;
+		}
+		from = (uint64_t)r->r0;
+		uint64_t to = r->r1 >= r->r0 && (uint64_t)r->r1 < (uint64_t)st.st_size ? (uint64_t)r->r1 : (uint64_t)st.st_size - 1;
+		len = to - from + 1;
+		fseeko(f, (off_t)from, SEEK_SET);
+		hn = snprintf(h, sizeof(h),
+					  "HTTP/1.1 206 Partial Content\r\nContent-Type: %s\r\nContent-Length: %llu\r\nContent-Range: bytes %llu-%llu/%llu\r\nAccept-Ranges: bytes\r\n%sCache-Control: no-store\r\nConnection: close\r\n\r\n",
+					  mime(name), (unsigned long long)len, (unsigned long long)from, (unsigned long long)to,
+					  (unsigned long long)st.st_size, disp);
+	} else
+		hn = snprintf(h, sizeof(h),
+					  "HTTP/1.1 200 OK\r\nContent-Type: %s\r\nContent-Length: %llu\r\nAccept-Ranges: bytes\r\n%sCache-Control: no-store\r\nConnection: close\r\n\r\n",
 					  mime(name), (unsigned long long)st.st_size, disp);
 	bool ok = send_all(r->fd, h, (size_t)hn);
+	if (!strcmp(r->method, "HEAD")) {
+		fclose(f);
+		return;
+	}
 	if (track)
 		recent_add(name, "", false, (uint64_t)st.st_size);
 	char* buf = malloc(256 * 1024);
 	uint64_t done = 0;
 	size_t g;
-	while (ok && buf && (g = fread(buf, 1, 256 * 1024, f)) > 0) {
+	while (ok && buf && done < len && (g = fread(buf, 1, len - done < 256 * 1024 ? (size_t)(len - done) : 256 * 1024, f)) > 0) {
 		ok = send_all(r->fd, buf, g);
 		done += g;
 	}
@@ -764,6 +812,124 @@ static void api_dl(Req* r) {
 	}
 	full(ref, p, sizeof(p));
 	send_file(r, p, strrchr(ref, '/') + 1, true, true);
+}
+
+// a picture or clip shown on the page: inline, byte ranges, not in ล่าสุด
+static void api_view(Req* r) {
+	char ref[1024], p[1300];
+	if (!param(r->query, "r", 0, ref, sizeof(ref)) || !ref_ok(ref)) {
+		reply_err(r, 404, "file");
+		return;
+	}
+	full(ref, p, sizeof(p));
+	send_file(r, p, strrchr(ref, '/') + 1, false, false);
+}
+
+static bool unlink_size(const char* p, uint64_t* freed) {
+	struct stat st;
+	if (!is_file(p, &st))
+		return false;
+	if (unlink(p))
+		return false;
+	*freed += (uint64_t)st.st_size;
+	return true;
+}
+
+// the files a .cue names, in its own folder
+static void unlink_cue_parts(const char* cue, uint64_t* freed) {
+	FILE* f = fopen(cue, "r");
+	if (!f)
+		return;
+	char line[1024], dir[1300];
+	snprintf(dir, sizeof(dir), "%s", cue);
+	*strrchr(dir, '/') = '\0';
+	while (fgets(line, sizeof(line), f)) {
+		char* q = line;
+		while (*q == ' ' || *q == '\t')
+			q++;
+		if (strncasecmp(q, "FILE", 4) || (q[4] != ' ' && q[4] != '\t'))
+			continue;
+		q += 5;
+		while (*q == ' ' || *q == '\t')
+			q++;
+		char nm[600];
+		if (*q == '"') {
+			char* e = strchr(q + 1, '"');
+			if (!e)
+				continue;
+			snprintf(nm, sizeof(nm), "%.*s", (int)(e - q - 1), q + 1);
+		} else if (sscanf(q, "%599s", nm) != 1)
+			continue;
+		char* bs = strrchr(nm, '\\');
+		const char* leaf = bs ? bs + 1 : nm;
+		if (strchr(leaf, '/') || !wt_name_safe(leaf))
+			continue;
+		char p[2000];
+		snprintf(p, sizeof(p), "%s/%s", dir, leaf);
+		unlink_size(p, freed);
+	}
+	fclose(f);
+}
+
+// POST f=<ref>&f=<ref>... [cv=1: games take their pictures] [l=<label for ล่าสุด>]
+static void api_del(Req* r) {
+	char* body = body_all(r, 4u << 20);
+	if (!body) {
+		reply_err(r, 400, "body");
+		return;
+	}
+	char cv[4] = "", label[160] = "";
+	param(body, "cv", 0, cv, sizeof(cv));
+	param(body, "l", 0, label, sizeof(label));
+	bool with_cover = cv[0] == '1';
+	uint64_t freed = 0;
+	int gone = 0;
+	Buf b = {0};
+	bool first = true;
+	b_str(&b, "{\"ok\":true,\"failed\":[");
+	char ref[1024];
+	for (int i = 0; param(body, "f", i, ref, sizeof(ref)); i++) {
+		char p[1300], cp[1400];
+		const char* why = NULL;
+		bool rom = !strncmp(ref, "Roms/", 5);
+		if (!ref_ok(ref))
+			why = "bad";
+		else {
+			full(ref, p, sizeof(p));
+			struct stat st;
+			char e[16];
+			wt_ext(ref, e, sizeof(e));
+			if (!is_file(p, &st))
+				why = "gone";
+			else {
+				if (rom && !strcmp(e, "cue"))
+					unlink_cue_parts(p, &freed);
+				if (!unlink_size(p, &freed))
+					why = errno == EACCES || errno == EPERM || errno == EROFS ? "perm" : "busy";
+				else if (rom && with_cover)
+					while (cover_path(ref, cp, sizeof(cp), true) && unlink_size(cp, &freed))
+						;
+			}
+		}
+		if (why) {
+			b_str(&b, first ? "{\"n\":" : ",{\"n\":");
+			first = false;
+			b_json(&b, strrchr(ref, '/') ? strrchr(ref, '/') + 1 : ref);
+			b_str(&b, ",\"e\":");
+			b_json(&b, why);
+			b_str(&b, "}");
+		} else
+			gone++;
+	}
+	free(body);
+	b_fmt(&b, "],\"n\":%d,\"freed\":%llu,\"free\":%llu}", gone, (unsigned long long)freed, (unsigned long long)free_bytes());
+	if (gone) {
+		if (!label[0])
+			snprintf(label, sizeof(label), "%d", gone);
+		recent_del(label, freed);
+	}
+	reply_json(r, 200, &b);
+	free(b.p);
 }
 
 static void api_cover(Req* r) {
@@ -1096,6 +1262,10 @@ static void serve(Req* r) {
 		api_dl(r);
 	else if (get && !strcmp(a, "cover"))
 		api_cover(r);
+	else if (get && !strcmp(a, "view"))
+		api_view(r);
+	else if (!strcmp(r->method, "POST") && !strcmp(a, "del"))
+		api_del(r);
 	else if (!strcmp(r->method, "POST") && !strcmp(a, "zip"))
 		api_zip(r);
 	else if (!strcmp(r->method, "POST") && !strcmp(a, "delcover"))
