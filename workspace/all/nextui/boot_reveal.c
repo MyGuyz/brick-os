@@ -164,7 +164,6 @@ static bool presentHook(void) {
 }
 
 void BootReveal_begin(void) {
-	motion = !CFG_getMenuAnimations() ? MOTION_OFF : !CFG_getMenuTransitions() ? MOTION_LESS : MOTION_FULL;
 	if (exists(SPLASH_PATH)) {
 		state = WAITING;
 		wait_from = SDL_GetTicks();
@@ -183,6 +182,11 @@ bool BootReveal_hold(SDL_Surface* screen) {
 	}
 	if (state != WAITING)
 		return false;
+	static bool motion_read; // the settings load in GFX_init (CFG_init), after BootReveal_begin: read them here
+	if (!motion_read) {
+		motion_read = true;
+		motion = !CFG_getMenuAnimations() ? MOTION_OFF : !CFG_getMenuTransitions() ? MOTION_LESS : MOTION_FULL;
+	}
 	if (!exists(SPLASH_PATH) || now - wait_from > WAIT_MAX_MS) { // no wall (or it never came): Home as it is
 		state = OFF;
 		GFX_setPresentHook(NULL);
