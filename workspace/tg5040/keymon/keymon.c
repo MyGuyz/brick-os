@@ -407,6 +407,69 @@ static void* saveThread(void* arg) {
 	return NULL;
 }
 
+// Low battery (DESIGN.md 5.12), while not charging: a toast at 10 % and again at 5 % (a ready-made picture, as the
+// level HUD), and at 2 % a flag the app in front reads (api.c PWR_update): it quick-saves and powers off with the
+// "แบตหมด" screen. An app that never takes it (its own loop: YouTube, PPSSPP …) is powered off by keymon 20 s later.
+#define BATTERY_CAP_PATH "/sys/class/power_supply/axp2202-battery/capacity"
+#define BATTERY_USB_PATH "/sys/class/power_supply/axp2202-usb/online"
+#define BATTERY_OFF_PATH "/tmp/bos_battery_off"
+#define LANG_PATH "/mnt/SDCARD/.userdata/shared/lang"
+static void battery_toast(int pct) {
+	char lang[8] = "th", pic[96];
+	FILE* lf = fopen(LANG_PATH, "r");
+	if (lf) {
+		if (fscanf(lf, "%7s", lang) != 1 || strcmp(lang, "en"))
+			snprintf(lang, sizeof(lang), "th");
+		fclose(lf);
+	}
+	snprintf(pic, sizeof(pic), HUD_DIR "/bat_%02d_%s.png", pct, lang);
+	if (access(pic, F_OK) != 0)
+		return;
+	FILE* f = fopen(HUD_MSG_PATH, "w");
+	if (!f)
+		return;
+	fprintf(f,
+			"{\"type\":\"default\",\"id\":\"com.brickos.battery\",\"duration\":3000,\"size\":0,"
+			"\"x\":232,\"y\":76,\"w\":560,\"h\":76,\"message\":\" \",\"font\":\"\",\"bg\":\"%s\",\"icon\":\"\","
+			"\"fontsize\":24,\"fontcolor\":\"FFFFFFFF\"}\n",
+			pic);
+	fclose(f);
+}
+static void battery_watch(void) { // once a second from watchFnSwitch; reads the battery every 10 s
+	static int tick, warned = 100, off_wait = -1;
+	if (off_wait >= 0) { // 2 % flag up: the app in front powers off; none took it in 20 s: keymon does
+		if (access(BATTERY_OFF_PATH, F_OK) != 0)
+			return; // taken
+		if (++off_wait >= 20) {
+			unlink(BATTERY_OFF_PATH);
+			system("sync; /mnt/SDCARD/.system/bin/poweroff_next");
+		}
+		return;
+	}
+	if (++tick < 10)
+		return;
+	tick = 0;
+	int cap = getInt(BATTERY_CAP_PATH), usb = getInt(BATTERY_USB_PATH);
+	if (cap <= 0)
+		return; // not readable
+	if (usb == 1 || cap > 10) {
+		warned = 100; // charging or charged: warn again next time
+		return;
+	}
+	if (cap <= 2) {
+		FILE* f = fopen(BATTERY_OFF_PATH, "w");
+		if (f)
+			fclose(f);
+		off_wait = 0;
+		return;
+	}
+	int lvl = cap <= 5 ? 5 : 10;
+	if (lvl < warned) {
+		warned = lvl;
+		battery_toast(lvl);
+	}
+}
+
 static pthread_t fn_pt;
 static void* watchFnSwitch(void* arg) {
 	int fn_on, fn_was_on;
@@ -420,6 +483,7 @@ static void* watchFnSwitch(void* arg) {
 			save_later();
 		if (access(OSD_STATE_PATH, F_OK) == 0) // the quick panel is open: its live values
 			osd_status_write();
+		battery_watch();
 
 		fn_on = getInt(FN_SWITCH_GPIO_PATH);
 		if (fn_on >= 0 && fn_was_on != fn_on) {

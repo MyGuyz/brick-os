@@ -273,6 +273,14 @@ TrimUI's overlay daemon (`trimui_osdd`) draws over every app, games and YouTube 
 - Status line under it in Inter SemiBold 32 px white ("Updating Brick OS" / "Installing Brick OS"), then the moving bar.
 - English only: Inter has no Thai, and the language setting may not exist yet on a first install.
 - To rebrand later: replace `install/logo.png` (white on clear, cropped tight) and the two TEXT lines in `boot.sh`. A user's own `/.media/splash_logo.png` still wins.
+- The mark (board boot-screens, approved 2026-11-30, choice ข): a white brick of four blocks (two rows, the top row's long block left, the bottom row's right) over the "Brick OS" wordmark (Inter Bold). Name and logo are still provisional; every picture of it comes from `scripts/design/make_brand.py`.
+
+### 5.12 Boot, power off, sleep, low battery (board boot-screens, approved 2026-11-30)
+- **Boot logo:** "Brick OS" is a boot logo in ตั้งค่า › หน้าตา › Bootlogo (a 1024×768 BMP of the mark centred on black). The user picks it; nothing changes the boot partition by itself.
+- **Boot, no black gap:** from the start of `MinUI.pak/launch.sh` until Home has drawn its first frame, the same picture as the boot logo stays on screen with three dots under it (one lit, moving every 400 ms). Home then takes over; nothing goes black in between. Install and update keep §5.11 (the same mark, with the status line).
+- **Power off** (power held, or the app's power off): black, the mark, "กำลังปิดเครื่อง" 40/700, and when a game was quick-saved "บันทึก <game> แล้ว · เล่นต่อได้ตอนเปิดใหม่" 30 `text2`. Rebooting says "กำลังเริ่มใหม่".
+- **Sleep** (power tapped): no sleep screen. The backlight fades out over 200 ms, then the screen is off; waking shows the same screen at once.
+- **Low battery** (not charging): a toast at 10 % and again at 5 %: a red battery and "แบตเหลือ 10% · เสียบสายชาร์จ", 3 s, over anything, games included (the §5.9 toast). At 2 %: the game is quick-saved and the device powers off, first showing for 3 s the red battery, "แบตหมด" and "บันทึก <game> แล้ว · เสียบสายชาร์จแล้วเปิดเครื่องเพื่อเล่นต่อ".
 
 ### 5.8 Growth rules (anything the user adds must fit without a redesign)
 - **Apps:** every `Tools/*.pak`, shipped or installed (e.g. PortMaster), appears in แอปทั้งหมด by itself. An app with no icon gets the generic `box` icon in `secondary`.

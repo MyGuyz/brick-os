@@ -4541,7 +4541,13 @@ void PWR_update(bool* _dirty, IndicatorType* _show_setting, PWR_callback_t befor
 		}
 	}
 
-	if (PAD_justReleased(BTN_POWEROFF) || (power_pressed_at && now - power_pressed_at >= 1000)) {
+	static uint32_t battery_checked_at;
+	bool battery_off = false;
+	if (now - battery_checked_at >= 1000) { // keymon's 2 % flag (DESIGN.md 5.12): once a second is plenty
+		battery_checked_at = now;
+		battery_off = access(BATTERY_OFF_PATH, F_OK) == 0;
+	}
+	if (battery_off || PAD_justReleased(BTN_POWEROFF) || (power_pressed_at && now - power_pressed_at >= 1000)) {
 		if (before_sleep)
 			before_sleep();
 		system("gametimectl.elf stop_all");
@@ -4689,6 +4695,66 @@ void PWR_disablePowerOff(void) {
 void PWR_enablePowerOff(void) {
 	pwr.can_poweroff = 1;
 }
+// Set by keymon at 2 % battery (not charging): the app quick-saves and powers off as for the power button, and the
+// screen says the battery is empty (DESIGN.md 5.12)
+// (BATTERY_OFF_PATH, defines.h)
+
+// One centred line (or wrapped lines) at y; returns its height
+static int offLine(TTF_Font* f, const char* text, SDL_Color c, int y) {
+	SDL_Surface* t = GFX_renderTextWrapped(f, text, c, gfx.screen->w - 96);
+	if (!t)
+		return 0;
+	SDL_BlitSurface(t, NULL, gfx.screen, &(SDL_Rect){(gfx.screen->w - t->w) / 2, y});
+	int h = t->h;
+	SDL_FreeSurface(t);
+	return h;
+}
+
+// The game the quick save is for: its file name without the extension, from the auto-resume record (a ROM path)
+static bool savedGameName(char* out, size_t size) {
+	char path[MAX_PATH] = "";
+	if (!exists(AUTO_RESUME_PATH))
+		return false;
+	getFile(AUTO_RESUME_PATH, path, sizeof(path));
+	char* nl = strpbrk(path, "\r\n");
+	if (nl)
+		*nl = '\0';
+	const char* b = strrchr(path, '/');
+	snprintf(out, size, "%s", b ? b + 1 : path);
+	char* dot = strrchr(out, '.');
+	if (dot && dot != out)
+		*dot = '\0';
+	return out[0] != '\0';
+}
+
+// Black, the mark (or the empty battery), the title, and the quick-saved game under it (DESIGN.md 5.12)
+static void PWR_drawOffScreen(int reboot, bool battery) {
+	SDL_Surface* s = gfx.screen;
+	SDL_FillRect(s, NULL, SDL_MapRGB(s->format, 0, 0, 0));
+	SDL_Surface* pic = IMG_Load(battery ? RES_PATH "/bos/battery_empty.png" : RES_PATH "/bos/brand_mark.png");
+	char game[256];
+	bool saved = savedGameName(game, sizeof(game));
+	const char* title = I18N_text(battery ? "Battery empty" : reboot > 0 ? "Rebooting" : "Powering off");
+	char sub[512] = "";
+	if (saved)
+		snprintf(sub, sizeof(sub), I18N_text(battery ? "%s saved · charge, then turn it on to play on" : "%s saved · play on when you turn it on"),
+				 game);
+	else if (battery)
+		snprintf(sub, sizeof(sub), "%s", I18N_text("Plug in the charger"));
+	int ph = pic ? pic->h : 0, gap = 28; // the pictures are made at screen size (make_brand.py)
+	int th = TTF_FontHeight(font.large), sh = sub[0] ? TTF_FontHeight(font.medium) + 12 : 0;
+	int y = (s->h - (ph + gap + th + sh)) / 2;
+	if (pic) {
+		SDL_Rect d = {(s->w - pic->w) / 2, y, pic->w, pic->h};
+		SDL_BlitSurface(pic, NULL, s, &d);
+		SDL_FreeSurface(pic);
+		y += pic->h + gap;
+	}
+	y += offLine(font.large, title, (SDL_Color){255, 255, 255, 255}, y);
+	if (sub[0])
+		offLine(font.medium, sub, (SDL_Color){0xb4, 0xb4, 0xba, 255}, y + 12);
+}
+
 void PWR_powerOff(int reboot) {
 	if (pwr.can_poweroff) {
 		int w = FIXED_WIDTH;
@@ -4701,22 +4767,15 @@ void PWR_powerOff(int reboot) {
 		}
 		gfx.screen = GFX_resize(w, h, p);
 
-		char* msg;
-		if (HAS_POWER_BUTTON || HAS_POWEROFF_BUTTON) {
-			if (exists(AUTO_RESUME_PATH))
-				msg = (char*)"Quicksave created,\npowering off";
-			else if (reboot > 0)
-				msg = (char*)"Rebooting";
-			else
-				msg = (char*)"Powering off";
-		} else {
-			msg = exists(AUTO_RESUME_PATH) ? (char*)"Quicksave created,\npower off now" : (char*)"Power off now";
-		}
-
+		bool battery = reboot <= 0 && exists(BATTERY_OFF_PATH);
 		PLAT_clearLayers(0);
 		PLAT_clearAll();
-		GFX_blitMessage(font.large, msg, gfx.screen, &(SDL_Rect){0, 0, gfx.screen->w, gfx.screen->h}); //, NULL);
+		PWR_drawOffScreen(reboot, battery);
 		GFX_flip(gfx.screen);
+		if (battery) {
+			unlink(BATTERY_OFF_PATH); // keymon: this app took it
+			SDL_Delay(3000); // read it before the screen goes
+		}
 
 		/* The music owner is independent of the foreground app; only an actual
 		 * poweroff ends it, and a missing/crashed owner is harmless. */
@@ -4740,6 +4799,11 @@ static void PWR_enterSleep(void) {
 	} else {
 		if (CFG_getHaptics()) {
 			VIB_singlePulse(VIB_sleepStrength, VIB_sleepDuration_ms);
+		}
+		int raw = scaleBrightness(GetBrightness()); // fade out: the picture dims to black, then the screen is off
+		for (int i = 7; i > 0 && raw > 0; i--) {
+			SetRawBrightness(raw * i / 8);
+			SDL_Delay(25);
 		}
 		PLAT_enableBacklight(0);
 	}

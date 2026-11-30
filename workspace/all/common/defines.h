@@ -34,6 +34,7 @@
 #define SHORTCUTS_PATH SHARED_USERDATA_PATH "/.minui/shortcuts.txt"
 #define SIMPLE_MODE_PATH SHARED_USERDATA_PATH "/enable-simple-mode"
 #define AUTO_RESUME_PATH SHARED_USERDATA_PATH "/.minui/auto_resume.txt"
+#define BATTERY_OFF_PATH "/tmp/bos_battery_off" // keymon at 2 %: the app quick-saves and powers off (DESIGN.md 5.12)
 #define GAME_SWITCHER_PERSIST_PATH SHARED_USERDATA_PATH "/.minui/game_switcher.txt"
 // A quit that leaves its last frame up (MENU+SELECT into the switcher, Quit
 // from the in-game menu): the path of that picture, which nextui starts on,

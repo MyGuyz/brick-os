@@ -20,6 +20,8 @@
  *   --timeout=N             auto-close after N seconds (0 = never)
  *   --logoheight=N          scale the logo to N px tall (0 = no scaling)
  *   --fontsize=N            font size in px (default 24)
+ *   --dots=N                three loading dots at N % of the screen height, one lit, moving every 400 ms (Brick OS
+ *                           boot, DESIGN.md 5.12); 0 = none
  *   --font=<path>           TTF to use instead of the built-in rounded font (Brick OS: Inter)
  *
  * Daemon mode FIFO commands (/tmp/show2.fifo):
@@ -48,6 +50,7 @@
 #include <errno.h>
 #include <atomic>
 #include <SDL2/SDL.h>
+#include <cmath>
 #include <SDL2/SDL_image.h>
 #include <SDL2/SDL_ttf.h>
 
@@ -78,6 +81,7 @@ struct Config {
     int timeout_seconds = 0;  // Auto-close timeout (0 = no timeout)
     int logo_height = 0;      // Scale logo to this height (0 = no scaling)
     int font_size = 24;       // Font size in pixels
+    int dots_y_pct = 0;       // Loading dots' Y, % of screen height (0 = none)
     std::string font_path;    // Optional TTF file; empty or unreadable = the embedded font
 };
 
@@ -259,6 +263,10 @@ private:
     void runSimpleLoop() {
         while (running) {
             render();
+            if (config.dots_y_pct > 0) { // nothing else moves: draw only when the lit dot changes
+                SDL_Delay(100);
+                continue;
+            }
             
             // Check timeout if configured
             if (config.timeout_seconds > 0) {
@@ -395,6 +403,25 @@ private:
         pthread_mutex_unlock(&mutex);
     }
 
+    // A filled circle of radius r at (cx, cy), one span per row
+    void fillCircle(int cx, int cy, int r, uint32_t color) {
+        for (int dy = -r; dy <= r; dy++) {
+            int dx = (int)(sqrtf((float)(r * r - dy * dy)) + 0.5f);
+            SDL_Rect row = {cx - dx, cy + dy, 2 * dx + 1, 1};
+            SDL_FillRect(screen, &row, color);
+        }
+    }
+
+    // Three dots (DESIGN.md 5.12), one lit white, the others #6e6e73; the lit one moves every 400 ms
+    void renderDots() {
+        int r = screen->h / 110 > 3 ? screen->h / 110 : 3, step = r * 2 + r * 16 / 7;
+        int cy = screen->h * config.dots_y_pct / 100;
+        int lit = (int)((SDL_GetTicks() - start_time) / 400) % 3;
+        uint32_t on = SDL_MapRGB(screen->format, 255, 255, 255), off = SDL_MapRGB(screen->format, 0x6e, 0x6e, 0x73);
+        for (int i = 0; i < 3; i++)
+            fillCircle(screen->w / 2 + (i - 1) * step, cy, r, i == lit ? on : off);
+    }
+
     void renderSimple() {
         // Draw logo - always centered without stretching
         if (logo) {
@@ -407,6 +434,8 @@ private:
             };
             SDL_BlitSurface(logo, &src, screen, &logo_dst);
         }
+        if (config.dots_y_pct > 0)
+            renderDots();
 
         // Draw text at percentage-based Y position
         if (font && !current_text.empty()) {
@@ -686,6 +715,9 @@ int main(int argc, char* argv[]) {
         config.timeout_seconds = ShowApp::parseInt(args["timeout"], config.timeout_seconds);
     }
 
+    if (args.find("dots") != args.end()) {
+        config.dots_y_pct = ShowApp::parseInt(args["dots"], 0);
+    }
     if (args.find("logoheight") != args.end()) {
         config.logo_height = ShowApp::parseInt(args["logoheight"], config.logo_height);
     }

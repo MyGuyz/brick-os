@@ -30,17 +30,19 @@ else
 	done
 fi
 LOGO_PATH="logo.png"
+LOGO_H=0 # logo.png is the whole 1024x768 boot picture (DESIGN.md 5.11): no scaling
 # If the user put a custom logo under /mnt/SDCARD/.media/splash_logo.png, use that instead
 if [ -f "$SDCARD_PATH/.media/splash_logo.png" ]; then
 	LOGO_PATH="$SDCARD_PATH/.media/splash_logo.png"
+	LOGO_H=96
 fi
 
 if [ "$SHOW_SPLASH" = "yes" ] ; then
 	cd $(dirname "$0")/$PLATFORM
 	if [ "$DEVICE" = "brick" ] || [ "$DEVICE" = "brickpro" ]; then
-		./show2.elf --mode=daemon --image="$LOGO_PATH" --text="Installing..." --logoheight=96 --font=Inter-SemiBold.ttf --fontsize=32 --progress=-1 &
+		./show2.elf --mode=daemon --image="$LOGO_PATH" --text="Installing..." --logoheight=$LOGO_H --font=Inter-SemiBold.ttf --fontsize=32 --progress=-1 &
 	else
-		./show2.elf --mode=daemon --image="$LOGO_PATH" --text="Installing..." --logoheight=96 --font=Inter-SemiBold.ttf --progress=-1 &
+		./show2.elf --mode=daemon --image="$LOGO_PATH" --text="Installing..." --logoheight=$LOGO_H --font=Inter-SemiBold.ttf --progress=-1 &
 	fi
 	# show2 creates /tmp/show2.fifo only once it is up; a TEXT: written
 	# before that lands in a plain file show2 then replaces, so the message
