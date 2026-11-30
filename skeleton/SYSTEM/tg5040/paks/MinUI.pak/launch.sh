@@ -110,6 +110,22 @@ if [ ! -f /tmp/bos_booted ] && [ -f "$BOOT_PIC" ]; then
 	echo "$BOOT_PIC" > /tmp/nx_held_frame
 fi
 
+# Brick OS is the default boot logo (DESIGN.md 5.12): written to the boot partition once per card, as Settings'
+# Bootlogo does; the user can pick another there afterwards. The logo that was there is kept in .userdata.
+BOOTLOGO_DONE="$USERDATA_PATH/.bootlogo_brickos"
+BOOTLOGO_SRC="$SYSTEM_PATH/paks/Tools/Settings.pak/bootlogo/brick/Brick OS.bmp"
+BOOTLOGO_OLD="$USERDATA_PATH/bootlogo.before-brickos.bmp"
+if [ ! -f "$BOOTLOGO_DONE" ] && [ -f "$BOOTLOGO_SRC" ] && [ -b /dev/mmcblk0p1 ]; then
+	mkdir -p /mnt/boot
+	if mount -t vfat /dev/mmcblk0p1 /mnt/boot 2>/dev/null; then
+		if [ -f /mnt/boot/bootlogo.bmp ] && [ ! -f "$BOOTLOGO_OLD" ]; then
+			cp /mnt/boot/bootlogo.bmp "$BOOTLOGO_OLD"
+		fi
+		cp "$BOOTLOGO_SRC" /mnt/boot/bootlogo.bmp && sync && touch "$BOOTLOGO_DONE"
+		umount /mnt/boot
+	fi
+fi
+
 
 # leds_off
 echo 0 > /sys/class/led_anim/max_scale

@@ -276,7 +276,7 @@ TrimUI's overlay daemon (`trimui_osdd`) draws over every app, games and YouTube 
 - The mark (board boot-screens, approved 2026-11-30, choice ข): a white brick of four blocks (two rows, the top row's long block left, the bottom row's right) over the "Brick OS" wordmark (Inter Bold). Name and logo are still provisional; every picture of it comes from `scripts/design/make_brand.py`.
 
 ### 5.12 Boot, power off, sleep, low battery (board boot-screens, approved 2026-11-30)
-- **Boot logo:** "Brick OS" is a boot logo in ตั้งค่า › หน้าตา › Bootlogo (a 1024×768 BMP of the mark centred on black). The user picks it; nothing changes the boot partition by itself.
+- **Boot logo:** "Brick OS" (a 1024×768 BMP of the mark centred on black) is the default (user, 2026-11-30): the first boot of Brick OS on a card writes it to the boot partition once, keeping the old one in `.userdata/<plat>/bootlogo.before-brickos.bmp`. ตั้งค่า › หน้าตา › Bootlogo still picks any other.
 - **Boot, no black gap:** from the start of `MinUI.pak/launch.sh` until Home has drawn its first frame, the same picture as the boot logo stays on screen with three dots under it (one lit, moving every 400 ms). Home then takes over; nothing goes black in between. Install and update keep §5.11 (the same mark, with the status line).
 - **Power off** (power held, or the app's power off): black, the mark, "กำลังปิดเครื่อง" 40/700, and when a game was quick-saved "บันทึก <game> แล้ว · เล่นต่อได้ตอนเปิดใหม่" 30 `text2`. Rebooting says "กำลังเริ่มใหม่".
 - **Sleep** (power tapped): no sleep screen. The backlight fades out over 200 ms, then the screen is off; waking shows the same screen at once.
