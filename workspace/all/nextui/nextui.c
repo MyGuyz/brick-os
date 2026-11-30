@@ -1,3 +1,4 @@
+#include "boot_reveal.h"
 #include "ui_draw.h"
 #include "api.h"
 #include <SDL2/SDL_image.h>
@@ -137,11 +138,7 @@ static void Menu_quit(void) {
 ///////////////////////////////////////
 
 static bool dirty = true;
-// The boot wall (show2, DESIGN.md 5.12) is up over Home: told Home is ready at its first frame, it breaks and quits;
-// until then (or this time) Home waits under it, then draws again so its frame replaces show2's last one
-#define BOOT_SPLASH_PATH "/tmp/bos_splash"
-#define BOOT_READY_PATH "/tmp/bos_boot_ready"
-static unsigned long splash_until;
+
 
 #define IDLE_TIMEOUT_MS 3000 // 3 seconds of no input
 #define IDLE_FRAME_MS 100	 // ~10 FPS when idle
@@ -273,6 +270,7 @@ int main(int argc, char* argv[]) {
 	GameSwitcher_setHeldFrame(held_frame != NULL);
 
 	screen = GFX_init(MODE_MAIN);
+	BootReveal_begin();
 	bootStamp("after gfx init");
 
 	PAD_init();
@@ -341,17 +339,12 @@ int main(int argc, char* argv[]) {
 	while (!quit) {
 		GFX_startFrame();
 		unsigned long now = SDL_GetTicks();
-		if (splash_until) { // the boot wall breaking over Home: when show2 is gone, draw Home again
-			static unsigned long checked;
-			if (now - checked >= 50) {
-				checked = now;
-				if (!exists(BOOT_SPLASH_PATH) || now > splash_until) {
-					splash_until = 0;
-					system("killall -9 show2.elf > /dev/null 2>&1");
-					dirty = true;
-				}
-			}
+		if (BootReveal_hold(screen)) { // the boot wall (show2) is up: Home waits under it, not presenting
+			SDL_Delay(16);
+			continue;
 		}
+		if (BootReveal_active())
+			dirty = true; // the wall breaking over Home: every frame
 
 		PAD_poll();
 		GameSwitcher_setShown(currentScreen == SCREEN_GAMESWITCHER); // its input reads its layout (List or not)
@@ -849,16 +842,14 @@ int main(int argc, char* argv[]) {
 				bos_held = HomeBos_pending() && BOS_transHold(screen, 150);
 				if (!bos_held)
 					BOS_transFrame(screen);
+				BootReveal_draw(screen); // the boot wall breaking over Home: its sprites, over this frame's
 				GFX_flip(screen);
 				last_frame_flip = GFX_flipCount();
 				static bool first_frame_stamped = false;
 				if (!first_frame_stamped) {
 					first_frame_stamped = true;
 					bootStamp("first frame");
-					if (exists(BOOT_SPLASH_PATH)) { // the boot wall: break it now
-						touch(BOOT_READY_PATH);
-						splash_until = SDL_GetTicks() + 6000;
-					}
+
 					if (held_frame) { // the screen nextui drew is up: the held picture is done
 						PLAT_setClearImage(NULL);
 						SDL_FreeSurface(held_frame);

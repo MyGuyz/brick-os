@@ -98,23 +98,22 @@ syslogd -S
 export LD_LIBRARY_PATH=$SYSTEM_PATH/lib:$SHARED_SYSTEM_PATH/lib:/usr/trimui/lib:$LD_LIBRARY_PATH
 export PATH=$SYSTEM_PATH/bin:$SHARED_SYSTEM_PATH/bin:$PATH
 
-# Brick OS boot (DESIGN.md 5.12): over the boot logo's picture (the name), the wall is built with a knock a block
-# (the menu-sound level: off, soft, normal), then three loading dots until Home has drawn: nextui makes
-# /tmp/bos_boot_ready, show2 breaks the wall and quits (deleting /tmp/bos_splash), and Home is redrawn. Once per
-# boot, and not while an install or update screen (boot.sh's show2) is up.
+# Brick OS boot (DESIGN.md 5.12): show2 builds the wall over the name with a knock a block (the menu-sound level:
+# off, soft, normal) and shows three loading dots; nextui (boot_reveal.c) waits under it, then breaks the wall over
+# Home itself and kills show2. Once per boot, and not while an install or update screen (boot.sh's show2) is up.
 BOOT_PIC="$SYSTEM_PATH/res/bos/boot.png"
 if [ ! -f /tmp/bos_booted ] && [ -f "$BOOT_PIC" ]; then
 	touch /tmp/bos_booted
 	if ! pidof show2.elf > /dev/null 2>&1; then
 		SND=$(sed -n 's/^menusounds=//p' "$SHARED_USERDATA_PATH/minuisettings.txt" 2>/dev/null)
 		touch /tmp/bos_splash
-		show2.elf --mode=simple --image="$BOOT_PIC" --anim=build --sound="${SND:-2}" --dots=75 			--ready=/tmp/bos_boot_ready --done=/tmp/bos_splash > /dev/null 2>&1 &
+		show2.elf --mode=simple --image="$BOOT_PIC" --anim=build --sound="${SND:-2}" --dots=75 			--built=/tmp/bos_built --ready=/tmp/bos_boot_ready > /dev/null 2>&1 &
 	fi
 fi
 
 # Brick OS is the default boot logo (DESIGN.md 5.12): written to the boot partition once per card, as Settings'
 # Bootlogo does; the user can pick another there afterwards. The logo that was there is kept in .userdata.
-BOOTLOGO_DONE="$USERDATA_PATH/.bootlogo_brickos2" # 2: the name alone, the bricks are built over it
+BOOTLOGO_DONE="$USERDATA_PATH/.bootlogo_brickos3" # 3: the whole logo (the bootloader shows it ~7 s, still)
 BOOTLOGO_SRC="$SYSTEM_PATH/paks/Tools/Settings.pak/bootlogo/brick/Brick OS.bmp"
 BOOTLOGO_OLD="$USERDATA_PATH/bootlogo.before-brickos.bmp"
 if [ ! -f "$BOOTLOGO_DONE" ] && [ -f "$BOOTLOGO_SRC" ] && [ -b /dev/mmcblk0p1 ]; then
@@ -326,7 +325,7 @@ while [ -f $EXEC_PATH ]; do
 	nx_update_logs_path
 	nextui.elf &> "$LOGS_PATH/nextui.txt"
 	killall -9 show2.elf > /dev/null 2>&1
-	rm -f /tmp/bos_splash /tmp/bos_boot_ready
+	rm -f /tmp/bos_splash /tmp/bos_built /tmp/bos_boot_ready
 
 	if [ -f $NEXT_PATH ]; then
 		CMD=`cat $NEXT_PATH`

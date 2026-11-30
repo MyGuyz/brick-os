@@ -21,8 +21,9 @@
  *   --logoheight=N          scale the logo to N px tall (0 = no scaling)
  *   --fontsize=N            font size in px (default 24)
  *   --anim=build|break      the Brick OS wall over --image (the name), drawn on the GPU (brick_anim.h, DESIGN.md
- *                           5.12): build it at boot, then the dots until --ready=FILE exists, then break it and quit
- *                           (deleting --done=FILE); or break it at once, --text and --hint fading in, and quit
+ *                           5.12): build it at boot (then make --built=FILE) and show the dots; once --ready=FILE
+ *                           exists (nextui takes over and breaks it over Home), stop drawing and only play the
+ *                           breaking sound until killed. Or break it at once, --text and --hint fading in, and quit
  *   --sound=N               the animation's sound: 0 none, 1 soft, 2 normal (the menu-sound setting)
  *   --dots=N                three loading dots at N % of the screen height, one lit, moving every 400 ms (Brick OS
  *                           boot, DESIGN.md 5.12); 0 = none
@@ -751,7 +752,7 @@ int main(int argc, char* argv[]) {
         o.text = config.text;
         o.hint = config.hint;
         o.ready = args.find("ready") != args.end() ? args["ready"] : "";
-        o.done = args.find("done") != args.end() ? args["done"] : "";
+        o.built = args.find("built") != args.end() ? args["built"] : "";
         static std::atomic<bool> playing{true};
         brick::Player player(o);
         if (!player.open())

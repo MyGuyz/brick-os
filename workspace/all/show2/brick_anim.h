@@ -7,8 +7,9 @@
 // boot.png is the top of the name, so the blocks sit where make_brand.py put them.
 //
 // show2 --anim=build: the name fades in from black (opening the window blanks the display ~0.35 s), the six blocks
-// fall in, the bottom row first, each with a knock; then three dots until --ready names a file that exists (nextui
-// makes it when Home has drawn): the wall breaks and everything fades to black, then it quits (and deletes --done).
+// fall in, the bottom row first, each with a knock; it makes --built, then shows three dots. When --ready exists,
+// nextui (boot_reveal.c) is taking the screen to break the wall over Home: show2 stops drawing at once (the Brick has
+// one screen layer: whoever presents last owns it) and only plays the breaking sound, until nextui kills it.
 // show2 --anim=break: the wall cracks and breaks at once, --text and --hint fade in, it quits at BREAK_END_MS.
 #pragma once
 #include <SDL2/SDL.h>
@@ -17,6 +18,7 @@
 #include <atomic>
 #include <cmath>
 #include <cstdint>
+#include <cstdio>
 #include <cstdlib>
 #include <string>
 #include <unistd.h>
@@ -36,7 +38,7 @@ constexpr int BUILD_FIRST_MS = 200, BUILD_STEP_MS = 150, FALL_MS = 180, SQUASH_M
 constexpr int BUILD_DONE_MS = BUILD_FIRST_MS + 5 * BUILD_STEP_MS + FALL_MS + SQUASH_MS;
 constexpr int CRACK_MS = 160, BREAK_MS = 300; // from the break's start: the crack shows, then the pieces fly
 constexpr int BREAK_END_MS = 2200;			  // power off: with the title
-constexpr int READY_END_MS = 1400;			  // boot: pieces gone, black; Home follows
+constexpr float READY_SNAP_S = .36f;		  // boot: the snap 0.36 s after READY (nextui's grace + BREAK_MS)
 
 inline int blockW(int n) { return n * UW + (n - 1) * GAP; }
 
@@ -192,7 +194,7 @@ struct Piece {
 };
 
 struct Options {
-	std::string image, anim, font, text, hint, ready, done;
+	std::string image, anim, font, text, hint, ready, built;
 	int sound = 0, dots_y_pct = 0, font_size = 40, text_y_pct = 50;
 };
 
@@ -267,27 +269,31 @@ class Player {
 
 	void run(std::atomic<bool>& running) {
 		int n = 0;
+		bool built = false;
 		while (running) {
 			Uint32 frame_at = SDL_GetTicks();
+			if (!breaking && !opt.ready.empty() && access(opt.ready.c_str(), F_OK) == 0) { // nextui takes the screen
+				SDL_Log("brick: %d frames in %u ms", n, SDL_GetTicks() - start); // a check: ~60 a second
+				synth.crack(READY_SNAP_S);
+				synth.flush();
+				while (running) // no more frames: only the sound, until nextui kills us
+					SDL_Delay(100);
+				return;
+			}
 			if (!frame())
 				break;
 			n++;
-			if (!breaking && n % 6 == 0 && SDL_GetTicks() - start >= (Uint32)BUILD_DONE_MS && !opt.ready.empty() &&
-				access(opt.ready.c_str(), F_OK) == 0) { // Home is up: break the wall
-				breaking = true;
-				brk_at = SDL_GetTicks();
-				synth.crack(BREAK_MS / 1000.0f);
-				synth.flush();
+			if (!built && !breaking && SDL_GetTicks() - start >= (Uint32)BUILD_DONE_MS) {
+				built = true;
+				if (!opt.built.empty())
+					if (FILE* f = fopen(opt.built.c_str(), "w"))
+						fclose(f);
 			}
 			Uint32 used = SDL_GetTicks() - frame_at; // vsync paces it; this caps a renderer without it
 			if (used < 16)
 				SDL_Delay(16 - used);
 		}
 		SDL_Log("brick: %d frames in %u ms", n, SDL_GetTicks() - start); // a check: ~60 a second
-		if (!opt.ready.empty())
-			unlink(opt.ready.c_str());
-		if (!opt.done.empty())
-			unlink(opt.done.c_str());
 		SDL_Delay(50); // the last frame up before the window goes
 	}
 
@@ -444,10 +450,9 @@ class Player {
 		Uint32 bt = now - brk_at;
 		name((int)bt < BREAK_MS ? 1 : 1 - (bt - BREAK_MS) / 1000.0f * 2.2f);
 		drawBreak(bt);
-		if (opt.anim == "break")
-			text(bt);
+		text(bt);
 		SDL_RenderPresent(r);
-		return (int)bt < (opt.anim == "break" ? BREAK_END_MS : READY_END_MS);
+		return (int)bt < BREAK_END_MS;
 	}
 };
 
