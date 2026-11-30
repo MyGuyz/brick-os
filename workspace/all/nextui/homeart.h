@@ -20,8 +20,12 @@ typedef enum { HOMEART_NONE,
 // centred. Corners rounded to radius_px. Async; the returned surface is owned by the cache.
 HomeArtState HomeArt_continue(const char* rom_path, const char* preview_path, int w, int h, int radius_px,
 							  SDL_Surface** out);
-// A pin's screenshot, else its abstract picture, cropped to fill w×h, corners rounded. Same ownership.
+// A pin's screenshot, else its abstract picture, in w×h (whole: a picture of another shape sits on a blurred copy of
+// itself; the abstract one fills), corners rounded. Same ownership.
 HomeArtState HomeArt_pin(const char* rom_path, int w, int h, int radius_px, SDL_Surface** out);
+// เกม's card (DESIGN 6.3/6.4): the game's cover (3D box art, 2D box art, .media/<game>.png, the screenshot, else the
+// abstract picture), whole in w×h as a pin's, corners rounded. Same ownership.
+HomeArtState HomeArt_cover(const char* rom_path, int w, int h, int radius_px, SDL_Surface** out);
 // A Backdrop row item: box art (.media/boxart) fitted (contain, aspect kept) into w×h px with its soft shadow baked in.
 // `art` (BACKDROP_ART_*, Layouts > Backdrop art) picks the picture: 3D box art, or the scraped 2D box art
 // (.media/boxart2d) or wheel (.media/wheel), each falling back to the 3D box art when the game has none. The returned

@@ -423,7 +423,7 @@ static int gamesCount(void) {
 static void gamePic(SDL_Surface* s, Entry* e, int x, int y, int w, int h, int r, float a, bool ring) {
 	SDL_Surface* pic = NULL;
 	if (e->type == ENTRY_ROM) {
-		HomeArtState st = HomeArt_pin(e->path, w, h, r, &pic);
+		HomeArtState st = HomeArt_cover(e->path, w, h, r, &pic);
 		if (st == HOMEART_LOADING)
 			pending = true;
 	}
@@ -442,7 +442,7 @@ static void gamePic(SDL_Surface* s, Entry* e, int x, int y, int w, int h, int r,
 static void coverPic(SDL_Surface* s, Entry* e, SDL_Rect b, int r, float a, int cw, int ch) {
 	SDL_Surface* pic = NULL;
 	if (e->type == ENTRY_ROM) {
-		HomeArtState st = HomeArt_pin(e->path, cw, ch, BOS_px(24), &pic);
+		HomeArtState st = HomeArt_cover(e->path, cw, ch, BOS_px(24), &pic);
 		if (st == HOMEART_LOADING)
 			pending = true;
 	}

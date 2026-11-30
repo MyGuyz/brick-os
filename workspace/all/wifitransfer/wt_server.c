@@ -368,7 +368,11 @@ static bool console(const char* c, char* tag, size_t tag_size) {
 	return !stat(p, &st) && S_ISDIR(st.st_mode);
 }
 
-static bool cover_path(const char* rom_ref, char* out, size_t n, bool any_ext) {
+// A game's pictures in its folder's .media: the cover the page shows and the device's เกม cards show first (DESIGN
+// 6.3), then the rest that go with the game when it is deleted
+static const char* art_sub[] = {"boxart/", "boxart2d/", "", "mix/", "screenshot/", "wheel/"};
+#define ART_COVERS 4 // the first four are covers; screenshot and wheel are not
+static bool art_find(const char* rom_ref, int subs, char* out, size_t n) {
 	char dir[1024], base[512];
 	snprintf(dir, sizeof(dir), "%s/%s", sd, rom_ref);
 	char* sl = strrchr(dir, '/');
@@ -376,20 +380,29 @@ static bool cover_path(const char* rom_ref, char* out, size_t n, bool any_ext) {
 		return false;
 	wt_base(sl + 1, base, sizeof(base));
 	*sl = '\0';
-	snprintf(out, n, "%s/.media/%s.png", dir, base);
-	struct stat st;
-	if (!any_ext || is_file(out, &st))
-		return true;
-	static const char* sub[] = {"", "boxart/", "boxart2d/", "mix/", "screenshot/", "wheel/"};
 	static const char* ext[] = {"png", "jpg", "jpeg", "webp"};
-	for (int v = 0; v < 6; v++)
+	struct stat st;
+	for (int v = 0; v < subs; v++)
 		for (int i = 0; i < 4; i++) {
-			snprintf(out, n, "%s/.media/%s%s.%s", dir, sub[v], base, ext[i]);
+			snprintf(out, n, "%s/.media/%s%s.%s", dir, art_sub[v], base, ext[i]);
 			if (is_file(out, &st))
 				return true;
 		}
-	snprintf(out, n, "%s/.media/%s.png", dir, base);
 	return false;
+}
+// any_ext: the cover there is (false when none); else where a new one goes: .media/boxart/<game>.png
+static bool cover_path(const char* rom_ref, char* out, size_t n, bool any_ext) {
+	if (any_ext)
+		return art_find(rom_ref, ART_COVERS, out, n);
+	char dir[1024], base[512];
+	snprintf(dir, sizeof(dir), "%s/%s", sd, rom_ref);
+	char* sl = strrchr(dir, '/');
+	if (!sl)
+		return false;
+	wt_base(sl + 1, base, sizeof(base));
+	*sl = '\0';
+	snprintf(out, n, "%s/.media/boxart/%s.png", dir, base);
+	return true;
 }
 
 // a game file counted on the page: the parts of a .cue / .m3u (.bin, .img) are not games of their own
@@ -906,8 +919,8 @@ static void api_del(Req* r) {
 					unlink_cue_parts(p, &freed);
 				if (!unlink_size(p, &freed))
 					why = errno == EACCES || errno == EPERM || errno == EROFS ? "perm" : "busy";
-				else if (rom && with_cover)
-					while (cover_path(ref, cp, sizeof(cp), true) && unlink_size(cp, &freed))
+				else if (rom && with_cover) // every picture of the game
+					while (art_find(ref, 6, cp, sizeof(cp)) && unlink_size(cp, &freed))
 						;
 			}
 		}

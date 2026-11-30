@@ -33,6 +33,7 @@
 
 enum { KIND_CONTINUE,
 	   KIND_PIN,
+	   KIND_COVER,	   // เกม's cards (DESIGN 6.3/6.4): the cover, whole
 	   KIND_BOXART,	   // the Backdrop row's items: 3D box art (Layouts > Backdrop art's default)
 	   KIND_BOXART_2D, // ... 2D box art, else the 3D box art (its own kind: an art type never reuses another's picture)
 	   KIND_WHEEL,	   // ... the wheel, else the 3D box art
@@ -171,6 +172,24 @@ static SDL_Surface* screenshotFor(const char* rom, HomeArtRect* keep) {
 	return s;
 }
 
+// The game's cover for เกม's cards (DESIGN 6.3): the 3D box art, the 2D one, the picture at .media/<game>.png (where
+// WiFi Transfer put covers up to 0.9.4), then the screenshot. NULL: none of them.
+static SDL_Surface* coverFor(const char* rom, HomeArtRect* keep) {
+	char path[MAX_PATH];
+	SDL_Surface* s = NULL;
+	ROM_displayArtPath(rom, ART_TYPE_BOXART, false, path, sizeof(path));
+	if (strcmp(path, rom))
+		s = loadArgb(path);
+	if (!s && ROM_findListArt(rom, GAME_LIST_ART_BOXART2D, path, sizeof(path)))
+		s = loadArgb(path);
+	if (!s && ROM_findArt(rom, path, sizeof(path)) && strcmp(path, rom))
+		s = loadArgb(path);
+	if (!s)
+		return screenshotFor(rom, keep);
+	*keep = (HomeArtRect){0, 0, s->w, s->h};
+	return s;
+}
+
 // A game without a screenshot (the Carousel's and Grid's tiles) or box art (the Backdrop's placeholder case): its
 // abstract picture (placeholder_art.c, seeded by
 // the ROM's file name), generated once at PLACEHOLDER_W×H on this worker (~50 ms on the Smart Pro S) and kept as a
@@ -259,6 +278,70 @@ static SDL_Surface* placeholderFor(const char* rom, bool box, HomeArtRect* keep)
 	}
 	*keep = (HomeArtRect){0, 0, s->w, s->h};
 	return s;
+}
+
+// `keep` of `src` in a w×h card, never cut (DESIGN 6.3): a picture within 10% of the card's shape fills it; any other
+// sits whole in the middle on a blurred, 45%-dark copy of itself (shrunk to a 16th, softened, grown back: once, here
+// on the worker). Takes ownership of `src`.
+#define FIT_SLACK 0.10f
+#define FIT_DIM 115 // of 256: the copy behind at 45%
+static SDL_Surface* fitWhole(SDL_Surface* src, HomeArtRect keep, int w, int h) {
+	if (!src || keep.w <= 0 || keep.h <= 0)
+		return cropFill(src, keep, w, h, 1.0f, 0.5f);
+	float ratio = ((float)keep.w / keep.h) / ((float)w / h);
+	if (ratio > 1.0f - FIT_SLACK && ratio < 1.0f + FIT_SLACK)
+		return cropFill(src, keep, w, h, 1.0f, 0.5f);
+	SDL_Surface* copy = SDL_DuplicateSurface(src);
+	int tw = w / 16 > 4 ? w / 16 : 4, th = h / 16 > 3 ? h / 16 : 3;
+	SDL_Surface* tiny = cropFill(copy, keep, tw, th, 1.0f, 0.5f);
+	if (tiny) { // a 3×3 box pass so the grown copy has no seams
+		Uint32* tp = tiny->pixels;
+		int tpitch = tiny->pitch / 4;
+		Uint32* tmp = malloc(sizeof(Uint32) * tw * th);
+		if (tmp) {
+			for (int y = 0; y < th; y++)
+				for (int x = 0; x < tw; x++) {
+					unsigned c[3] = {0}, n = 0;
+					for (int dy = -1; dy <= 1; dy++)
+						for (int dx = -1; dx <= 1; dx++) {
+							int yy = y + dy, xx = x + dx;
+							if (yy < 0 || yy >= th || xx < 0 || xx >= tw)
+								continue;
+							Uint32 px = tp[yy * tpitch + xx];
+							c[0] += (px >> 16) & 0xFF;
+							c[1] += (px >> 8) & 0xFF;
+							c[2] += px & 0xFF;
+							n++;
+						}
+					tmp[y * tw + x] = 0xFF000000u | ((c[0] / n * FIT_DIM >> 8) << 16) | ((c[1] / n * FIT_DIM >> 8) << 8) |
+									  (c[2] / n * FIT_DIM >> 8);
+				}
+			for (int y = 0; y < th; y++)
+				memcpy(tp + y * tpitch, tmp + y * tw, sizeof(Uint32) * tw);
+			free(tmp);
+		}
+	}
+	SDL_Surface* out = tiny ? cropFill(tiny, (HomeArtRect){0, 0, tw, th}, w, h, 1.0f, 0.5f) : NULL;
+	if (!out)
+		out = SDL_CreateRGBSurfaceWithFormat(0, w, h, 32, SDL_PIXELFORMAT_ARGB8888);
+	if (!out) {
+		SDL_FreeSurface(src);
+		return NULL;
+	}
+	if (!tiny)
+		SDL_FillRect(out, NULL, 0xFF000000u);
+	float sc = fminf((float)w / keep.w, (float)h / keep.h);
+	int dw = (int)(keep.w * sc + 0.5f), dh = (int)(keep.h * sc + 0.5f);
+	dw = dw < 1 ? 1 : dw > w ? w : dw;
+	dh = dh < 1 ? 1 : dh > h ? h : dh;
+	SDL_Surface* art = cropFill(src, keep, dw, dh, 1.0f, 0.5f); // the same shape: cuts a rounding pixel at most
+	if (art) {
+		SDL_SetSurfaceBlendMode(art, SDL_BLENDMODE_BLEND); // a cover with see-through edges shows the copy behind
+		SDL_BlitSurface(art, NULL, out, &(SDL_Rect){(w - dw) / 2, (h - dh) / 2, dw, dh});
+		SDL_FreeSurface(art);
+	}
+	SDL_SetSurfaceBlendMode(out, SDL_BLENDMODE_BLEND);
+	return out;
 }
 
 // Black-with-alpha shadow of `art` under the art itself, in a surface padded by `pad` px on every side (the art's
@@ -420,6 +503,8 @@ static SDL_Surface* buildPicture(int kind, const char* rom, const char* preview,
 			}
 		}
 	}
+	if (!src && kind == KIND_COVER)
+		src = coverFor(rom, &keep);
 	if (!src)
 		src = screenshotFor(rom, &keep);
 	bool abstract = !src; // no screenshot either: the game's abstract picture, for a pin and for Continue alike
@@ -428,8 +513,9 @@ static SDL_Surface* buildPicture(int kind, const char* rom, const char* preview,
 	if (!src || dropIfCancelled(src))
 		return NULL;
 	bool cont = kind == KIND_CONTINUE && !abstract; // the resume frame's zoom and framing are for a game's own picture
-	SDL_Surface* out = cropFill(src, keep, w, h, cont ? CONTINUE_ZOOM : 1.0f,
-								HomeArt_frameY(keep.w, keep.h, cont ? CONTINUE_FRAME_Y : 0.5f));
+	SDL_Surface* out = !cont && !abstract ? fitWhole(src, keep, w, h) // a cover or screenshot: whole, never cut
+										  : cropFill(src, keep, w, h, cont ? CONTINUE_ZOOM : 1.0f,
+													 HomeArt_frameY(keep.w, keep.h, cont ? CONTINUE_FRAME_Y : 0.5f));
 	if (out && radius > 0)
 		GFX_ApplyRoundedCorners_8888(out, NULL, radius);
 	return out;
@@ -594,6 +680,10 @@ HomeArtState HomeArt_continue(const char* rom_path, const char* preview_path, in
 
 HomeArtState HomeArt_pin(const char* rom_path, int w, int h, int radius_px, SDL_Surface** out) {
 	return lookup(KIND_PIN, rom_path, NULL, w, h, radius_px, out, NULL, NULL);
+}
+
+HomeArtState HomeArt_cover(const char* rom_path, int w, int h, int radius_px, SDL_Surface** out) {
+	return lookup(KIND_COVER, rom_path, NULL, w, h, radius_px, out, NULL, NULL);
 }
 
 HomeArtState HomeArt_boxart(const char* rom_path, int art, int w, int h, SDL_Surface** out, int* ox, int* oy) {
