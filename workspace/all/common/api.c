@@ -8,6 +8,7 @@
 #include <math.h>
 #include <signal.h>
 #include <msettings.h>
+#include <sys/wait.h>
 #include "vib_levels.h"
 #include <pthread.h>
 #include <samplerate.h>
@@ -4755,6 +4756,40 @@ static void PWR_drawOffScreen(int reboot, bool battery) {
 		offLine(font.medium, sub, (SDL_Color){0xb4, 0xb4, 0xba, 255}, y + 12);
 }
 
+// Power off and reboot (not the empty battery): show2 breaks the mark over the name with its sound, then the title and
+// the saved game fade in; it quits by itself (brick_anim.h BREAK_END_MS). false: no show2, the still screen stays.
+#define SHOW2_PATH SDCARD_PATH "/.system/bin/show2.elf"
+static bool PWR_breakAnimation(int reboot) {
+	if (access(SHOW2_PATH, X_OK) != 0)
+		return false;
+	char game[256], hint[512] = "", sound[16], title[128];
+	if (savedGameName(game, sizeof(game)))
+		snprintf(hint, sizeof(hint), I18N_text("%s saved · play on when you turn it on"), game);
+	snprintf(title, sizeof(title), "%s", I18N_text(reboot > 0 ? "Rebooting" : "Powering off"));
+	snprintf(sound, sizeof(sound), "--sound=%d", CFG_getMenuSounds());
+	char a_title[160], a_hint[560];
+	snprintf(a_title, sizeof(a_title), "--text=%s", title);
+	snprintf(a_hint, sizeof(a_hint), "--hint=%s", hint);
+	pid_t pid = fork();
+	if (pid < 0)
+		return false;
+	if (pid == 0) {
+		execl(SHOW2_PATH, "show2.elf", "--mode=simple", "--image=" RES_PATH "/bos/boot.png", "--anim=break", sound,
+			  "--font=" RES_PATH "/font1-thai-semibold.ttf", "--fontsize=40", "--texty=50", a_title,
+			  hint[0] ? a_hint : "--hint=", (char*)NULL);
+		_exit(127);
+	}
+	for (int ms = 0; ms < 3500; ms += 20) { // it ends at 2.2 s; never wait for ever
+		int st;
+		if (waitpid(pid, &st, WNOHANG) == pid)
+			return WIFEXITED(st) && WEXITSTATUS(st) == 0;
+		SDL_Delay(20);
+	}
+	kill(pid, SIGKILL);
+	waitpid(pid, NULL, 0);
+	return true;
+}
+
 void PWR_powerOff(int reboot) {
 	if (pwr.can_poweroff) {
 		int w = FIXED_WIDTH;
@@ -4770,11 +4805,22 @@ void PWR_powerOff(int reboot) {
 		bool battery = reboot <= 0 && exists(BATTERY_OFF_PATH);
 		PLAT_clearLayers(0);
 		PLAT_clearAll();
-		PWR_drawOffScreen(reboot, battery);
-		GFX_flip(gfx.screen);
+		// The animation: black first (show2 blanks the screen while its window opens, so the mark comes up out of black
+		// instead of blinking), then show2, which leaves its last frame (the title) up. Without it, or for the empty
+		// battery: the still screen.
+		bool animated = false;
+		if (!battery && access(SHOW2_PATH, X_OK) == 0) {
+			SDL_FillRect(gfx.screen, NULL, SDL_MapRGB(gfx.screen->format, 0, 0, 0));
+			GFX_flip(gfx.screen);
+			animated = PWR_breakAnimation(reboot);
+		}
+		if (!animated) {
+			PWR_drawOffScreen(reboot, battery);
+			GFX_flip(gfx.screen);
+		}
 		if (battery)
 			unlink(BATTERY_OFF_PATH); // keymon: this app took it
-		SDL_Delay(battery ? 3000 : 1500); // long enough to read before the screen goes (DESIGN.md 5.12)
+		SDL_Delay(animated ? 600 : battery ? 3000 : 1500); // long enough to read before the screen goes (DESIGN.md 5.12)
 
 		/* The music owner is independent of the foreground app; only an actual
 		 * poweroff ends it, and a missing/crashed owner is harmless. */
