@@ -5,7 +5,8 @@
 #include "sdl.h"
 #include <stdbool.h>
 
-// At start: the boot wall (show2) is up, so Home will take over from it
+// At start, before GFX_init: the boot wall (show2) is up, so Home will take over from it; until then no frame of
+// Home's reaches the screen
 void BootReveal_begin(void);
 // Each loop, first: true while Home must wait under the wall without presenting (the wall is building, or just built)
 bool BootReveal_hold(SDL_Surface* screen);

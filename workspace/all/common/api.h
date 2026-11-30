@@ -879,10 +879,10 @@ void PLAT_GPU_Flip();
 // as does GFX_clearLayers(LAYER_ALL): a modal's own loop must not show them.
 void PLAT_spritesClear(void);
 // One function called right before every present (PLAT_flip, PLAT_GPU_Flip), whatever path drew the frame: what must be
-// over every frame for a while (the boot wall breaking over Home, nextui boot_reveal.c) adds its sprites there. NULL
-// clears it.
-void GFX_setPresentHook(void (*hook)(void));
-void GFX_runPresentHook(void);
+// over every frame for a while (the boot wall breaking over Home, nextui boot_reveal.c) adds its sprites there; it
+// returns false to hold the frame back (not shown: the wall is still another app's to draw). NULL clears it.
+void GFX_setPresentHook(bool (*hook)(void));
+bool GFX_runPresentHook(void);
 void PLAT_spriteAdd(SDL_Texture* tex, const SDL_Rect* src, const SDL_Rect* dst, Uint8 alpha, const SDL_Rect* clip);
 void PLAT_spriteAddUnder(SDL_Texture* tex, const SDL_Rect* src, const SDL_Rect* dst, Uint8 alpha, const SDL_Rect* clip);
 // PLAT_spriteAdd with a grey colour mod: the texture's colours times shade/255 (a card darkened toward black whose

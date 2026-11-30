@@ -155,11 +155,20 @@ static void sprite(SDL_Surface* s, int x, int y, int w, int h, float a) {
 		PLAT_spriteAdd(t, NULL, &(SDL_Rect){x, y, w, h}, (Uint8)(255 * fminf(1, a)), NULL);
 }
 
+// Every present: held back while the wall is show2's; over it the wall breaking while revealing
+static bool presentHook(void) {
+	if (state == WAITING || state == HANDING)
+		return false;
+	BootReveal_draw();
+	return true;
+}
+
 void BootReveal_begin(void) {
 	motion = !CFG_getMenuAnimations() ? MOTION_OFF : !CFG_getMenuTransitions() ? MOTION_LESS : MOTION_FULL;
 	if (exists(SPLASH_PATH)) {
 		state = WAITING;
 		wait_from = SDL_GetTicks();
+		GFX_setPresentHook(presentHook); // from the window's first frame on: nothing shows until the hand-off
 	}
 }
 
@@ -170,13 +179,13 @@ bool BootReveal_hold(SDL_Surface* screen) {
 			return true;
 		start = SDL_GetTicks();
 		state = REVEALING;
-		GFX_setPresentHook(BootReveal_draw); // over every frame Home presents, whichever path drew it
 		return false;
 	}
 	if (state != WAITING)
 		return false;
 	if (!exists(SPLASH_PATH) || now - wait_from > WAIT_MAX_MS) { // no wall (or it never came): Home as it is
 		state = OFF;
+		GFX_setPresentHook(NULL);
 		system("killall -9 show2.elf > /dev/null 2>&1");
 		return false;
 	}
@@ -190,6 +199,7 @@ bool BootReveal_hold(SDL_Surface* screen) {
 		return true; // the wall stays up; Home waits under it, not presenting
 	if (motion == MOTION_OFF) { // a cut: Home's first frame replaces the wall's last one
 		state = OFF;
+		GFX_setPresentHook(NULL);
 		system("killall -9 show2.elf > /dev/null 2>&1");
 		unlink(SPLASH_PATH);
 		unlink(BUILT_PATH);

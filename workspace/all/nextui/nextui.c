@@ -269,8 +269,8 @@ int main(int argc, char* argv[]) {
 	PLAT_setClearImage(held_frame);
 	GameSwitcher_setHeldFrame(held_frame != NULL);
 
+	BootReveal_begin(); // before the window: its first frames are held back while the boot wall is up
 	screen = GFX_init(MODE_MAIN);
-	BootReveal_begin();
 	bootStamp("after gfx init");
 
 	PAD_init();

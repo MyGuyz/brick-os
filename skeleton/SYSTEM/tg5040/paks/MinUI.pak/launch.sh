@@ -322,6 +322,16 @@ cd $(dirname "$0")
 # show2 (the boot picture, an install or update screen) stays up until Home's first frame: nextui closes it then, so
 # nothing goes black in between (DESIGN.md 5.12). Closed here too once nextui returns, whatever happened.
 
+# The boot wall is building (DESIGN.md 5.12): Home starts once it stands, so opening Home's window (which blanks the
+# shared screen for a moment) falls on the still wall and its dots, not on the falling blocks. At most 3 s.
+if [ -f /tmp/bos_splash ]; then
+	i=0
+	while [ ! -f /tmp/bos_built ] && [ $i -lt 30 ]; do
+		sleep 0.1
+		i=$((i + 1))
+	done
+fi
+
 EXEC_PATH="/tmp/nextui_exec"
 NEXT_PATH="/tmp/next"
 touch "$EXEC_PATH"  && sync
