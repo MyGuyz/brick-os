@@ -532,7 +532,6 @@ int main(int argc, char* argv[]) {
 		if (trans_only) {
 			if (!BOS_transFrameOnly(screen))
 				dirty = true;
-			BootReveal_draw(screen); // Home's opening transition presents here too: the wall stays over it
 			GFX_flip(screen);
 			last_frame_flip = GFX_flipCount();
 		} else if (dirty) {
@@ -843,7 +842,6 @@ int main(int argc, char* argv[]) {
 				bos_held = HomeBos_pending() && BOS_transHold(screen, 150);
 				if (!bos_held)
 					BOS_transFrame(screen);
-				BootReveal_draw(screen); // the boot wall breaking over Home: its sprites, over this frame's
 				GFX_flip(screen);
 				last_frame_flip = GFX_flipCount();
 				static bool first_frame_stamped = false;

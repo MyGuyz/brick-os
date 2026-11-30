@@ -1112,6 +1112,13 @@ unsigned GFX_flipCount(void) {
 	return flip_count;
 }
 
+static void (*present_hook)(void);
+void GFX_setPresentHook(void (*hook)(void)) { present_hook = hook; }
+void GFX_runPresentHook(void) {
+	if (present_hook)
+		present_hook();
+}
+
 void GFX_flip(SDL_Surface* screen) {
 	flip_count++;
 	// BOS_BENCH=1: one line per drawn frame, ms spent before the flip (input + drawing) and in the flip itself

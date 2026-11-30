@@ -52,7 +52,7 @@ static enum { MOTION_FULL, MOTION_LESS, MOTION_OFF } motion;
 #define FADE_MS 400 // น้อย, or a press: the wall and the black fade off Home
 static Uint32 wait_from, built_at, ready_at, start;
 static SDL_Surface *s_long, *s_short, *s_piece, *s_black, *s_name, *s_dust;
-static int mx, my;
+static int mx, my, sw, sh;
 static Piece pieces[48], dust[46];
 static int npieces, ndust;
 static uint32_t seed = 0x9E3779B9u;
@@ -106,7 +106,7 @@ static void freeAll(void) {
 }
 
 // The wall's place: NAME_GAP over the name's first lit row
-static void prepare(int sw, int sh) {
+static void prepare(void) {
 	s_long = roundSprite(blockW(2), UH, RAD);
 	s_short = roundSprite(blockW(1), UH, RAD);
 	s_piece = roundSprite(30, 18, 3);
@@ -170,6 +170,7 @@ bool BootReveal_hold(SDL_Surface* screen) {
 			return true;
 		start = SDL_GetTicks();
 		state = REVEALING;
+		GFX_setPresentHook(BootReveal_draw); // over every frame Home presents, whichever path drew it
 		return false;
 	}
 	if (state != WAITING)
@@ -194,7 +195,9 @@ bool BootReveal_hold(SDL_Surface* screen) {
 		unlink(BUILT_PATH);
 		return false;
 	}
-	prepare(screen->w, screen->h);
+	sw = screen->w;
+	sh = screen->h;
+	prepare();
 	touch(READY_PATH); // show2 stops drawing and plays the breaking sound from now
 	ready_at = SDL_GetTicks();
 	state = HANDING;
@@ -211,25 +214,30 @@ static void removeOurs(void) {
 			PLAT_spriteRemove(PLAT_textureForSurface(all[i]));
 }
 
-void BootReveal_draw(SDL_Surface* screen) {
+static void finish(void) {
+	state = OFF;
+	GFX_setPresentHook(NULL);
+	freeAll();
+	system("killall -9 show2.elf > /dev/null 2>&1");
+	unlink(SPLASH_PATH);
+	unlink(BUILT_PATH);
+	unlink(READY_PATH);
+}
+
+void BootReveal_draw(void) {
 	if (state != REVEALING)
 		return;
 	removeOurs();
 	Uint32 t = SDL_GetTicks() - start;
 	if (motion == MOTION_LESS) { // the whole wall and the black fade off Home together
 		if (t >= FADE_MS) {
-			state = OFF;
-			freeAll();
-			system("killall -9 show2.elf > /dev/null 2>&1");
-			unlink(SPLASH_PATH);
-			unlink(BUILT_PATH);
-			unlink(READY_PATH);
+			finish();
 			return;
 		}
 		float a = 1 - t / (float)FADE_MS;
-		sprite(s_black, 0, 0, screen->w, screen->h, a);
+		sprite(s_black, 0, 0, sw, sh, a);
 		if (s_name)
-			sprite(s_name, (screen->w - s_name->w) / 2, (screen->h - s_name->h) / 2, s_name->w, s_name->h, a);
+			sprite(s_name, (sw - s_name->w) / 2, (sh - s_name->h) / 2, s_name->w, s_name->h, a);
 		for (int k = 0; k < 6; k++) {
 			const Block* b = &BLOCKS[k];
 			sprite(b->n == 2 ? s_long : s_short, mx + b->col * (UW + GAP), my + b->row * (UH + GAP), blockW(b->n), UH, a);
@@ -237,20 +245,15 @@ void BootReveal_draw(SDL_Surface* screen) {
 		return;
 	}
 	if (t >= END_MS) {
-		state = OFF;
-		freeAll();
-		system("killall -9 show2.elf > /dev/null 2>&1");
-		unlink(SPLASH_PATH);
-		unlink(BUILT_PATH);
-		unlink(READY_PATH);
+		finish();
 		return;
 	}
 	static Uint32 last;
 	float black = (int)t < BREAK_MS ? 1 : fmaxf(0, 1 - (t - BREAK_MS) / (float)LIFT_MS);
-	sprite(s_black, 0, 0, screen->w, screen->h, black); // over Home, lifting off it
+	sprite(s_black, 0, 0, sw, sh, black); // over Home, lifting off it
 	float name_a = (int)t < BREAK_MS ? 1 : fmaxf(0, 1 - (t - BREAK_MS) / 1000.0f * 2.2f);
 	if (s_name)
-		sprite(s_name, (screen->w - s_name->w) / 2, (screen->h - s_name->h) / 2, s_name->w, s_name->h, name_a);
+		sprite(s_name, (sw - s_name->w) / 2, (sh - s_name->h) / 2, s_name->w, s_name->h, name_a);
 	if ((int)t < BREAK_MS) { // the wall, a shake once it cracks; the crack is dark gaps cut through it
 		int shake = (int)t > CRACK_MS ? (int)(rnd() * 3) : 0;
 		for (int k = 0; k < 6; k++) {

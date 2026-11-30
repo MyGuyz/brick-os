@@ -11,7 +11,7 @@ void BootReveal_begin(void);
 bool BootReveal_hold(SDL_Surface* screen);
 // The wall is breaking over Home: draw every frame
 bool BootReveal_active(void);
-// Right before the frame's flip: the black, the name and the wall or its pieces as GPU sprites over Home
-void BootReveal_draw(SDL_Surface* screen);
+// Right before every present (GFX_setPresentHook): the black, the name and the wall or its pieces as GPU sprites
+void BootReveal_draw(void);
 
 #endif

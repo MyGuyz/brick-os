@@ -2734,6 +2734,7 @@ void PLAT_scrollTextTexture(
 // super fast without update_texture to draw screen
 void PLAT_GPU_Flip() {
 	capture_check();
+	GFX_runPresentHook();
 	SDL_RenderClear(vid.renderer);
 	compositeLayers();
 	capture_write();
@@ -3278,6 +3279,7 @@ void PLAT_flipHidden() {
 
 void PLAT_flip(SDL_Surface* IGNORED, int ignored) {
 	capture_check();
+	GFX_runPresentHook();
 	if (!vid.blit) {
 		int kept_w = vid.width, kept_h = vid.height;
 		static int bench = -1; // BOS_BENCH=1: what a flip is made of
