@@ -20,8 +20,9 @@
  *   --timeout=N             auto-close after N seconds (0 = never)
  *   --logoheight=N          scale the logo to N px tall (0 = no scaling)
  *   --fontsize=N            font size in px (default 24)
- *   --anim=build|break      the Brick OS mark built at boot (then the dots) or broken at power off (then --text and
- *                           --hint fade in; it quits by itself), drawn over --image, the name picture (DESIGN.md 5.12)
+ *   --anim=build|break      the Brick OS wall over --image (the name), drawn on the GPU (brick_anim.h, DESIGN.md
+ *                           5.12): build it at boot, then the dots until --ready=FILE exists, then break it and quit
+ *                           (deleting --done=FILE); or break it at once, --text and --hint fading in, and quit
  *   --sound=N               the animation's sound: 0 none, 1 soft, 2 normal (the menu-sound setting)
  *   --dots=N                three loading dots at N % of the screen height, one lit, moving every 400 ms (Brick OS
  *                           boot, DESIGN.md 5.12); 0 = none
@@ -86,8 +87,6 @@ struct Config {
     int logo_height = 0;      // Scale logo to this height (0 = no scaling)
     int font_size = 24;       // Font size in pixels
     int dots_y_pct = 0;       // Loading dots' Y, % of screen height (0 = none)
-    std::string anim;         // "build" or "break" (brick_anim.h), empty = none
-    int sound = 0;            // the animation's sound level (0 none, 1 soft, 2 normal)
     std::string font_path;    // Optional TTF file; empty or unreadable = the embedded font
 };
 
@@ -98,10 +97,6 @@ private:
     SDL_Surface* logo = nullptr;
     SDL_Surface* scaled_logo = nullptr;
     TTF_Font* font = nullptr;
-    TTF_Font* hint_font = nullptr; // --anim=break: the second line, smaller
-    SDL_Surface* title_s = nullptr;
-    SDL_Surface* hint_s = nullptr;
-    brick::Anim anim;
     Config config;
     uint32_t bg_color_sdl = 0;
     SDL_Color font_color;
@@ -137,11 +132,6 @@ public:
     }
 
     bool initialize() {
-        // The picture is read before the window opens, so the first frame follows it at once. Opening the window
-        // blanks the display for ~0.35 s whatever was on it (measured 2026-11-30; writing the picture into the
-        // framebuffer first does not help): --anim=build fades the name in from black, so it reads as a fade.
-        SDL_Surface* early = access(config.image_path.c_str(), F_OK) == 0 && config.logo_height <= 0
-                                 ? IMG_Load(config.image_path.c_str()) : nullptr;
         // Initialize SDL
         if (SDL_Init(SDL_INIT_VIDEO) < 0) {
             std::cerr << "SDL_Init failed: " << SDL_GetError() << std::endl;
@@ -170,18 +160,8 @@ public:
                                   (config.bg_color_rgb >> 8) & 0xFF,
                                   config.bg_color_rgb & 0xFF);
 
-        if (early) {
-            logo = early;
-            if (!config.anim.empty()) {
-                SDL_SetSurfaceBlendMode(logo, SDL_BLENDMODE_BLEND);
-                anim.prepare(screen, logo, config.anim == "break");
-            }
-            start_time = SDL_GetTicks();
-            render(); // the first frame now
-        }
-
         // Load image
-        if (!early && access(config.image_path.c_str(), F_OK) == 0) {
+        if (access(config.image_path.c_str(), F_OK) == 0) {
             logo = IMG_Load(config.image_path.c_str());
             if (!logo) {
                 std::cerr << "IMG_Load failed: " << IMG_GetError() << std::endl;
@@ -209,7 +189,7 @@ public:
                     std::cerr << "Failed to create scaled surface" << std::endl;
                 }
             }
-        } else if (!early) {
+        } else {
             std::cerr << "Image not found: " << config.image_path << std::endl;
         }
 
@@ -229,8 +209,6 @@ public:
             } else if (!font) {
                 std::cerr << "Failed to create RWops for embedded font" << std::endl;
             }
-            if (!config.anim.empty() && !config.font_path.empty())
-                hint_font = TTF_OpenFont(config.font_path.c_str(), config.font_size * 3 / 4);
         }
 
         return true;
@@ -238,11 +216,6 @@ public:
 
     void run() {
         start_time = SDL_GetTicks();
-        if (!config.anim.empty()) {
-            if (!logo)
-                anim.prepare(screen, nullptr, config.anim == "break");
-            anim.begin(config.sound);
-        }
         
         switch (config.mode) {
             case DisplayMode::Simple:
@@ -295,17 +268,6 @@ private:
     void runSimpleLoop() {
         while (running) {
             render();
-            if (!config.anim.empty()) { // moving: every frame, until it ends (break) or only the dots move (build)
-                Uint32 t = SDL_GetTicks() - start_time;
-                if (config.anim == "break" && t >= (Uint32)brick::BREAK_END_MS) {
-                    running = false;
-                    break;
-                }
-                if (config.anim == "break" || t < (Uint32)brick::BUILD_DONE_MS) {
-                    SDL_Delay(1000 / FPS);
-                    continue;
-                }
-            }
             if (config.dots_y_pct > 0) { // nothing else moves: draw only when the lit dot changes
                 SDL_Delay(100);
                 continue;
@@ -436,9 +398,7 @@ private:
 
         SDL_FillRect(screen, nullptr, bg_color_sdl);
 
-        if (config.mode == DisplayMode::Simple && !config.anim.empty()) {
-            renderAnim();
-        } else if (config.mode == DisplayMode::Simple) {
+        if (config.mode == DisplayMode::Simple) {
             renderSimple();
         } else {
             renderProgress();
@@ -446,48 +406,6 @@ private:
 
         SDL_UpdateWindowSurface(window);
         pthread_mutex_unlock(&mutex);
-    }
-
-    // The mark built or broken over the name picture (brick_anim.h)
-    void renderAnim() {
-        Uint32 t = SDL_GetTicks() - start_time;
-        bool brk = config.anim == "break";
-        float name_a = brk ? 1 : fminf(1, t / (float)brick::NAME_FADE_MS); // build: in from black (see initialize)
-        if (brk && (int)t > brick::BREAK_MS)
-            name_a = fmaxf(0, 1 - (t - brick::BREAK_MS) / 1000.0f * 2.2f);
-        if (logo && name_a > 0) {
-            SDL_SetSurfaceAlphaMod(logo, (Uint8)(255 * name_a));
-            SDL_Rect dst = {(screen->w - logo->w) / 2, (screen->h - logo->h) / 2, logo->w, logo->h};
-            SDL_BlitSurface(logo, nullptr, screen, &dst);
-        }
-        if (!brk) {
-            anim.drawBuild(screen, t);
-            if (config.dots_y_pct > 0 && t >= (Uint32)brick::BUILD_DONE_MS)
-                renderDots();
-            return;
-        }
-        anim.drawBreak(screen, t);
-        float text_a = fminf(1, fmaxf(0, ((int)t - brick::BREAK_MS) / 1000.0f - .45f) * 3);
-        if (text_a <= 0)
-            return;
-        if (!title_s && font && !current_text.empty())
-            title_s = TTF_RenderUTF8_Blended(font, current_text.c_str(), font_color);
-        if (!hint_s && !config.hint.empty() && (hint_font || font)) {
-            SDL_Color c = {0xb4, 0xb4, 0xba, 255};
-            hint_s = TTF_RenderUTF8_Blended(hint_font ? hint_font : font, config.hint.c_str(), c);
-        }
-        int y = screen->h * current_text_y_pct / 100;
-        if (title_s) {
-            SDL_SetSurfaceAlphaMod(title_s, (Uint8)(255 * text_a));
-            SDL_Rect d = {(screen->w - title_s->w) / 2, y, title_s->w, title_s->h};
-            SDL_BlitSurface(title_s, nullptr, screen, &d);
-            y += title_s->h + 12;
-        }
-        if (hint_s) {
-            SDL_SetSurfaceAlphaMod(hint_s, (Uint8)(255 * text_a));
-            SDL_Rect d = {(screen->w - hint_s->w) / 2, y, hint_s->w, hint_s->h};
-            SDL_BlitSurface(hint_s, nullptr, screen, &d);
-        }
     }
 
     // A filled circle of radius r at (cx, cy), one span per row
@@ -665,18 +583,6 @@ private:
     }
 
     void cleanup() {
-        if (title_s) {
-            SDL_FreeSurface(title_s);
-            title_s = nullptr;
-        }
-        if (hint_s) {
-            SDL_FreeSurface(hint_s);
-            hint_s = nullptr;
-        }
-        if (hint_font) {
-            TTF_CloseFont(hint_font);
-            hint_font = nullptr;
-        }
         if (scaled_logo) {
             SDL_FreeSurface(scaled_logo);
             scaled_logo = nullptr;
@@ -814,14 +720,6 @@ int main(int argc, char* argv[]) {
         config.timeout_seconds = ShowApp::parseInt(args["timeout"], config.timeout_seconds);
     }
 
-    if (args.find("anim") != args.end()) {
-        config.anim = args["anim"];
-        if (config.anim != "build" && config.anim != "break")
-            config.anim.clear();
-    }
-    if (args.find("sound") != args.end()) {
-        config.sound = ShowApp::parseInt(args["sound"], 0);
-    }
     if (args.find("dots") != args.end()) {
         config.dots_y_pct = ShowApp::parseInt(args["dots"], 0);
     }
@@ -839,6 +737,27 @@ int main(int argc, char* argv[]) {
 
     if (args.find("font") != args.end()) {
         config.font_path = args["font"];
+    }
+
+    if (args.find("anim") != args.end() && (args["anim"] == "build" || args["anim"] == "break")) {
+        brick::Options o;
+        o.image = config.image_path;
+        o.anim = args["anim"];
+        o.sound = args.find("sound") != args.end() ? ShowApp::parseInt(args["sound"], 0) : 0;
+        o.dots_y_pct = config.dots_y_pct;
+        o.font = config.font_path;
+        o.font_size = config.font_size;
+        o.text_y_pct = config.text_y_pct;
+        o.text = config.text;
+        o.hint = config.hint;
+        o.ready = args.find("ready") != args.end() ? args["ready"] : "";
+        o.done = args.find("done") != args.end() ? args["done"] : "";
+        static std::atomic<bool> playing{true};
+        brick::Player player(o);
+        if (!player.open())
+            return 1;
+        player.run(playing);
+        return 0;
     }
 
     // Create and run app

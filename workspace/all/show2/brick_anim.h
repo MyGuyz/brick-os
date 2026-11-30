@@ -1,14 +1,25 @@
-// brick_anim.h - the Brick OS mark built at boot and broken at power off (DESIGN.md 5.12, board brick-anim), drawn
-// and sounded in code: no picture or sound files besides the name picture (boot.png) behind it.
+// brick_anim.h - the Brick OS wall built at boot and broken when Home is ready or at power off (DESIGN.md 5.12,
+// board brick-anim), drawn on the GPU (SDL_Renderer, vsync) and sounded in code: no picture or sound files besides the
+// name picture (boot.png) behind it.
 //
 // The mark: three rows of white blocks (a long and a short one each, the long one left, right, left), 55x34 units with
 // 9 px gaps and radius 8, NAME_GAP above the name. Its place comes from the name picture itself: the first lit row of
-// boot.png is the top of the name, so the bricks sit where make_brand.py put them.
+// boot.png is the top of the name, so the blocks sit where make_brand.py put them.
+//
+// show2 --anim=build: the name fades in from black (opening the window blanks the display ~0.35 s), the six blocks
+// fall in, the bottom row first, each with a knock; then three dots until --ready names a file that exists (nextui
+// makes it when Home has drawn): the wall breaks and everything fades to black, then it quits (and deletes --done).
+// show2 --anim=break: the wall cracks and breaks at once, --text and --hint fade in, it quits at BREAK_END_MS.
 #pragma once
 #include <SDL2/SDL.h>
+#include <SDL2/SDL_image.h>
+#include <SDL2/SDL_ttf.h>
+#include <atomic>
 #include <cmath>
 #include <cstdint>
 #include <cstdlib>
+#include <string>
+#include <unistd.h>
 #include <vector>
 
 namespace brick {
@@ -20,23 +31,22 @@ struct Block {
 };
 static const Block BLOCKS[6] = {{0, 0, 2}, {2, 0, 1}, {0, 1, 1}, {1, 1, 2}, {0, 2, 2}, {2, 2, 1}};
 static const int BUILD_ORDER[6] = {4, 5, 2, 3, 0, 1}; // the bottom row first
-constexpr int BUILD_FIRST_MS = 120, BUILD_STEP_MS = 150, FALL_MS = 160, SQUASH_MS = 120;
+constexpr int NAME_FADE_MS = 250;
+constexpr int BUILD_FIRST_MS = 200, BUILD_STEP_MS = 150, FALL_MS = 180, SQUASH_MS = 120;
 constexpr int BUILD_DONE_MS = BUILD_FIRST_MS + 5 * BUILD_STEP_MS + FALL_MS + SQUASH_MS;
-constexpr int BREAK_CRACK_MS = 200, BREAK_MS = 320, BREAK_END_MS = 2200;
-constexpr int NAME_FADE_MS = 250; // build: the name fades in from black (opening the window blanks the screen)
+constexpr int CRACK_MS = 160, BREAK_MS = 300; // from the break's start: the crack shows, then the pieces fly
+constexpr int BREAK_END_MS = 2200;			  // power off: with the title
+constexpr int READY_END_MS = 1400;			  // boot: pieces gone, black; Home follows
 
 inline int blockW(int n) { return n * UW + (n - 1) * GAP; }
 
-// ---------- drawing ----------
-
-// A white rounded block, anti-aliased (4x4 samples a pixel), alpha in ARGB8888
-inline SDL_Surface* blockSprite(int w, int h) {
+// A white rounded rectangle, anti-aliased (4x4 samples a pixel), alpha in ARGB8888
+inline SDL_Surface* roundSprite(int w, int h, float r) {
 	SDL_Surface* s = SDL_CreateRGBSurfaceWithFormat(0, w, h, 32, SDL_PIXELFORMAT_ARGB8888);
 	if (!s)
 		return nullptr;
 	Uint32* p = (Uint32*)s->pixels;
 	int pitch = s->pitch / 4;
-	const float r = RAD;
 	for (int y = 0; y < h; y++)
 		for (int x = 0; x < w; x++) {
 			int cov = 0;
@@ -50,57 +60,25 @@ inline SDL_Surface* blockSprite(int w, int h) {
 				}
 			p[y * pitch + x] = ((Uint32)(cov * 255 / 16) << 24) | 0xFFFFFFu;
 		}
-	SDL_SetSurfaceBlendMode(s, SDL_BLENDMODE_BLEND);
 	return s;
 }
 
-// A filled quad (a tumbling piece) centred at cx,cy, half size hw x hh, turned by a; gray level v on the screen
-inline void fillPiece(SDL_Surface* s, float cx, float cy, float hw, float hh, float a, Uint8 v) {
-	float c = cosf(a), sn = sinf(a);
-	float px[4], py[4];
-	const float ox[4] = {-hw, hw, hw, -hw}, oy[4] = {-hh, -hh, hh, hh};
-	float miny = 1e9f, maxy = -1e9f;
-	for (int i = 0; i < 4; i++) {
-		px[i] = cx + ox[i] * c - oy[i] * sn;
-		py[i] = cy + ox[i] * sn + oy[i] * c;
-		miny = fminf(miny, py[i]);
-		maxy = fmaxf(maxy, py[i]);
-	}
-	Uint32 col = SDL_MapRGB(s->format, v, v, v);
-	for (int y = (int)ceilf(miny); y <= (int)maxy; y++) {
-		if (y < 0 || y >= s->h)
-			continue;
-		float x0 = 1e9f, x1 = -1e9f;
-		for (int i = 0; i < 4; i++) {
-			int j = (i + 1) & 3;
-			float ya = py[i], yb = py[j];
-			if ((y < ya && y < yb) || (y > ya && y > yb) || ya == yb)
-				continue;
-			float x = px[i] + (y - ya) * (px[j] - px[i]) / (yb - ya);
-			x0 = fminf(x0, x);
-			x1 = fmaxf(x1, x);
-		}
-		if (x1 >= x0) {
-			SDL_Rect r = {(int)x0, y, (int)(x1 - x0) + 1, 1};
-			SDL_FillRect(s, &r, col);
-		}
-	}
+inline SDL_Texture* texture(SDL_Renderer* r, SDL_Surface* s, bool free_it = true) {
+	if (!s)
+		return nullptr;
+	SDL_Texture* t = SDL_CreateTextureFromSurface(r, s);
+	if (t)
+		SDL_SetTextureBlendMode(t, SDL_BLENDMODE_BLEND);
+	if (free_it)
+		SDL_FreeSurface(s);
+	return t;
 }
 
-// A thick dark line (the crack)
-inline void thickLine(SDL_Surface* s, float x0, float y0, float x1, float y1, int t, Uint32 col) {
-	int n = (int)fmaxf(fabsf(x1 - x0), fabsf(y1 - y0));
-	for (int i = 0; i <= n; i++) {
-		float k = n ? (float)i / n : 0;
-		SDL_Rect r = {(int)(x0 + (x1 - x0) * k) - t / 2, (int)(y0 + (y1 - y0) * k) - t / 2, t, t};
-		SDL_FillRect(s, &r, col);
-	}
-}
-
-// ---------- sound: made in code, mixed into one buffer that plays from the animation's start ----------
+// ---------- sound: made in code, queued on one open device ----------
 
 struct Synth {
-	int rate = 48000;
+	int rate = 48000, level = 0;
+	SDL_AudioDeviceID dev = 0;
 	std::vector<float> buf;
 	uint32_t seed = 0x2545F491u;
 	float rnd() { // -1..1
@@ -147,7 +125,7 @@ struct Synth {
 			buf[s0 + i] += amp * (.9f * env * bp.run(rnd()) * 3.0f + .5f * expf(-tt * 40) * sinf(ph));
 		}
 	}
-	// The brick breaking: a sharp snap, a falling rumble, a low thud, then pieces knocking as they land
+	// The wall breaking: a sharp snap, a falling rumble, a low thud, then pieces knocking as they land
 	void crack(float t) {
 		size_t s0 = (size_t)(t * rate), n = (size_t)(.55f * rate);
 		need(s0 + n);
@@ -171,61 +149,164 @@ struct Synth {
 		for (int i = 0; i < 9; i++)
 			clack(t + .25f + rnd01() * .55f, .6f + rnd01() * 1.4f, .7f);
 	}
-	// Play it all now (level: 0 none, 1 soft, 2 normal, as the menu sounds)
-	SDL_AudioDeviceID play(int level) {
-		if (level <= 0 || buf.empty() || SDL_InitSubSystem(SDL_INIT_AUDIO) < 0)
-			return 0;
+	// The device, once (level: 0 none, 1 soft, 2 normal, as the menu sounds)
+	void open(int lvl) {
+		level = lvl;
+		if (level <= 0 || SDL_InitSubSystem(SDL_INIT_AUDIO) < 0)
+			return;
 		SDL_AudioSpec want = {}, have = {};
 		want.freq = rate;
 		want.format = AUDIO_S16SYS;
 		want.channels = 2;
 		want.samples = 1024;
-		SDL_AudioDeviceID dev = SDL_OpenAudioDevice(nullptr, 0, &want, &have, 0);
-		if (!dev)
-			return 0;
-		float gain = level >= 2 ? .55f : .28f;
-		std::vector<int16_t> pcm(buf.size() * 2);
-		for (size_t i = 0; i < buf.size(); i++) {
-			float v = buf[i] * gain;
-			v = v > 1 ? 1 : v < -1 ? -1 : v;
-			pcm[2 * i] = pcm[2 * i + 1] = (int16_t)(v * 32000);
+		dev = SDL_OpenAudioDevice(nullptr, 0, &want, &have, 0);
+		if (dev)
+			SDL_PauseAudioDevice(dev, 0);
+	}
+	// What was made since the last call starts now
+	void flush() {
+		if (dev && !buf.empty()) {
+			float gain = level >= 2 ? .55f : .28f;
+			std::vector<int16_t> pcm(buf.size() * 2);
+			for (size_t i = 0; i < buf.size(); i++) {
+				float v = buf[i] * gain;
+				v = v > 1 ? 1 : v < -1 ? -1 : v;
+				pcm[2 * i] = pcm[2 * i + 1] = (int16_t)(v * 32000);
+			}
+			SDL_ClearQueuedAudio(dev);
+			SDL_QueueAudio(dev, pcm.data(), (Uint32)(pcm.size() * sizeof(int16_t)));
 		}
-		SDL_QueueAudio(dev, pcm.data(), (Uint32)(pcm.size() * sizeof(int16_t)));
-		SDL_PauseAudioDevice(dev, 0);
-		return dev;
+		buf.clear();
+	}
+	void close() {
+		if (dev)
+			SDL_CloseAudioDevice(dev);
+		dev = 0;
 	}
 };
 
-// ---------- the two animations ----------
+// ---------- the player ----------
 
 struct Piece {
 	float x, y, hw, hh, vx, vy, a, va;
 };
 
-class Anim {
-  public:
-	bool breaking = false;
-	int mx = 0, my = 0; // the mark's top-left
-	SDL_Surface* longS = nullptr;
-	SDL_Surface* shortS = nullptr;
-	std::vector<Piece> pieces, dust;
-	Synth synth;
-	SDL_AudioDeviceID dev = 0;
-	Uint32 last = 0;
+struct Options {
+	std::string image, anim, font, text, hint, ready, done;
+	int sound = 0, dots_y_pct = 0, font_size = 40, text_y_pct = 50;
+};
 
-	~Anim() {
-		if (longS)
-			SDL_FreeSurface(longS);
-		if (shortS)
-			SDL_FreeSurface(shortS);
-		if (dev)
-			SDL_CloseAudioDevice(dev);
+class Player {
+  public:
+	explicit Player(const Options& o) : opt(o) {}
+	~Player() {
+		for (SDL_Texture* t : {nameT, longT, shortT, pieceT, dotT, titleT, hintT})
+			if (t)
+				SDL_DestroyTexture(t);
+		synth.close();
+		if (r)
+			SDL_DestroyRenderer(r);
+		if (win)
+			SDL_DestroyWindow(win);
+		SDL_Quit();
 	}
 
-	// Where the mark goes: NAME_GAP above the first lit row of the name picture (centred when there is none)
-	void place(SDL_Surface* screen, SDL_Surface* name) {
-		mx = (screen->w - MW) / 2;
-		my = (screen->h - MH) / 2;
+	// The window, the first frame at once, then the slower parts (fonts, sound)
+	bool open() {
+		SDL_Surface* name = access(opt.image.c_str(), F_OK) == 0 ? IMG_Load(opt.image.c_str()) : nullptr;
+		if (SDL_Init(SDL_INIT_VIDEO) < 0)
+			return false;
+		SDL_ShowCursor(0);
+		win = SDL_CreateWindow("", SDL_WINDOWPOS_UNDEFINED, SDL_WINDOWPOS_UNDEFINED, 0, 0, SDL_WINDOW_SHOWN);
+		if (!win)
+			return false;
+		r = SDL_CreateRenderer(win, -1, SDL_RENDERER_ACCELERATED | SDL_RENDERER_PRESENTVSYNC);
+		if (!r)
+			r = SDL_CreateRenderer(win, -1, 0);
+		if (!r)
+			return false;
+		SDL_GetRendererOutputSize(r, &W, &H);
+		place(name);
+		if (name) {
+			nameW = name->w;
+			nameH = name->h;
+			nameT = texture(r, name);
+		}
+		longT = texture(r, roundSprite(blockW(2), UH, RAD));
+		shortT = texture(r, roundSprite(blockW(1), UH, RAD));
+		pieceT = texture(r, roundSprite(30, 18, 3));
+		dotT = texture(r, roundSprite(14, 14, 7));
+		breaking = opt.anim == "break";
+		start = SDL_GetTicks();
+		if (breaking)
+			brk_at = start;
+		frame();
+		if (breaking && TTF_Init() == 0 && !opt.font.empty()) { // the title and the saved game
+			TTF_Font* f = TTF_OpenFont(opt.font.c_str(), opt.font_size);
+			TTF_Font* hf = TTF_OpenFont(opt.font.c_str(), opt.font_size * 3 / 4);
+			if (f && !opt.text.empty())
+				titleT = texture(r, TTF_RenderUTF8_Blended(f, opt.text.c_str(), SDL_Color{255, 255, 255, 255}));
+			if (hf && !opt.hint.empty())
+				hintT = texture(r, TTF_RenderUTF8_Blended(hf, opt.hint.c_str(), SDL_Color{0xb4, 0xb4, 0xba, 255}));
+			if (f)
+				TTF_CloseFont(f);
+			if (hf)
+				TTF_CloseFont(hf);
+		}
+		synth.open(opt.sound);
+		start = SDL_GetTicks(); // the clock starts with the sound
+		if (breaking) {
+			brk_at = start;
+			synth.crack(BREAK_MS / 1000.0f);
+		} else
+			for (int i = 0; i < 6; i++)
+				synth.clack((BUILD_FIRST_MS + i * BUILD_STEP_MS + FALL_MS) / 1000.0f, 1.0f - i * .05f);
+		synth.flush();
+		return true;
+	}
+
+	void run(std::atomic<bool>& running) {
+		int n = 0;
+		while (running) {
+			Uint32 frame_at = SDL_GetTicks();
+			if (!frame())
+				break;
+			n++;
+			if (!breaking && n % 6 == 0 && SDL_GetTicks() - start >= (Uint32)BUILD_DONE_MS && !opt.ready.empty() &&
+				access(opt.ready.c_str(), F_OK) == 0) { // Home is up: break the wall
+				breaking = true;
+				brk_at = SDL_GetTicks();
+				synth.crack(BREAK_MS / 1000.0f);
+				synth.flush();
+			}
+			Uint32 used = SDL_GetTicks() - frame_at; // vsync paces it; this caps a renderer without it
+			if (used < 16)
+				SDL_Delay(16 - used);
+		}
+		SDL_Log("brick: %d frames in %u ms", n, SDL_GetTicks() - start); // a check: ~60 a second
+		if (!opt.ready.empty())
+			unlink(opt.ready.c_str());
+		if (!opt.done.empty())
+			unlink(opt.done.c_str());
+		SDL_Delay(50); // the last frame up before the window goes
+	}
+
+  private:
+	Options opt;
+	SDL_Window* win = nullptr;
+	SDL_Renderer* r = nullptr;
+	SDL_Texture *nameT = nullptr, *longT = nullptr, *shortT = nullptr, *pieceT = nullptr, *dotT = nullptr;
+	SDL_Texture *titleT = nullptr, *hintT = nullptr;
+	int W = 1024, H = 768, mx = 0, my = 0, nameW = 0, nameH = 0;
+	bool breaking = false;
+	Uint32 start = 0, brk_at = 0, last = 0;
+	std::vector<Piece> pieces, dust;
+	Synth synth;
+
+	// NAME_GAP above the first lit row of the name picture (centred when there is none)
+	void place(SDL_Surface* name) {
+		mx = (W - MW) / 2;
+		my = (H - MH) / 2;
 		if (!name)
 			return;
 		SDL_Surface* n = SDL_ConvertSurfaceFormat(name, SDL_PIXELFORMAT_ARGB8888, 0);
@@ -240,55 +321,34 @@ class Anim {
 					break;
 				}
 		if (top >= 0)
-			my = top + (screen->h - n->h) / 2 - NAME_GAP - MH;
+			my = top + (H - n->h) / 2 - NAME_GAP - MH;
 		SDL_FreeSurface(n);
-	}
-
-	// Before the first frame: where it goes and the block pictures
-	void prepare(SDL_Surface* screen, SDL_Surface* name, bool brk) {
-		breaking = brk;
-		place(screen, name);
-		longS = blockSprite(blockW(2), UH);
-		shortS = blockSprite(blockW(1), UH);
-	}
-	// When the clock starts: the sound, timed to the same start
-	void begin(int sound) {
-		if (breaking)
-			synth.crack(BREAK_MS / 1000.0f);
-		else
-			for (int i = 0; i < 6; i++)
-				synth.clack((BUILD_FIRST_MS + i * BUILD_STEP_MS + FALL_MS) / 1000.0f, 1.0f - i * .05f);
-		dev = synth.play(sound);
 	}
 
 	int bx(const Block& b) const { return mx + b.col * (UW + GAP); }
 	int by(const Block& b) const { return my + b.row * (UH + GAP); }
-	void drawBlock(SDL_Surface* s, const Block& b, int y, float squash) {
-		SDL_Surface* spr = b.n == 2 ? longS : shortS;
-		if (!spr)
-			return;
-		int w = spr->w, h = (int)(spr->h * (1 - squash));
-		SDL_Rect d = {bx(b) - (int)(w * squash / 4), y + (spr->h - h), (int)(w * (1 + squash / 2)), h};
-		SDL_BlitScaled(spr, nullptr, s, &d);
+	void block(const Block& b, int x, int y, float squash) {
+		SDL_Texture* t = b.n == 2 ? longT : shortT;
+		int w = blockW(b.n), h = (int)(UH * (1 - squash));
+		SDL_Rect d = {x - (int)(w * squash / 4), y + (UH - h), (int)(w * (1 + squash / 2)), h};
+		SDL_RenderCopy(r, t, nullptr, &d);
 	}
-
-	// Building (boot): the blocks fall in one by one, the bottom row first, and land with a squash
-	void drawBuild(SDL_Surface* s, Uint32 t) {
-		if (!longS)
+	void name(float a) {
+		if (!nameT || a <= 0)
 			return;
-		for (int i = 0; i < 6; i++) {
-			int st = BUILD_FIRST_MS + i * BUILD_STEP_MS;
-			if ((int)t < st)
-				continue;
-			const Block& b = BLOCKS[BUILD_ORDER[i]];
-			float p = fminf(1.0f, (t - st) / (float)FALL_MS);
-			int y = by(b) - (int)((1 - p * p) * 360);
-			int land = (int)t - st - FALL_MS;
-			float sq = land > 0 && land < SQUASH_MS ? sinf(land / (float)SQUASH_MS * (float)M_PI) * .08f : 0;
-			drawBlock(s, b, y, sq);
+		SDL_SetTextureAlphaMod(nameT, (Uint8)(255 * fminf(1, a)));
+		SDL_Rect d = {(W - nameW) / 2, (H - nameH) / 2, nameW, nameH};
+		SDL_RenderCopy(r, nameT, nullptr, &d);
+	}
+	void dots(Uint32 t) {
+		int lit = (int)(t / 400) % 3;
+		for (int i = 0; i < 3; i++) {
+			Uint8 v = i == lit ? 255 : 0x6e;
+			SDL_SetTextureColorMod(dotT, v, v, i == lit ? 255 : 0x73);
+			SDL_Rect d = {W / 2 + (i - 1) * 25 - 7, H * opt.dots_y_pct / 100 - 7, 14, 14};
+			SDL_RenderCopy(r, dotT, nullptr, &d);
 		}
 	}
-
 	void startPieces() {
 		for (const Block& b : BLOCKS) {
 			int cols = b.n * 2, w = blockW(b.n);
@@ -297,55 +357,97 @@ class Anim {
 					float pw = w / (float)cols, ph = UH / 2.0f;
 					float x = bx(b) + i * pw + pw / 2, y = by(b) + j * ph + ph / 2;
 					pieces.push_back({x, y, pw / 2 - .5f, ph / 2 - .5f, (x - (mx + MW / 2.0f)) * .6f + synth.rnd() * 80,
-									  -180 - synth.rnd01() * 260, 0, synth.rnd() * 4.5f});
+									  -180 - synth.rnd01() * 260, 0, synth.rnd() * 260});
 				}
 		}
 		for (int i = 0; i < 46; i++)
 			dust.push_back({mx + synth.rnd01() * MW, my + synth.rnd01() * MH, 1 + synth.rnd01() * 2, 0, synth.rnd() * 210,
 							-synth.rnd01() * 380, 0, 0});
 	}
-
-	// Breaking (power off): a crack and a shake, then the pieces fly and fall; returns the name's fade (1..0)
-	float drawBreak(SDL_Surface* s, Uint32 t) {
-		if ((int)t < BREAK_MS) {
-			int shake = (int)t > BREAK_CRACK_MS ? (int)(synth.rnd() * 3) : 0;
-			mx += shake;
+	// The break from its start (bt ms): the crack and a shake, then tumbling pieces and dust
+	void drawBreak(Uint32 bt) {
+		if ((int)bt < BREAK_MS) {
+			int shake = (int)bt > CRACK_MS ? (int)(synth.rnd() * 3) : 0;
 			for (const Block& b : BLOCKS)
-				drawBlock(s, b, by(b), 0);
-			if ((int)t > BREAK_CRACK_MS) {
-				Uint32 k = SDL_MapRGB(s->format, 0, 0, 0);
-				float cx = mx + MW / 2.0f;
-				thickLine(s, cx - 10, my - 2, cx + 8, my + 40, 3, k);
-				thickLine(s, cx + 8, my + 40, cx - 6, my + 70, 3, k);
-				thickLine(s, cx - 6, my + 70, cx + 12, my + MH + 2, 3, k);
+				block(b, bx(b) + shake, by(b), 0);
+			if ((int)bt > CRACK_MS) {
+				SDL_SetRenderDrawColor(r, 0, 0, 0, 255);
+				float cx = mx + MW / 2.0f + shake;
+				const float px[] = {cx - 10, cx + 8, cx - 6, cx + 12}, py[] = {(float)my - 2, my + 40.f, my + 70.f, my + MH + 2.f};
+				for (int k = 0; k < 3; k++)
+					for (int o = -1; o <= 1; o++)
+						SDL_RenderDrawLine(r, (int)px[k] + o, (int)py[k], (int)px[k + 1] + o, (int)py[k + 1]);
 			}
-			mx -= shake;
-			last = t;
-			return 1;
+			last = bt;
+			return;
 		}
 		if (pieces.empty())
 			startPieces();
-		float dt = fminf(.05f, (t - last) / 1000.0f), tt = (t - BREAK_MS) / 1000.0f;
-		last = t;
-		Uint8 v = (Uint8)(255 * fmaxf(0, 1 - tt * .9f));
+		float dt = fminf(.05f, (bt - last) / 1000.0f), tt = (bt - BREAK_MS) / 1000.0f;
+		last = bt;
+		SDL_SetTextureAlphaMod(pieceT, (Uint8)(255 * fmaxf(0, 1 - tt * .9f)));
 		for (Piece& p : pieces) {
 			p.vy += 1400 * dt;
 			p.x += p.vx * dt;
 			p.y += p.vy * dt;
 			p.a += p.va * dt;
-			fillPiece(s, p.x, p.y, p.hw, p.hh, p.a, v);
+			SDL_Rect d = {(int)(p.x - p.hw), (int)(p.y - p.hh), (int)(p.hw * 2), (int)(p.hh * 2)};
+			SDL_RenderCopyEx(r, pieceT, nullptr, &d, p.a, nullptr, SDL_FLIP_NONE);
 		}
-		Uint8 dv = (Uint8)(216 * fmaxf(0, .8f - tt));
-		Uint32 dc = SDL_MapRGB(s->format, dv, dv, dv);
+		SDL_SetRenderDrawBlendMode(r, SDL_BLENDMODE_BLEND);
+		SDL_SetRenderDrawColor(r, 216, 216, 222, (Uint8)(255 * fmaxf(0, .8f - tt)));
 		for (Piece& d : dust) {
 			d.vy += 900 * dt;
 			d.x += d.vx * dt;
 			d.y += d.vy * dt;
-			SDL_Rect r = {(int)d.x, (int)d.y, (int)(d.hw * 2), (int)(d.hw * 2)};
-			if (dv)
-				SDL_FillRect(s, &r, dc);
+			SDL_Rect q = {(int)d.x, (int)d.y, (int)(d.hw * 2), (int)(d.hw * 2)};
+			SDL_RenderFillRect(r, &q);
 		}
-		return fmaxf(0, 1 - tt * 2.2f);
+	}
+	void text(Uint32 bt) {
+		float a = fminf(1, fmaxf(0, ((int)bt - BREAK_MS) / 1000.0f - .45f) * 3);
+		if (a <= 0)
+			return;
+		int y = H * opt.text_y_pct / 100, tw, th;
+		for (SDL_Texture* t : {titleT, hintT}) {
+			if (!t || SDL_QueryTexture(t, nullptr, nullptr, &tw, &th) != 0)
+				continue;
+			SDL_SetTextureAlphaMod(t, (Uint8)(255 * a));
+			SDL_Rect d = {(W - tw) / 2, y, tw, th};
+			SDL_RenderCopy(r, t, nullptr, &d);
+			y += th + 12;
+		}
+	}
+	// One frame; false when it has ended
+	bool frame() {
+		Uint32 now = SDL_GetTicks(), t = now - start;
+		SDL_SetRenderDrawColor(r, 0, 0, 0, 255);
+		SDL_RenderClear(r);
+		if (!breaking) {
+			name(t / (float)NAME_FADE_MS);
+			for (int i = 0; i < 6; i++) { // the blocks fall in, the bottom row first, and land with a squash
+				int st = BUILD_FIRST_MS + i * BUILD_STEP_MS;
+				if ((int)t < st)
+					continue;
+				const Block& b = BLOCKS[BUILD_ORDER[i]];
+				float p = fminf(1.0f, (t - st) / (float)FALL_MS);
+				int y = by(b) - (int)((1 - p * p) * 360);
+				int land = (int)t - st - FALL_MS;
+				float sq = land > 0 && land < SQUASH_MS ? sinf(land / (float)SQUASH_MS * (float)M_PI) * .08f : 0;
+				block(b, bx(b), y, sq);
+			}
+			if (opt.dots_y_pct > 0 && (int)t >= BUILD_DONE_MS)
+				dots(t);
+			SDL_RenderPresent(r);
+			return true;
+		}
+		Uint32 bt = now - brk_at;
+		name((int)bt < BREAK_MS ? 1 : 1 - (bt - BREAK_MS) / 1000.0f * 2.2f);
+		drawBreak(bt);
+		if (opt.anim == "break")
+			text(bt);
+		SDL_RenderPresent(r);
+		return (int)bt < (opt.anim == "break" ? BREAK_END_MS : READY_END_MS);
 	}
 };
 
