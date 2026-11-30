@@ -364,6 +364,8 @@ TrimUI's overlay daemon (`trimui_osdd`) draws over every app, games and YouTube 
   - The centred cover 500×375 (radius 24) with the ring once it has settled; one step out 58 % at half opacity, two
     steps 42 % at a quarter, their centres 360 and 360 + 230 from the middle, so they come in close and pass under
     the centred one (§5.3).
+  - **Each card is the game's cover** (user, 2026-11-30), not a picture of play: `.media/boxart`, else `.media/boxart2d`, else the picture at `.media/<game>.png`, else the scraped screenshot, else the game's abstract picture. Resume frames are only for เล่นต่อ (Home) and สลับเกม (6.5).
+  - **Whole picture, never cut** (board cover-fit, approved 2026-11-30): a picture within 10% of the card's 4:3 fills it; any other (a square GBA/PS1 box, a wide SNES one, a tall Mega Drive one) sits whole in the middle on a blurred, 45%-dark copy of itself filling the card. Made once when the picture loads, never per frame.
   - Caption: name; "เล่นล่าสุด <when>" when played; `เล่นต่อ` pill.
   - **No file size.**
 - Hint bar: left **MENU** ตัวเลือก; right **A** เล่น · **B** กลับ · **X** โปรด · **Y** ค้นหา.
@@ -373,7 +375,7 @@ TrimUI's overlay daemon (`trimui_osdd`) draws over every app, games and YouTube 
 ### 6.4 เกม — step 2, list mode
 - Status bar "เกม", with the same large title as 6.3.
 - Left column 560: rows (96). The focused row is white. Rows with a state have a `เล่นต่อ` pill on the right.
-- Right column (gap 32): cover 384×288, "เล่นล่าสุด …" 30 `text2`, pill.
+- Right column (gap 32): cover 384×288 (the same picture and whole-picture rule as 6.3), "เล่นล่าสุด …" 30 `text2`, pill.
 - Same hint bar as 6.3. SELECT switches mode; the mode is remembered per console.
 
 ### 6.5 สลับเกม (same look as 6.3)
@@ -682,6 +684,16 @@ User request: "like the theme colour page, with colour choice and a colour code"
 - Description: "ตรวจหาอัปเดตเองทุกครั้งที่เปิดหน้านี้ · ต้องต่อ WiFi".
 - Hint bar: **B** กลับ · **A** อัปเดต (only when pressable).
 
+### 6.7e ตั้งค่า › อัปเดต › มีอัปเดต (user asked 2026-11-26: show the whole release notes)
+- Large title "มีอัปเดต", "<installed> → <new>" under it.
+- Under it, every line of the release notes in a scrolling view down to the hint bar (30 px):
+  - a heading ("#…" or a line all in **bold**): 700 `text`;
+  - a bullet ("- "): "•" then the text indented 32, `text2`;
+  - any other line: `text2`; a blank line is a 16 gap. `**` and `` ` `` are not shown.
+- ▲▼ scroll two lines, L1/R1 a page. A 6 px `textoff` scroll mark at the right when it doesn't all fit.
+- No notes (the GitHub API was busy): "ตอนนี้ดูรายละเอียดของเวอร์ชันใหม่ไม่ได้ แต่ยังอัปเดตได้ กด A เพื่อติดตั้ง".
+- Hint bar: **B** ยกเลิก · **A** ติดตั้ง.
+
 ### 6.7b ตั้งค่า › หน้าแรกและเกม › แอปที่ปักหมุด (boards v2-SettingsHomeGames, v2-SettingsPins, -PinsMove, -PinsOther)
 - หน้าแรกและเกม gets a first group: แอปที่ปักหมุด › "<N> แอป", ภาพปก ›. The old rows follow under "การแสดงผล".
 - The page: large title, "<N> แอปบนหน้าแรก · เรียงตามนี้" under it.
@@ -694,6 +706,36 @@ User request: "like the theme colour page, with colour choice and a colour code"
   of its switch. ▲/▼ swap it with its neighbour; **A** เสร็จ saves, **B** ยกเลิก restores.
 - Hint bar: pinned row **X** จัดเรียง · **B** กลับ · **A** เลิกปักหมุด; other row **B** กลับ · **A** ปักหมุด.
 - Description under the list: "ปักหมุดได้ไม่จำกัด · เกิน 6 แอป แถวหน้าแรกเลื่อนได้".
+
+### 6.7d ตั้งค่า › หน้าแรกและเกม › ภาพปก (boards v2-SettingsArt, -ArtMore, -ArtGames, -ArtQueue, -ArtKinds, -ArtAccount; user approved 2026-11-12)
+- Replaces the Artwork Manager app, drawn by Settings. The work itself stays in `scraper.elf`: Settings runs its
+  one-game mode (`--fetch`) for each queued game on a worker thread, so the download rules and files are unchanged.
+- **Where the pictures come from:**
+  - ScreenScraper when the build has a ScreenScraper developer key (it refuses every request without one).
+  - Otherwise libretro-thumbnails (thumbnails.libretro.com): free, no account. It matches by file name (No-Intro names),
+    trying the name as it is, then with "(USA)", "(USA, Europe)", "(Europe)", "(World)", "(Japan)". Box art → boxart/,
+    snap → screenshot/, logo → wheel/. No 2D box art.
+  - Brick OS 0.7.x builds have no developer key, so they use libretro-thumbnails.
+- **Main page:** title "ภาพปก", "มีภาพปกแล้ว <n> จาก <total> เกม" under it.
+  - Group 1:
+    - คิว › "<done>/<total>" with a 110 px progress bar. Shown only while something is queued or failed.
+    - โหลดภาพที่ขาด › "<n> เกม": **A** queues every game without art on every console.
+  - Group "เครื่อง": each console with games (as the launcher lists them; PORTS left out) › "<with art>/<games>".
+  - Group "ตั้งค่า": ภาพที่ดาวน์โหลด › "<n> แบบ", บัญชี ScreenScraper › (only with a developer key), ลดขนาดไฟล์ภาพ,
+    ลบภาพที่ดาวน์โหลด (`danger` text; asks first).
+- **A console's games:** title = console, "มีภาพปก <n> จาก <total> เกม · ก–ฮ" under it.
+  - Each row: the game's box art (else its screenshot) 50×64 on the left, or a dashed frame with an image icon; the name; its state on
+    the right: มีแล้ว ✓ (`ok`), ยังไม่มี (`text-off`), รอคิว, กำลังโหลด (`primary`, download icon), ไม่เจอ (`danger`, ! icon).
+  - **A** ดาวน์โหลด (ดาวน์โหลดใหม่ when it has art) · **Y** โหลดที่ขาดทั้งเครื่อง · **B** กลับ.
+- **คิว:** title "กำลังดาวน์โหลด", a first row "เสร็จ <n> จาก <total> เกม" with a bar and "ไม่เจอ <n>" in `danger`, then
+  the waiting / in-progress / failed games. **A** on a failed game ลองอีกครั้ง · **X** หยุดทั้งหมด · **B** กลับ.
+  - Downloading goes on while any Settings page is open. Leaving Settings while it runs asks "หยุดดาวน์โหลดภาพปก?".
+- **ภาพที่ดาวน์โหลด:** ภาพเกมและกล่อง 3D "เสมอ" (not pressable), กล่อง 2D, โลโก้เกม, ภาพรวม (switches; the same
+  `download.txt` as the app). ภาพรวม turns โลโก้เกม on and locks it. Thai description under the focused row.
+- **บัญชี ScreenScraper:** ชื่อผู้ใช้, รหัสผ่าน (A opens the keyboard; the password shows as dots), a description of what
+  ScreenScraper is; once set: ใช้วันนี้ "<n> / <max>", ออกจากระบบ (`danger`).
+- **ลดขนาดไฟล์ภาพ / ลบภาพที่ดาวน์โหลด:** confirm, then a progress overlay; not while the queue runs.
+- The Artwork Manager app leaves the app list (as Emulator Settings did).
 
 ### 6.7c ตั้งค่า › ในเกม › ตั้งค่าแยกเครื่อง (boards v2-SettingsInGame, v2-SettingsEmuList, v2-SettingsEmuOptions)
 - Replaces the Emulator Settings app (options.elf `--pick`), drawn by Settings itself.
@@ -778,11 +820,43 @@ User request: "like the theme colour page, with colour choice and a colour code"
   1. ต่อ WiFi เดียวกับเครื่องนี้: <SSID>
   2. สแกน QR หรือเปิดลิงก์นี้, with the address 36/700 Inter
   3. ใส่รหัส, with a 4-digit PIN 40/700 Inter, spaced. The PIN is new each time the screen opens.
-- Group "ได้รับ": one row per file (80), newest first.
-  - Each row shows the name, the destination folder 26 `text2`, then a progress bar 160 with % or an `ok` check.
-- **The phone/PC page** (not drawn yet):
-  - It asks for the PIN, then lets the user pick the destination: a console's Roms folder, BIOS, Music or Videos.
-  - The user drops files on it. The console is guessed from the extension and can be changed.
+- Group "ล่าสุด": one row per file (80), newest first: ▲ for one coming in, ▼ for one going out, a trash icon for a delete ("ลบ 2 ภาพ").
+  - Each row shows the name, the folder 26 `text2`, then a progress bar 160 with % or an `ok` check.
+- B while a file is still moving: a popup "ยังส่งไม่เสร็จ · ไฟล์ที่ยังไม่ครบจะถูกลบ" with ยกเลิก / ปิด.
+- B always asks first (user, 2026-11-26): when nothing is moving the popup says "ปิดการส่งไฟล์ไหม? มือถือจะส่งไฟล์ไม่ได้จนกว่าจะเปิดใหม่".
+- The phone page shows one row per console: folders that are the same console with another emulator (Game Boy Advance (GBA) + (MGBA), Sony PlayStation (PS) + (PSX), Sega Genesis (MD) + (GPGX) …) are one row, as on the device. A new game goes to the folder that already has the most games (one that opens its file type); a save or cover goes to its game's folder.
+- The file picker filters only pictures (image/*). Phones grey out game files they don't know (.gba .iso …), so the page checks every other type itself and gives the reason.
+- The page works like an app (user, 2026-11-27): the top bar (back, title, free space) stays put; only the page under it scrolls. Back always goes one level up (list → consoles → home), not browser history.
+- **One page per kind** (board v8, approved 2026-11-28; replaces the อัปโหลด / ดาวน์โหลด tabs): everything about one kind of file is on one page: what the device has, sending files in, ticking many to download or delete, and ⋯ for one item. No tab bar.
+- Console lists: consoles with games first, then the heading "ยังไม่มีเกม" and the empty ones.
+- The device never sleeps while this screen is open.
+- **The phone/PC page** (board v5, approved 2026-11-26). Served from the device; works the same on a phone and a PC.
+  - First the PIN (4 big boxes). A right PIN is remembered by that browser until the screen closes.
+  - **Home:** one list of kinds, each with an icon and what the device has: เกม ("420 เกม · 14 เครื่อง"), เซฟเกม, ภาพปก, เพลง ("126 เพลง"), วิดีโอ, BIOS, ภาพหน้าจอ ("24 ภาพ"). Free space on the card at the top.
+  - One row height for every row, and every row has a one-line description.
+  - **The user always picks where a file goes.** Nothing is guessed. Games, saves, covers and BIOS ask for the console first.
+  - **Only file types the console or player can open are accepted.** Any other file is refused and shown in red with the reason, e.g. "PlayStation เปิดไฟล์ .gba ไม่ได้". The lists come from the cores' own valid extensions (+ zip / 7z for every minarch console). A .cue without its .bin, sent together, is refused the same way.
+  - **ภาพปก:** jpg, png or webp. The page itself resizes the picture (longest side 640) and makes a PNG at `.media/boxart/<game>.png` (the device's cover slot, 2026-11-30; it was `.media/<game>.png` up to 0.9.4), so the device does no work. The picture is kept whole, never cut. One game at a time from the game list, or many at once: each picture goes to the game with the same name; a name with no game gets "เลือกเกมเอง".
+  - **เซฟเกม:** battery saves and states. A save goes to the game with the same name (the extension is changed to what the device uses). Before one replaces another, the old one is kept in `.backup` next to it.
+  - **Download:** tick many, then "zip ไฟล์เดียว" (default) or "ไฟล์แยก". The zip is not compressed, so the device only copies bytes; no temp file.
+  - **A popup asks ยกเลิก / ตกลง every time something would be replaced or removed:** a game, save, state, cover or BIOS with the same name; deleting anything; "เลือกเกมเอง"; leaving the page while sending. Not enough space is a red notice, not a question.
+  - A file that did not arrive whole is deleted. Nothing half-sent stays on the card.
+  - **Previews and delete** (board v6, approved 2026-11-28):
+    - **The list page** (v8): a search box when there are over 20, "13 เกม · 118.7 MB", the rows, and a sticky foot.
+      - Nothing ticked: the foot is the white **ส่ง<kind>เข้าเครื่อง** button (arrow up; none for ภาพหน้าจอ) and a line "แตะเพื่อเลือก ดาวน์โหลดหรือลบ · ลากไฟล์มาวางก็ได้" (the drag part only with a mouse).
+      - Something ticked = select mode: the top bar becomes ✕ (clear the ticks), "เลือก 2 เกม" and **เลือกทั้งหมด** (all that are found when searching); the foot becomes zip / ไฟล์แยก (not for videos), a red **ลบ** and **ดาวน์โหลด 2 เกม · 33.6 MB**. The phone's back clears the ticks first. No ticks left: back to the send button.
+    - **⋯ on every row** (v7) opens a sheet from the bottom for that one item; long-press (phone) or right-click (PC) opens the same sheet. Its head shows the cover and name. Items are ordered most-used first, red delete items last, each delete still asks. Items that don't apply are not shown.
+      - Game: เพิ่มปก / เปลี่ยนปก · ดาวน์โหลดเกม · ส่งเซฟเข้าเกมนี้ (any save file, renamed to this game) · ดาวน์โหลดเซฟและสเตต · ลบปก · ลบเซฟและสเตต · ลบเกม.
+      - Save: ดาวน์โหลด · ส่งเซฟใหม่แทน · ลบ. Cover: เปลี่ยนปก · ดาวน์โหลด · ลบ. Screenshot: ดูใหญ่ · ดาวน์โหลด · ลบ. Music, video, BIOS: ดาวน์โหลด · ลบ.
+    - **Sending** (v7): a box on top "กำลังส่ง 2 จาก 4 ไฟล์", %, a bar, "19.5 จาก 33.6 MB" and the time left; when all are done "ส่งแล้ว 4 ไฟล์" in `ok`. Every file has its own thin bar (`primary` while sending, `ok` when sent). Sent files join the list at once.
+    - **Drag and drop** (v7, PC): dragging files over the page shows a dashed `primary` frame "วางไฟล์ที่นี่ · ส่งเข้า <where> · 3 ไฟล์"; dropping works like picking them (type checks, replace questions, bars). A dropped folder sends the files inside it. On a page with no place yet (home, console list) it says "เลือกที่จะส่งก่อน".
+    - Game rows: the cover the device shows (boxart, boxart2d, `.media/<game>.png`, mix), whole in a 52×52 square on `card2` (64×64 in the ⋯ sheet head; a grey box with the console tag when there is none), the name without its extension, and "size · เซฟ n · สเตต n".
+    - **ภาพหน้าจอ:** a 3-column grid grouped by day ("วันนี้ · 4 ภาพ", newest first). Tap the picture = view it large; tap the circle top right = tick it (a white ring on a ticked picture).
+    - **The viewer:** full width, swipe left/right for the next one, ✕ (or the phone's back) returns to the same place in the grid. Under it: date and time, pixel size, file size. Buttons ลบ / ดาวน์โหลดภาพนี้.
+    - **วิดีโอ:** a frame from the clip and its length, read by the phone from the start of the file (the device answers byte ranges). Recordings first ("คลิปที่อัดไว้", newest first), then "วิดีโอ". A clip the phone can't open shows the video icon. Videos always download as separate files (no zip choice).
+    - **The delete popup** always asks first: "ลบ 2 เกม?", every name, "ลบแล้วเอาคืนไม่ได้" and the space freed; ยกเลิก left, red ลบ right. Games get two ticks: ลบปกด้วย (on), ลบเซฟและสเตตด้วย (off; ticking it makes the button "ลบ 2 เกม และเซฟ"). A .cue takes its .bin files with it. Other kinds get only the question.
+    - After a delete: a toast "ลบแล้ว 2 ภาพ" over the foot for 3 s, the free space updates, and the device's ล่าสุด list gets a trash row "ลบ 2 ภาพ". A file that could not be deleted is named with the reason; the rest are deleted.
+    - **Long lists** (any kind): over 20 items a search box sits on top and filters as you type (case doesn't matter, the match in bold, × clears), with "เจอ 6 จาก 1,240 เกม". เลือกทั้งหมด ticks only what is found; ticks stay when the search changes. Rows are drawn in chunks and pictures load only when they scroll into view, so a thousand games stay smooth.
 - WiFi off: the screen shows "เปิด WiFi ก่อน" and an A button that opens ตั้งค่า › WiFi.
 - Hint bar: **B** ปิด · **X** รหัสใหม่.
 
