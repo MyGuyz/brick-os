@@ -277,9 +277,9 @@ TrimUI's overlay daemon (`trimui_osdd`) draws over every app, games and YouTube 
 
 ### 5.12 Boot, power off, sleep, low battery (board boot-screens, approved 2026-11-30)
 - **Boot logo:** "Brick OS" (a 1024×768 BMP of the mark centred on black) is the default (user, 2026-11-30): the first boot of Brick OS on a card writes it to the boot partition once, keeping the old one in `.userdata/<plat>/bootlogo.before-brickos.bmp`. ตั้งค่า › หน้าตา › Bootlogo still picks any other.
-- **Boot, no black gap:** from the start of `MinUI.pak/launch.sh` until Home has drawn its first frame, the same picture as the boot logo stays on screen with three dots under it (one lit, moving every 400 ms). Home then takes over; nothing goes black in between. Install and update keep §5.11 (the same mark, with the status line).
-- **Power off** (power held, or the app's power off): black, the mark, "กำลังปิดเครื่อง" 40/700, and when a game was quick-saved "บันทึก <game> แล้ว · เล่นต่อได้ตอนเปิดใหม่" 30 `text2`. Rebooting says "กำลังเริ่มใหม่".
-- **Sleep** (power tapped): no sleep screen. The backlight fades out over 200 ms, then the screen is off; waking shows the same screen at once.
+- **Boot, no black gap:** from the start of `MinUI.pak/launch.sh` until Home has drawn its first frame (nextui closes show2 there and draws once more), the same picture as the boot logo stays on screen with three dots under it (one lit, moving every 400 ms). Home then takes over; nothing goes black in between. Install and update keep §5.11 (the same mark, with the status line).
+- **Power off** (power held, or the app's power off), shown 1.5 s: black, the mark, "กำลังปิดเครื่อง" 40/700, and when a game was quick-saved "บันทึก <game> แล้ว · เล่นต่อได้ตอนเปิดใหม่" 30 `text2`. Rebooting says "กำลังเริ่มใหม่".
+- **Sleep** (power tapped): no sleep screen. The backlight fades out over 200 ms, then the screen is off; waking shows the same screen at once. A tap is taken again 0.5 s after waking (was 1 s).
 - **Low battery** (not charging): a toast at 10 % and again at 5 %: a red battery and "แบตเหลือ 10% · เสียบสายชาร์จ", 3 s, over anything, games included (the §5.9 toast). At 2 %: the game is quick-saved and the device powers off, first showing for 3 s the red battery, "แบตหมด" and "บันทึก <game> แล้ว · เสียบสายชาร์จแล้วเปิดเครื่องเพื่อเล่นต่อ".
 
 ### 5.8 Growth rules (anything the user adds must fit without a redesign)

@@ -839,6 +839,10 @@ int main(int argc, char* argv[]) {
 				if (!first_frame_stamped) {
 					first_frame_stamped = true;
 					bootStamp("first frame");
+					// the boot picture (show2, DESIGN.md 5.12) stays over everything until now: close it, and draw once
+					// more so this screen replaces its last frame (a closed show2 leaves that frame up)
+					system("killall -9 show2.elf > /dev/null 2>&1");
+					dirty = true;
 					if (held_frame) { // the screen nextui drew is up: the held picture is done
 						PLAT_setClearImage(NULL);
 						SDL_FreeSurface(held_frame);

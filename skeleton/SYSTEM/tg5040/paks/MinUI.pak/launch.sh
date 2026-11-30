@@ -314,8 +314,8 @@ cd $(dirname "$0")
 
 #######################################
 
-# kill show2.elf if running
-killall -9 show2.elf > /dev/null 2>&1
+# show2 (the boot picture, an install or update screen) stays up until Home's first frame: nextui closes it then, so
+# nothing goes black in between (DESIGN.md 5.12). Closed here too once nextui returns, whatever happened.
 
 EXEC_PATH="/tmp/nextui_exec"
 NEXT_PATH="/tmp/next"
@@ -323,6 +323,7 @@ touch "$EXEC_PATH"  && sync
 while [ -f $EXEC_PATH ]; do
 	nx_update_logs_path
 	nextui.elf &> "$LOGS_PATH/nextui.txt"
+	killall -9 show2.elf > /dev/null 2>&1
 
 	if [ -f $NEXT_PATH ]; then
 		CMD=`cat $NEXT_PATH`

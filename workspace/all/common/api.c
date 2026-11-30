@@ -4555,7 +4555,7 @@ void PWR_update(bool* _dirty, IndicatorType* _show_setting, PWR_callback_t befor
 	}
 
 	if (PAD_justPressed(BTN_POWER)) {
-		if (now - pwr.resume_tick < 1000) {
+		if (now - pwr.resume_tick < 500) { // was 1 s: a quick tap back to sleep felt ignored
 			LOG_debug("ignoring spurious power button press (just resumed)\n");
 			power_pressed_at = 0;
 		} else {
@@ -4772,10 +4772,9 @@ void PWR_powerOff(int reboot) {
 		PLAT_clearAll();
 		PWR_drawOffScreen(reboot, battery);
 		GFX_flip(gfx.screen);
-		if (battery) {
+		if (battery)
 			unlink(BATTERY_OFF_PATH); // keymon: this app took it
-			SDL_Delay(3000); // read it before the screen goes
-		}
+		SDL_Delay(battery ? 3000 : 1500); // long enough to read before the screen goes (DESIGN.md 5.12)
 
 		/* The music owner is independent of the foreground app; only an actual
 		 * poweroff ends it, and a missing/crashed owner is harmless. */
