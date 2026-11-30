@@ -25,6 +25,7 @@
  *                           exists (nextui takes over and breaks it over Home), stop drawing and only play the
  *                           breaking sound until killed. Or break it at once, --text and --hint fading in, and quit
  *   --sound=N               the animation's sound: 0 none, 1 soft, 2 normal (the menu-sound setting)
+ *   --motion=full|less|off  ภาพเคลื่อนไหว: build the wall / fade it in whole / show it at once
  *   --dots=N                three loading dots at N % of the screen height, one lit, moving every 400 ms (Brick OS
  *                           boot, DESIGN.md 5.12); 0 = none
  *   --font=<path>           TTF to use instead of the built-in rounded font (Brick OS: Inter)
@@ -753,6 +754,8 @@ int main(int argc, char* argv[]) {
         o.hint = config.hint;
         o.ready = args.find("ready") != args.end() ? args["ready"] : "";
         o.built = args.find("built") != args.end() ? args["built"] : "";
+        if (args.find("motion") != args.end())
+            o.motion = args["motion"];
         static std::atomic<bool> playing{true};
         brick::Player player(o);
         if (!player.open())

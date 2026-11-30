@@ -532,6 +532,7 @@ int main(int argc, char* argv[]) {
 		if (trans_only) {
 			if (!BOS_transFrameOnly(screen))
 				dirty = true;
+			BootReveal_draw(screen); // Home's opening transition presents here too: the wall stays over it
 			GFX_flip(screen);
 			last_frame_flip = GFX_flipCount();
 		} else if (dirty) {

@@ -105,9 +105,13 @@ BOOT_PIC="$SYSTEM_PATH/res/bos/boot.png"
 if [ ! -f /tmp/bos_booted ] && [ -f "$BOOT_PIC" ]; then
 	touch /tmp/bos_booted
 	if ! pidof show2.elf > /dev/null 2>&1; then
-		SND=$(sed -n 's/^menusounds=//p' "$SHARED_USERDATA_PATH/minuisettings.txt" 2>/dev/null)
+		SETS="$SHARED_USERDATA_PATH/minuisettings.txt"
+		SND=$(sed -n 's/^menusounds=//p' "$SETS" 2>/dev/null)
+		MOTION=full # ภาพเคลื่อนไหว: เต็ม / น้อย (animations only) / ปิด (DESIGN.md 5.7)
+		[ "$(sed -n 's/^menutransitions=//p' "$SETS" 2>/dev/null)" = 0 ] && MOTION=less
+		[ "$(sed -n 's/^menuanim=//p' "$SETS" 2>/dev/null)" = 0 ] && MOTION=off
 		touch /tmp/bos_splash
-		show2.elf --mode=simple --image="$BOOT_PIC" --anim=build --sound="${SND:-2}" --dots=75 			--built=/tmp/bos_built --ready=/tmp/bos_boot_ready > /dev/null 2>&1 &
+		show2.elf --mode=simple --image="$BOOT_PIC" --anim=build --motion=$MOTION --sound="${SND:-2}" --dots=75 --built=/tmp/bos_built --ready=/tmp/bos_boot_ready > /dev/null 2>&1 &
 	fi
 fi
 

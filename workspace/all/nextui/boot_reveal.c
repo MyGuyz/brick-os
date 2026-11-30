@@ -9,6 +9,7 @@
 #include "boot_reveal.h"
 
 #include "api.h"
+#include "config.h"
 #include "defines.h"
 #include "utils.h"
 
@@ -46,6 +47,9 @@ typedef struct {
 } Piece;
 
 static enum { OFF, WAITING, HANDING, REVEALING } state = OFF;
+// ตั้งค่า › หน้าตา › ภาพเคลื่อนไหว (DESIGN.md 5.7): เต็ม breaks the wall; น้อย only fades it off Home; ปิด cuts
+static enum { MOTION_FULL, MOTION_LESS, MOTION_OFF } motion;
+#define FADE_MS 400 // น้อย, or a press: the wall and the black fade off Home
 static Uint32 wait_from, built_at, ready_at, start;
 static SDL_Surface *s_long, *s_short, *s_piece, *s_black, *s_name, *s_dust;
 static int mx, my;
@@ -152,6 +156,7 @@ static void sprite(SDL_Surface* s, int x, int y, int w, int h, float a) {
 }
 
 void BootReveal_begin(void) {
+	motion = !CFG_getMenuAnimations() ? MOTION_OFF : !CFG_getMenuTransitions() ? MOTION_LESS : MOTION_FULL;
 	if (exists(SPLASH_PATH)) {
 		state = WAITING;
 		wait_from = SDL_GetTicks();
@@ -176,8 +181,19 @@ bool BootReveal_hold(SDL_Surface* screen) {
 	}
 	if (!built_at && exists(BUILT_PATH))
 		built_at = now;
-	if (!built_at || now - built_at < HOLD_MS)
+	PAD_poll();
+	bool skip = PAD_anyJustPressed(); // a press ends the wait: Home now, with a short fade
+	if (skip && motion == MOTION_FULL)
+		motion = MOTION_LESS;
+	if (!skip && (!built_at || now - built_at < HOLD_MS))
 		return true; // the wall stays up; Home waits under it, not presenting
+	if (motion == MOTION_OFF) { // a cut: Home's first frame replaces the wall's last one
+		state = OFF;
+		system("killall -9 show2.elf > /dev/null 2>&1");
+		unlink(SPLASH_PATH);
+		unlink(BUILT_PATH);
+		return false;
+	}
 	prepare(screen->w, screen->h);
 	touch(READY_PATH); // show2 stops drawing and plays the breaking sound from now
 	ready_at = SDL_GetTicks();
@@ -187,10 +203,39 @@ bool BootReveal_hold(SDL_Surface* screen) {
 
 bool BootReveal_active(void) { return state == REVEALING; }
 
+// The last frame's sprites of ours out first: a page transition presents without clearing the sprite lists
+static void removeOurs(void) {
+	SDL_Surface* all[] = {s_long, s_short, s_piece, s_black, s_name, s_dust};
+	for (int i = 0; i < 6; i++)
+		if (all[i] && all[i]->userdata)
+			PLAT_spriteRemove(PLAT_textureForSurface(all[i]));
+}
+
 void BootReveal_draw(SDL_Surface* screen) {
 	if (state != REVEALING)
 		return;
+	removeOurs();
 	Uint32 t = SDL_GetTicks() - start;
+	if (motion == MOTION_LESS) { // the whole wall and the black fade off Home together
+		if (t >= FADE_MS) {
+			state = OFF;
+			freeAll();
+			system("killall -9 show2.elf > /dev/null 2>&1");
+			unlink(SPLASH_PATH);
+			unlink(BUILT_PATH);
+			unlink(READY_PATH);
+			return;
+		}
+		float a = 1 - t / (float)FADE_MS;
+		sprite(s_black, 0, 0, screen->w, screen->h, a);
+		if (s_name)
+			sprite(s_name, (screen->w - s_name->w) / 2, (screen->h - s_name->h) / 2, s_name->w, s_name->h, a);
+		for (int k = 0; k < 6; k++) {
+			const Block* b = &BLOCKS[k];
+			sprite(b->n == 2 ? s_long : s_short, mx + b->col * (UW + GAP), my + b->row * (UH + GAP), blockW(b->n), UH, a);
+		}
+		return;
+	}
 	if (t >= END_MS) {
 		state = OFF;
 		freeAll();

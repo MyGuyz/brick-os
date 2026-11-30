@@ -195,6 +195,7 @@ struct Piece {
 
 struct Options {
 	std::string image, anim, font, text, hint, ready, built;
+	std::string motion = "full"; // ภาพเคลื่อนไหว: full builds it, less fades the whole wall in, off shows it at once
 	int sound = 0, dots_y_pct = 0, font_size = 40, text_y_pct = 50;
 };
 
@@ -260,7 +261,7 @@ class Player {
 		if (breaking) {
 			brk_at = start;
 			synth.crack(BREAK_MS / 1000.0f);
-		} else
+		} else if (opt.motion == "full")
 			for (int i = 0; i < 6; i++)
 				synth.clack((BUILD_FIRST_MS + i * BUILD_STEP_MS + FALL_MS) / 1000.0f, 1.0f - i * .05f);
 		synth.flush();
@@ -274,7 +275,8 @@ class Player {
 			Uint32 frame_at = SDL_GetTicks();
 			if (!breaking && !opt.ready.empty() && access(opt.ready.c_str(), F_OK) == 0) { // nextui takes the screen
 				SDL_Log("brick: %d frames in %u ms", n, SDL_GetTicks() - start); // a check: ~60 a second
-				synth.crack(READY_SNAP_S);
+				if (opt.motion == "full") // น้อย / ปิด: nextui fades or cuts, no breaking
+					synth.crack(READY_SNAP_S);
 				synth.flush();
 				while (running) // no more frames: only the sound, until nextui kills us
 					SDL_Delay(100);
@@ -283,7 +285,7 @@ class Player {
 			if (!frame())
 				break;
 			n++;
-			if (!built && !breaking && SDL_GetTicks() - start >= (Uint32)BUILD_DONE_MS) {
+			if (!built && !breaking && SDL_GetTicks() - start >= (Uint32)(opt.motion == "full" ? BUILD_DONE_MS : NAME_FADE_MS)) {
 				built = true;
 				if (!opt.built.empty())
 					if (FILE* f = fopen(opt.built.c_str(), "w"))
@@ -429,6 +431,18 @@ class Player {
 		Uint32 now = SDL_GetTicks(), t = now - start;
 		SDL_SetRenderDrawColor(r, 0, 0, 0, 255);
 		SDL_RenderClear(r);
+		if (!breaking && opt.motion != "full") { // the whole wall fades in (น้อย) or is there at once (ปิด)
+			float a = opt.motion == "off" ? 1 : fminf(1, t / (float)NAME_FADE_MS);
+			name(a);
+			SDL_SetTextureAlphaMod(longT, (Uint8)(255 * a));
+			SDL_SetTextureAlphaMod(shortT, (Uint8)(255 * a));
+			for (const Block& b : BLOCKS)
+				block(b, bx(b), by(b), 0);
+			if (opt.dots_y_pct > 0 && (int)t >= NAME_FADE_MS)
+				dots(t);
+			SDL_RenderPresent(r);
+			return true;
+		}
 		if (!breaking) {
 			name(t / (float)NAME_FADE_MS);
 			for (int i = 0; i < 6; i++) { // the blocks fall in, the bottom row first, and land with a squash
