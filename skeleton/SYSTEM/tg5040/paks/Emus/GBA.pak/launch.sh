@@ -36,6 +36,7 @@ esac
 . "$SHARED_SYSTEM_PATH/bin/netplay-prelaunch.sh"
 {
 	[ -n "$CORE_NOTE" ] && echo "$CORE_NOTE"
+	. "$SHARED_SYSTEM_PATH/bin/emu-ra.sh"
 	minarch.elf "$CORE" "$ROM"
 } > "$LOGS_PATH/$EMU_TAG.txt" 2>&1
 if [ -f /tmp/netplay_session ]; then

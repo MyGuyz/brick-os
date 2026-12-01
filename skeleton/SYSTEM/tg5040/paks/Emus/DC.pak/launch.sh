@@ -20,6 +20,7 @@ echo 1 >/sys/devices/system/cpu/cpu1/online 2>/dev/null
 echo 1 >/sys/devices/system/cpu/cpu2/online 2>/dev/null
 echo 1 >/sys/devices/system/cpu/cpu3/online 2>/dev/null
 
+. "$SHARED_SYSTEM_PATH/bin/emu-ra.sh"
 minarch.elf "$CORES_PATH/${EMU_EXE}_libretro.so" "$ROM" &> "$LOGS_PATH/$EMU_TAG.txt"
 
 # the wizard's session teardown (hotspot/WiFi restore) and the session's

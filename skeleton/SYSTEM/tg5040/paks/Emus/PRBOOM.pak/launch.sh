@@ -66,6 +66,7 @@ main() {
         exit 1
     fi
 
+    . "$SHARED_SYSTEM_PATH/bin/emu-ra.sh"
     minarch.elf "$CORES_PATH/${EMU_EXE}_libretro.so" "$ROM"
 }
 

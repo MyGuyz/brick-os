@@ -9,4 +9,5 @@ EMU_TAG=$(basename "$(dirname "$0")" .pak)
 ROM="$1"
 HOME="$USERDATA_PATH"
 cd "$HOME"
+. "$SHARED_SYSTEM_PATH/bin/emu-ra.sh"
 minarch.elf "$CORES_PATH/${EMU_EXE}_libretro.so" "$ROM" &> "$LOGS_PATH/$EMU_TAG.txt"
