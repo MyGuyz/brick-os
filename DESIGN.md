@@ -1301,5 +1301,7 @@ Pattern: YouTube on TVs / consoles for the player, Steam Deck / Switch for the k
     แล้วเปิดใหม่ใน RetroArch ต่อจากตรงนี้ทันที". Hints: **A** สลับครั้งนี้ · **B** ยกเลิก · **X** ใช้กับเกมนี้เสมอ
     (writes the game's เปิดด้วย).
   - Between: black, the cover 300×225 (radius 24), "กำลังเปิดใน RetroArch…" 40/700 and the three dots (§5.12).
-  - In RetroArch, MENU is RetroArch's menu. The HOME quick panel (§5.9) gets a tile **กลับไป Brick OS** ("ต่อจากจุดนี้
-    เมนูไทย", disc `#FF9F0A`) while a game runs in RetroArch; it saves the state the same way and reopens in Brick OS.
+  - In RetroArch, MENU is RetroArch's menu; Close Content saves the moment (<game>.state.auto) and goes back to
+    Brick OS. No HOME panel tile (user, 2026-12-01: the panel stays as it is): to go back to Brick OS for a game set to
+    RetroArch, the player changes เปิดด้วย and chooses เล่นต่อ.
+  - The power button sleeps / powers off in RetroArch as in the other emulator apps (sleepmon.elf).

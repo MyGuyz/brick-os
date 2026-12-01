@@ -47,11 +47,14 @@ export HOME="$CFG_DIR"
 export SDL_GAMECONTROLLERCONFIG="030000005e0400008e02000014010000,TRIMUI Player1,a:b1,b:b0,back:b6,dpdown:h0.4,dpleft:h0.8,dpright:h0.2,dpup:h0.1,guide:b8,leftshoulder:b4,leftstick:b9,lefttrigger:a2,leftx:a0,lefty:a1,rightshoulder:b5,rightstick:b10,righttrigger:a5,rightx:a3,righty:a4,start:b7,x:b3,y:b2,platform:Linux,"
 mkdir -p "$LOGS_PATH"
 echo "$CORE|$ROM" > /tmp/ra_running
-# the HOME panel's กลับไป Brick OS lights up (keymon owns the other widgets' states; this one is ours)
-mkdir -p /tmp/trimui_osd/toggle_ra_back && echo 1 > /tmp/trimui_osd/toggle_ra_back/status
+# the power button sleeps / powers off as in the other emulator apps (PSP.pak): the system's sleepmon.elf
+cleanup() {
+	killall sleepmon.elf 2>/dev/null
+	rm -f /tmp/stay_awake /tmp/ra_running
+}
+trap cleanup EXIT INT TERM HUP QUIT
+echo 1 > /tmp/stay_awake
+sleepmon.elf &
 "$RA_DIR/retroarch" -c "$CFG_DIR/retroarch.cfg" --appendconfig "$RA_DIR/brick.cfg|$PATHS" \
 	-L "$CORE" "$ROM" "$@" > "$LOGS_PATH/retroarch.txt" 2>&1
-STATUS=$?
-rm -f /tmp/ra_running
-echo 0 > /tmp/trimui_osd/toggle_ra_back/status
-exit $STATUS
+exit $?
