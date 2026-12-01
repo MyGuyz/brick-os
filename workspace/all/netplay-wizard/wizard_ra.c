@@ -618,6 +618,10 @@ static int addressPad(char* out, size_t size) { // 1 join, 0 back
 		int tw = BOS_text(s, in, 40, 500, BOS_C_TEXT, 1, gx + BOS_px(24), y + BOS_px(14));
 		SDL_FillRect(s, &(SDL_Rect){gx + BOS_px(26) + tw, y + BOS_px(18), BOS_px(3), BOS_px(44)},
 					 BOS_map(s, th->primary));
+		// RetroArch hosts through the relay by default, and a relay room has no address to type (measured: such a
+		// PC listens on no port at all): say where those rooms are
+		BOS_text(s, T("A room made through the relay (RetroArch's default) has no address: find it in Find an online room"),
+				 26, 400, BOS_C_TEXT2, 1, gx, y + BOS_px(132));
 		if (rs.recent[0][0]) {
 			char rec[200] = "";
 			snprintf(rec, sizeof(rec), "%s %s%s%s%s%s", T("Used lately:"), rs.recent[0], rs.recent[1][0] ? " · " : "",
@@ -654,8 +658,12 @@ int WizRA_run(const WizArgs* a, bool* back_to_role) {
 	ra_rom = a->rom;
 	avail = WizRA_available(a);
 	if (avail) {
+		uint32_t t0 = SDL_GetTicks();
 		readCore();
+		uint32_t t1 = SDL_GetTicks();
 		readCrc();
+		fprintf(stderr, "[RA] core %s %s: %u ms, crc %08X: %u ms\n", ra_core_name, ra_core_ver, t1 - t0, ra_crc,
+				SDL_GetTicks() - t1);
 		if (!ra_core_name[0])
 			avail = false;
 	}

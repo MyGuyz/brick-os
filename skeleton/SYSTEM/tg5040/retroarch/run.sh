@@ -36,7 +36,13 @@ mkdir -p "$CFG_DIR" "$SAVES" "$STATES" "$CFG_DIR/system"
 # the player's own settings, made once; brick.cfg is laid over it each launch
 [ -f "$CFG_DIR/retroarch.cfg" ] || cp "$RA_DIR/brick.cfg" "$CFG_DIR/retroarch.cfg"
 
-# per-launch paths (quoted values, so names with spaces are fine)
+# Core options: the player's own file; online play has its own one (one file for all cores, global_core_options
+# below), so the release cores' settings never mix with the player's and both sides start from the defaults.
+OPTS_FILE="$CFG_DIR/retroarch-core-options.cfg"
+[ -n "${RA_NETPLAY:-}" ] && OPTS_FILE="$CFG_DIR/retroarch-core-options-netplay.cfg"
+
+# per-launch paths (quoted values, so names with spaces are fine). RetroArch keeps the FIRST value of a key that
+# a file repeats (config_file.c): every key here once.
 PATHS=/tmp/ra-paths.cfg
 cat > "$PATHS" <<EOF
 savefile_directory = "$SAVES"
@@ -44,7 +50,7 @@ savestate_directory = "$STATES"
 system_directory = "$SDCARD_PATH/Bios/$EMU_TAG"
 libretro_directory = "$(dirname "$CORE")"
 assets_directory = "$RA_DIR/assets"
-core_options_path = "$CFG_DIR/retroarch-core-options.cfg"
+core_options_path = "$OPTS_FILE"
 screenshot_directory = "$SDCARD_PATH/Screenshots"
 EOF
 # the auto-resume state is shared with Brick OS (same folder and name): RetroArch writes it when the game
@@ -129,6 +135,7 @@ NP_V=""
 if [ -n "${RA_NETPLAY:-}" ]; then
 	NP_PSAVE=$(iw dev wlan0 get power_save 2>/dev/null | sed -n 's/.*: //p')
 	iw dev wlan0 set power_save off 2>/dev/null
+	echo 'global_core_options = "true"' >> "$PATHS" # read OPTS_FILE, not each core's own .opt
 	echo 'netplay_input_latency_frames_min = "1"' >> "$PATHS"
 	echo 'netplay_input_latency_frames_range = "2"' >> "$PATHS"
 	# RetroArch saves the whole state every frame to be able to replay (PS1: ~4 MB) and a slow side makes the

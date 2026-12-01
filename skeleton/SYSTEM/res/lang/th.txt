@@ -1409,3 +1409,4 @@ Your friend's room can't be reached from the internet.\nAsk them to turn on the 
 Back to the rooms	กลับไปหาห้องอื่น
 Try to join anyway	ลองเข้าอยู่ดี
 Play with friends	เล่นกับเพื่อน
+A room made through the relay (RetroArch's default) has no address: find it in Find an online room	ห้องที่เปิดผ่านเซิร์ฟเวอร์กลาง (ค่าเริ่มต้นของ RetroArch) ไม่มีที่อยู่ ให้หาใน หาห้องออนไลน์

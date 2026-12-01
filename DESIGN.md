@@ -1277,6 +1277,11 @@ Pattern: YouTube on TVs / consoles for the player, Steam Deck / Switch for the k
   - A public room is announced and played through the relay (Singapore: 79 ms here, the default New York 521 ms); a
     private room is reached by IP on the same Wi-Fi.
   - Disc games may carry a different CRC in RetroArch than the file: ทุกเกม (L1/R1) still lists the console's rooms.
+  - ใส่ที่อยู่ห้อง says that a room made through the relay (RetroArch's default) has no address to type (such a PC
+    listens on no port: measured), so those rooms are joined from หาห้องออนไลน์.
+  - Smooth online play (Metal Slug X, measured 2026-12-02): the launcher's 1.0 GHz cap lifted, a 1.8 GHz floor,
+    Wi-Fi power saving off for the session, 1-3 frames of input delay; the PS1 release core built with lightrec as
+    the PC's (with ari64 the two sides drifted and RetroArch re-sent the whole state every few seconds: the stalls).
   - Online play runs the PC / phone release cores (SYSTEM/retroarch/cores): it never writes the resume point or
     pictures (their states can't load in Brick OS's core), and a client plays on a copy of its save, as our own netplay.
 - **Rules:** same core name + version + game CRC on both sides (measured 2026-12-01: a different fceumm build

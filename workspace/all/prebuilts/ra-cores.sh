@@ -29,6 +29,10 @@ P="platform=unix CC=$H-gcc CXX=$H-g++ AR=$H-ar"
 # gpSP picks its dynarec from the platform name
 PA="platform=arm64 CC=$H-gcc CXX=$H-g++ AR=$H-ar"
 
+# pcsx_rearmed: DYNAREC=lightrec, the core's default and what the PC / phone releases run ("lightrec gpu=neon" in
+# Steam RetroArch's log). Built with ari64 it emulated CPU timing differently, the two sides' states drifted and
+# RetroArch re-sent the whole 4 MB state every few seconds: the stalls (Metal Slug X, 2026-12-02). Lightrec runs
+# on 64-bit ARM but the core refuses it there unless ALLOW_LIGHTREC_ON_ARM is defined.
 CORES='
 fceumm|https://github.com/libretro/libretro-fceumm|5cd4a43|.|make -f Makefile.libretro '$P'|fceumm_libretro.so
 snes9x|https://github.com/libretro/snes9x|5a40cd5|libretro|make '$P'|snes9x_libretro.so
@@ -37,7 +41,7 @@ gpsp|https://github.com/libretro/gpsp|74db5e5|.|make '"$PA"'|gpsp_libretro.so
 mgba|https://github.com/libretro/mgba|c758314|.|make -f Makefile.libretro '$P'|mgba_libretro.so
 genesis_plus_gx|https://github.com/libretro/Genesis-Plus-GX|46a5521|.|make -f Makefile.libretro '$P'|genesis_plus_gx_libretro.so
 picodrive|https://github.com/libretro/picodrive|046e5ff|.|make -f Makefile.libretro '"$P"' ARCH=aarch64|picodrive_libretro.so
-pcsx_rearmed|https://github.com/libretro/pcsx_rearmed|228c14e|.|make -f Makefile.libretro '"$P"' ARCH=arm64 DYNAREC=ari64|pcsx_rearmed_libretro.so
+pcsx_rearmed|https://github.com/libretro/pcsx_rearmed|228c14e|.|env CFLAGS=-DALLOW_LIGHTREC_ON_ARM make -f Makefile.libretro '"$P"' ARCH=arm64 DYNAREC=lightrec|pcsx_rearmed_libretro.so
 mednafen_pce_fast|https://github.com/libretro/beetle-pce-fast-libretro|7e9b257|.|make '$P'|mednafen_pce_fast_libretro.so
 '
 
