@@ -8,6 +8,8 @@
 #include <string.h>
 #include <strings.h>
 #include <dirent.h>
+#include <sys/stat.h>
+#include <unistd.h>
 
 #include "defines.h"
 #include "emu_overlay_cfg.h"
@@ -66,10 +68,69 @@ typedef struct {
 	char name[128];	  // the console as the launcher names it
 	char emu[64];	  // the core, from the pak's "# NAME: Console (core)"
 	char script[MAX_PATH];
+	char tag[32];
+	bool has_ra;	  // RetroArch has a core for this pak (DESIGN 7.11)
 } Console;
 static Console consoles[MAX_CONSOLES];
 static int nconsoles;
-static SettingItem console_items[MAX_CONSOLES];
+static SettingItem console_items[MAX_CONSOLES + 1]; // + คอร์
+
+// ---- Brick OS or RetroArch (DESIGN 7.11): <shared>/.emu/<TAG>.txt holds "ra"; Brick OS when missing ----
+#define RA_CORES_DIR SYSTEM_PATH "/retroarch/cores"
+static void choicePath(const char* tag, char* out, size_t size) {
+	snprintf(out, size, "%s/.emu/%s.txt", SHARED_USERDATA_PATH, tag);
+}
+static bool choiceRA(const char* tag) {
+	char path[MAX_PATH], v[8] = {0};
+	choicePath(tag, path, sizeof(path));
+	FILE* f = fopen(path, "r");
+	if (!f)
+		return false;
+	if (!fgets(v, sizeof(v), f))
+		v[0] = 0;
+	fclose(f);
+	return !strncmp(v, "ra", 2);
+}
+static void choiceSet(const char* tag, bool ra) {
+	char path[MAX_PATH];
+	choicePath(tag, path, sizeof(path));
+	if (!ra) {
+		unlink(path);
+		return;
+	}
+	char dir[MAX_PATH];
+	snprintf(dir, sizeof(dir), "%s/.emu", SHARED_USERDATA_PATH);
+	mkdir(dir, 0755);
+	FILE* f = fopen(path, "w");
+	if (f) {
+		fputs("ra\n", f);
+		fclose(f);
+	}
+}
+// the pak's EMU_EXE (its core file's name), from the launch.sh next to options.sh
+static bool raCoreFor(const char* script) {
+	char path[MAX_PATH];
+	snprintf(path, sizeof(path), "%s", script);
+	char* slash = strrchr(path, '/');
+	if (!slash)
+		return false;
+	snprintf(slash + 1, sizeof(path) - (slash + 1 - path), "launch.sh");
+	FILE* f = fopen(path, "r");
+	if (!f)
+		return false;
+	char line[256], exe[64] = {0};
+	while (fgets(line, sizeof(line), f))
+		if (!strncmp(line, "EMU_EXE=", 8)) {
+			snprintf(exe, sizeof(exe), "%s", line + 8);
+			exe[strcspn(exe, " \t\r\n\"")] = 0;
+			break;
+		}
+	fclose(f);
+	if (!exe[0])
+		return false;
+	snprintf(path, sizeof(path), "%s/%s_libretro.so", RA_CORES_DIR, exe);
+	return exists(path);
+}
 static SettingsPage list_page;
 static char count_text[32];
 
@@ -130,7 +191,9 @@ static void scanConsoles(void) {
 		if (!scriptFor(tag, c->script, sizeof(c->script)))
 			continue;
 		snprintf(c->name, sizeof(c->name), "%s", name);
+		snprintf(c->tag, sizeof(c->tag), "%s", tag);
 		emuName(c->script, c->emu, sizeof(c->emu));
+		c->has_ra = raCoreFor(c->script);
 		nconsoles++;
 	}
 	fclose(f);
@@ -197,7 +260,7 @@ static void optHide(SettingsPage* page) {
 	if (!loaded)
 		return;
 	for (int r = 0; r < nopt; r++) {
-		SettingItem* it = &opt_items[r];
+		SettingItem* it = &opt_items[2 + r]; // after ตัวจำลอง and its note
 		Row* w = &rows[r];
 		if (it->current_idx >= 0 && it->current_idx < w->n)
 			cfg.sections[w->s].items[w->i].staged_value = w->values[it->current_idx];
@@ -268,12 +331,41 @@ static bool loadConsole(const Console* c) {
 	return true;
 }
 
+static void listValue(int i) { // "Brick OS · gpSP" / "RetroArch · Snes9x" where RetroArch can run it (DESIGN 7.11)
+	SettingItem* it = &console_items[i];
+	if (consoles[i].has_ra)
+		snprintf(it->display_text, sizeof(it->display_text), "%s \xC2\xB7 %s",
+				 choiceRA(consoles[i].tag) ? "RetroArch" : "Brick OS", consoles[i].emu);
+	else
+		snprintf(it->display_text, sizeof(it->display_text), "%s", consoles[i].emu);
+}
+
+// ตัวจำลอง ‹ Brick OS › (DESIGN 7.11): with RetroArch the core options are RetroArch's, so they hide
+static const Console* cur;
+static const char* EMU_LABELS[] = {"Brick OS", "RetroArch 1.22.2"};
+static int emuGet(void) { return cur && choiceRA(cur->tag) ? 1 : 0; }
+static void emuShowRows(bool ra) {
+	if (!opt_items)
+		return;
+	opt_items[1].visible = ra; // the "set in the game" note
+	for (int k = 2; k < 2 + nopt; k++)
+		opt_items[k].visible = !ra;
+}
+static void emuSet(int v) {
+	if (!cur)
+		return;
+	choiceSet(cur->tag, v == 1);
+	emuShowRows(v == 1);
+	listValue((int)(cur - consoles)); // the list under this page says it at once
+}
+
 static void openConsole(void) {
 	SettingsPage* lp = settings_menu_current();
 	SettingItem* sel = lp ? settings_page_visible_item(lp, lp->selected) : NULL;
 	if (!sel)
 		return;
 	const Console* c = &consoles[(int)(intptr_t)sel->user_data];
+	cur = c;
 	trLoad();
 	freeOptions();
 	snprintf(opt_title, sizeof(opt_title), "Settings | %s", c->name);
@@ -283,17 +375,30 @@ static void openConsole(void) {
 		for (int s = 0; s < cfg.section_count; s++)
 			if (emu_ovl_cfg_section_visible(&cfg, s))
 				total += cfg.sections[s].item_count;
-	opt_items = calloc(total + 1, sizeof(SettingItem));
+	opt_items = calloc(total + 3, sizeof(SettingItem));
 	rows = calloc(total + 1, sizeof(Row));
 	snprintf(opt_sub, sizeof(opt_sub), "%s \xC2\xB7 %s", c->emu, I18N_text("Applies the next time a game starts"));
+	// rows 0 and 1: ตัวจำลอง and the RetroArch note (only for a console RetroArch can run)
+	int base = 2;
+	opt_items[0] = (SettingItem)ITEM_CYCLE_INIT("Emulator", "Brick OS: fast start, Thai menu, game switcher · RetroArch: fine tuning, online play with other devices",
+												EMU_LABELS, 2, NULL, emuGet, emuSet, NULL);
+	opt_items[0].current_idx = emuGet();
+	opt_items[0].header = opt_sub;
+	opt_items[0].visible = c->has_ra;
+	opt_items[1] = (SettingItem)ITEM_STATIC_INIT("Set in the game: MENU", "Press MENU in the game, then Quick Menu › Options / Shaders. Brick OS shortcuts, saves and the game switcher still work.", NULL);
+	opt_items[1].visible = 0;
 	if (!ok || !total) { // FBNeo before its first game: no schema yet
-		opt_items[0] = (SettingItem)ITEM_STATIC_INIT("Can't be set yet", "Start one game of this console first", NULL);
-		opt_items[0].get_display = NULL;
+		opt_items[base] = (SettingItem)ITEM_STATIC_INIT("Can't be set yet", "Start one game of this console first", NULL);
+		opt_items[base].get_display = NULL;
+		if (!c->has_ra)
+			opt_items[base].header = opt_sub;
+		nopt = 1;
+		emuShowRows(c->has_ra && emuGet());
 		nopt = 0;
 		memset(&opt_page, 0, sizeof(opt_page));
 		opt_page.title = opt_title;
 		opt_page.items = opt_items;
-		opt_page.item_count = 1;
+		opt_page.item_count = base + 1;
 		opt_page.dynamic_start = -1;
 		settings_menu_push(&opt_page);
 		return;
@@ -307,7 +412,7 @@ static void openConsole(void) {
 			Row* r = &rows[nopt];
 			r->s = s, r->i = i;
 			rowValues(r, item);
-			SettingItem* it = &opt_items[nopt];
+			SettingItem* it = &opt_items[base + nopt];
 			char key[EMU_OVL_MAX_STR + 8];
 			const char* name = trGet(item->key);
 			snprintf(key, sizeof(key), "%s.desc", item->key);
@@ -321,15 +426,16 @@ static void openConsole(void) {
 				if (r->values[k] == item->staged_value)
 					it->current_idx = k;
 			if (first) // the first row carries the subtitle line (and the section name when there are several)
-				it->header = cfg.section_count > 1 ? cfg.sections[s].name : (nopt == 0 ? opt_sub : NULL);
+				it->header = cfg.section_count > 1 ? cfg.sections[s].name : (nopt == 0 && !c->has_ra ? opt_sub : NULL);
 			first = false;
 			nopt++;
 		}
 	}
+	emuShowRows(c->has_ra && emuGet());
 	memset(&opt_page, 0, sizeof(opt_page));
 	opt_page.title = opt_title;
 	opt_page.items = opt_items;
-	opt_page.item_count = nopt;
+	opt_page.item_count = base + nopt;
 	opt_page.dynamic_start = -1;
 	opt_page.on_hide = optHide;
 	settings_menu_push(&opt_page);
@@ -341,7 +447,7 @@ static void listShow(SettingsPage* page) {
 	for (int i = 0; i < nconsoles; i++) {
 		SettingItem* it = &console_items[i];
 		*it = (SettingItem)ITEM_BUTTON_INIT(consoles[i].name, "", openConsole);
-		snprintf(it->display_text, sizeof(it->display_text), "%s", consoles[i].emu);
+		listValue(i);
 		it->chevron = 1;
 		it->user_data = (void*)(intptr_t)i;
 		it->header = i == 0 ? "Consoles with games · A–Z" : NULL;

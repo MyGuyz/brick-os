@@ -38,6 +38,10 @@ Pin Tool	ปักหมุดเครื่องมือ
 Unpin Tool	เลิกปักหมุดเครื่องมือ
 Clear History	ล้างประวัติ
 Launch Options	ตัวเลือกการเปิด
+Open with: follow console	เปิดด้วย: ตามเครื่อง
+Open with: Brick OS	เปิดด้วย: Brick OS
+Open with: RetroArch	เปิดด้วย: RetroArch
+Follow console	ตามเครื่อง
 Fetch Artwork	ดึงภาพปก
 Artwork added	เพิ่มภาพปกแล้ว
 No art found	ไม่พบภาพปก
@@ -697,6 +701,10 @@ Per-console settings	ตั้งค่าแยกเครื่อง
 %d consoles	%d เครื่อง
 Consoles with games · A–Z	เครื่องที่มีเกม · ก–ฮ
 Applies the next time a game starts	มีผลตอนเปิดเกมครั้งถัดไป
+Emulator	ตัวจำลอง
+Brick OS: fast start, Thai menu, game switcher · RetroArch: fine tuning, online play with other devices	Brick OS: เปิดเร็ว เมนูภาษาไทย สลับเกมได้ · RetroArch: ปรับแต่งละเอียด เล่นออนไลน์ข้ามเครื่อง
+Set in the game: MENU	ปรับในเกม: กด MENU
+Press MENU in the game, then Quick Menu › Options / Shaders. Brick OS shortcuts, saves and the game switcher still work.	กด MENU ในเกม แล้วเลือก Quick Menu › Options / Shaders · ปุ่มลัด เซฟ และหน้าสลับเกมของ Brick OS ยังใช้ได้
 Can't be set yet	ยังตั้งค่าไม่ได้
 Start one game of this console first	เปิดเกมของเครื่องนี้ก่อน 1 ครั้ง
 enabled	เปิด

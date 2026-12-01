@@ -334,7 +334,9 @@ static const ActIcon acts[] = {
 	{"Browse", "folder", 0x0A84FF}, {"Settings", "settings", 0x8E8E93},
 	{"Copy", "copy", 0x0A84FF}, {"Move", "move", 0xFF9F0A}, {"New folder", "plus", 0x30D158},
 	{"Details", "info", 0xB4B4BA}, {"Unpin", "star", 0xFFD60A}, {"Pin", "star", 0xFFD60A},
-	{"Add to Collection", "plus", 0x30D158}, {"Emulator Options", "sliders", 0x8E8E93}, {"Open", "chev", 0xB4B4BA},
+	{"Add to Collection", "plus", 0x30D158}, {"Emulator Options", "sliders", 0x8E8E93}, {"Open with", "sync", 0xFF9F0A},
+	{"Follow console", "check", 0x8E8E93}, {"Brick OS", "play", 0x30D158}, {"RetroArch", "settings", 0xFF9F0A},
+	{"Open", "chev", 0xB4B4BA},
 	{NULL, NULL, 0}};
 
 static const ActIcon* actFor(const char* label) {

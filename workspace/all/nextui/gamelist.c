@@ -1568,6 +1568,74 @@ static void ctxAddToCollection(Entry* entry, int root_sel, int sel) {
 	}
 }
 
+// ---- เปิดด้วย: Brick OS or RetroArch for one game (DESIGN 7.11) ----
+// RetroArch can run the game when SYSTEM/retroarch/cores has the pak's core (its EMU_EXE). The choice is a file
+// <shared>/.emu/<TAG>/<the file launch.sh gets>: "ra" or "bos"; none = the console's choice (.emu/<TAG>.txt).
+static char emu_choice_path[MAX_PATH]; // the game the เปิดด้วย sheet is for
+static bool entryRaCapable(Entry* entry, char* choice_path) {
+	if (!entry || !prefixMatch(ROMS_PATH, entry->path))
+		return false;
+	char game_file[MAX_PATH];
+	const char* rom = entry->path;
+	if (entry->type != ENTRY_ROM) {
+		if (!entryFolderGame(entry, game_file))
+			return false;
+		rom = game_file;
+	}
+	char launch[MAX_PATH];
+	if (!entryEmuMarkerPath(entry, "launch.sh", launch))
+		return false;
+	FILE* f = fopen(launch, "r");
+	if (!f)
+		return false;
+	char line[256], exe[64] = {0};
+	while (fgets(line, sizeof(line), f))
+		if (!strncmp(line, "EMU_EXE=", 8)) {
+			snprintf(exe, sizeof(exe), "%s", line + 8);
+			exe[strcspn(exe, " \t\r\n\"")] = 0;
+			break;
+		}
+	fclose(f);
+	char core[MAX_PATH];
+	snprintf(core, sizeof(core), "%s/retroarch/cores/%s_libretro.so", SYSTEM_PATH, exe);
+	if (!exe[0] || !exists(core))
+		return false;
+	if (choice_path) {
+		char tag[MAX_PATH];
+		getEmuName(entry->path, tag);
+		const char* base = strrchr(rom, '/');
+		snprintf(choice_path, MAX_PATH, "%s/.emu/%s/%s", SHARED_USERDATA_PATH, tag, base ? base + 1 : rom);
+	}
+	return true;
+}
+static int emuChoiceRead(const char* path) { // 0 follow the console, 1 Brick OS, 2 RetroArch
+	char v[8] = {0};
+	FILE* f = fopen(path, "r");
+	if (!f)
+		return 0;
+	if (!fgets(v, sizeof(v), f))
+		v[0] = 0;
+	fclose(f);
+	return !strncmp(v, "ra", 2) ? 2 : !strncmp(v, "bos", 3) ? 1 : 0;
+}
+static void emuChoiceWrite(const char* path, int v) {
+	if (v == 0) {
+		unlink(path);
+		return;
+	}
+	char dir[MAX_PATH];
+	snprintf(dir, sizeof(dir), "%s", path);
+	char* slash = strrchr(dir, '/');
+	if (slash)
+		*slash = 0;
+	mkdir_p(dir);
+	FILE* f = fopen(path, "w");
+	if (f) {
+		fputs(v == 2 ? "ra\n" : "bos\n", f);
+		fclose(f);
+	}
+}
+
 // Launch with Netplay: arm the netplay flag and launch, disarming it if nothing was queued
 static void ctxNetplay(Entry* entry, bool from_home) {
 	if (entry && entryNetplayCapable(entry)) {
@@ -1721,6 +1789,24 @@ void GameList_runContextAction(int id) {
 	case 37: // Fetch Artwork
 		ctxFetchArt(entry);
 		break;
+	case 50: // เปิดด้วย: the three choices as a second sheet
+		if (entryRaCapable(entry, emu_choice_path)) {
+			ContextMenuItem sub[3];
+			int n = 0;
+			ContextMenu_addItemCapped(sub, &n, 3, "Follow console", 51);
+			ContextMenu_addItemCapped(sub, &n, 3, "Brick OS", 52);
+			ContextMenu_addItemCapped(sub, &n, 3, "RetroArch", 53);
+			ContextMenu_open(sub, n);
+			return; // Home's entry copy stays until this sheet closes
+		}
+		break;
+	case 51:
+	case 52:
+	case 53:
+		if (emu_choice_path[0])
+			emuChoiceWrite(emu_choice_path, id - 51);
+		emu_choice_path[0] = 0;
+		break;
 	default:
 		break;
 	}
@@ -1833,6 +1919,11 @@ static void romItems(Entry* entry, ContextMenuItem* items, int* idx) {
 			addItem(items, idx, "Emulator Options", 36);
 		if (entryLaunchOptionsCapable(entry))
 			addItem(items, idx, "Launch Options", 38);
+		char choice[MAX_PATH];
+		if (entryRaCapable(entry, choice)) { // the tile says what this game opens with now
+			static const char* OPEN_WITH[] = {"Open with: follow console", "Open with: Brick OS", "Open with: RetroArch"};
+			addItem(items, idx, OPEN_WITH[emuChoiceRead(choice)], 50);
+		}
 		// offered (in any style, never on Home) while the game has neither a screenshot nor a box art: the scraper
 		// saves the screenshot and box art, plus the 2D box art, wheel and mix when Artwork Manager's settings ask for them
 		char af_rom[MAX_PATH], af_out[MAX_PATH], af_tag[MAX_PATH];
