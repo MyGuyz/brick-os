@@ -130,7 +130,11 @@ if [ -n "${RA_NETPLAY:-}" ]; then
 	NP_PSAVE=$(iw dev wlan0 get power_save 2>/dev/null | sed -n 's/.*: //p')
 	iw dev wlan0 set power_save off 2>/dev/null
 	echo 'netplay_input_latency_frames_min = "1"' >> "$PATHS"
-	echo 'netplay_input_latency_frames_range = "1"' >> "$PATHS"
+	echo 'netplay_input_latency_frames_range = "2"' >> "$PATHS"
+	# RetroArch saves the whole state every frame to be able to replay (PS1: ~4 MB) and a slow side makes the
+	# other wait ("running fast" stall). Measured Metal Slug X hosting: ~75 % of a core, schedutil dipping to
+	# 1.6 GHz between the heavy frames, 49-55 C (trips at 58 / 63): the clock stays at 1.8 GHz or more
+	# (set below, once the launcher's 1.0 GHz cap is lifted: a floor above the cap is refused)
 	NP_V="-v"
 fi
 
@@ -159,6 +163,10 @@ echo 1 > /tmp/stay_awake
 # here (schedutil picks); the launcher puts the cap back after the game.
 CPU=/sys/devices/system/cpu/cpu0/cpufreq
 cat $CPU/cpuinfo_max_freq > $CPU/scaling_max_freq 2>/dev/null
+if [ -n "${RA_NETPLAY:-}" ]; then # online play: the floor (see above)
+	cat $CPU/scaling_min_freq > /tmp/ra-np-minfreq 2>/dev/null
+	echo 1800000 > $CPU/scaling_min_freq 2>/dev/null
+fi
 echo retroarch > /tmp/sleepmon_freeze
 sleepmon.elf &
 touch /tmp/ra_start
@@ -213,4 +221,8 @@ fi
 rm -f /tmp/ra_start
 [ -n "${RA_NETPLAY:-}" ] && rm -rf "$NP_DIR" /tmp/netplay_ra.cfg
 [ "$NP_PSAVE" = on ] && iw dev wlan0 set power_save on 2>/dev/null # as it was
+if [ -f /tmp/ra-np-minfreq ]; then
+	cat /tmp/ra-np-minfreq > /sys/devices/system/cpu/cpu0/cpufreq/scaling_min_freq 2>/dev/null
+	rm -f /tmp/ra-np-minfreq
+fi
 exit $STATUS
