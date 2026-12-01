@@ -1889,16 +1889,16 @@ static void addItem(ContextMenuItem* items, int* idx, const char* label, int id)
 // A game's items, as in a ROM listing.
 static void romItems(Entry* entry, ContextMenuItem* items, int* idx) {
 	char label[CONTEXTMENU_MAX_TEXT];
+	// เล่นกับเพื่อน: always the first tile when the game's pak can play together, simple mode too (DESIGN 6.10).
+	// It was only here while the button hints were hidden, and Y is ค้นหา now, so nothing else reached it.
+	if (entryNetplayCapable(entry))
+		addItem(items, idx, "Play with friends", 35);
 	// Button hints hidden (Layouts > Bottom bar): the bar's game actions move here, with their button. Not A/B, and
-	// not Resume on Home (its A already resumes). Netplay regardless of Appearance > Show netplay hint.
+	// not Resume on Home (its A already resumes).
 	if (!CFG_getButtonHints()) {
 		if (!Home_active() && resume.can_resume) { // the selected row's, as the X handler reads it
 			snprintf(label, sizeof(label), "Resume (%s)", PAD_buttonLabel("X"));
 			addItem(items, idx, label, 39);
-		}
-		if (entryNetplayCapable(entry)) {
-			snprintf(label, sizeof(label), "Netplay (%s)", PAD_buttonLabel("Y"));
-			addItem(items, idx, label, 35);
 		}
 	}
 	// simple mode: kids can't pin, delete, rename, collect or change a game's options (issue #265)

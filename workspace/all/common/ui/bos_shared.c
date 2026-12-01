@@ -335,6 +335,7 @@ static const ActIcon acts[] = {
 	{"Copy", "copy", 0x0A84FF}, {"Move", "move", 0xFF9F0A}, {"New folder", "plus", 0x30D158},
 	{"Details", "info", 0xB4B4BA}, {"Unpin", "star", 0xFFD60A}, {"Pin", "star", 0xFFD60A},
 	{"Add to Collection", "plus", 0x30D158}, {"Emulator Options", "sliders", 0x8E8E93}, {"Open with", "sync", 0xFF9F0A},
+	{"Play with friends", "users", BOS_C_PRIMARY},
 	{"Follow console", "check", 0x8E8E93}, {"Brick OS", "play", 0x30D158}, {"RetroArch", "settings", 0xFF9F0A},
 	{"Open", "chev", 0xB4B4BA},
 	{NULL, NULL, 0}};

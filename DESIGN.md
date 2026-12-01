@@ -1266,7 +1266,8 @@ Pattern: YouTube on TVs / consoles for the player, Steam Deck / Switch for the k
     เกมไฟล์เดียวกันและใช้คอร์ <core>", hints **START** เริ่มเกม · **B** กลับ.
   - หาห้องออนไลน์ shows country and device (from the lobby's frontend: PC / มือถือ / เครื่องพกพา), no ping (the lobby
     has none). Rooms whose host can't be reached and has no relay sit in เข้าไม่ได้ ("เครือข่ายของเพื่อนปิดอยู่").
-  - ใส่ที่อยู่ห้อง keeps its own number pad (the user's choice over the one-keyboard rule for this page).
+  - ใส่ที่อยู่ห้อง keeps its own number pad (the user's choice over the one-keyboard rule for this page). **X** รหัสผ่านห้อง
+    opens the keyboard for a friend's room password ("รหัสผ่านห้อง: ••••" right of the field once set).
   - The in-game "joined" message is RetroArch's own for now.
   - The large title is เล่นกับเพื่อน (status bar เล่นด้วยกัน). กับ Brick ใกล้ ๆ opens today's pages, whose first page is
     now titled "กับ Brick ใกล้ ๆ" and B goes back to เล่นกับเพื่อน; leaving asks there (DESIGN 7.7).

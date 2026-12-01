@@ -549,7 +549,8 @@ static void lobbyRow(void* ctx, int i, bool hot, ListViewRow* r) {
 }
 
 // ---- 5. ใส่ที่อยู่ห้อง: the number pad (the user's choice for this page) ----
-static int addressPad(char* out, size_t size) { // 1 join, 0 back
+// pw: the room's password, if the friend set one (X opens the keyboard for it)
+static int addressPad(char* out, size_t size, char* pw, size_t pw_size) { // 1 join, 0 back
 	static const char* keys[4][4] = {{"1", "2", "3", "⌫"}, {"4", "5", "6", "."}, {"7", "8", "9", ":"}, {"", "0", "", "OK"}};
 	char in[48] = "";
 	if (rs.recent[0][0])
@@ -573,6 +574,12 @@ static int addressPad(char* out, size_t size) { // 1 join, 0 back
 		if (PAD_justPressed(BTN_B))
 			return 0;
 		bool del = PAD_justRepeated(BTN_Y), go = PAD_justPressed(BTN_START);
+		if (PAD_justPressed(BTN_X)) {
+			char* v = UIKeyboard_openWith(T("Room password"), pw, 0);
+			snprintf(pw, pw_size, "%s", v ? v : "");
+			free(v);
+			dirty = true;
+		}
 		if (PAD_justPressed(BTN_A)) {
 			const char* k = keys[row][col];
 			if (!strcmp(k, "⌫"))
@@ -606,6 +613,11 @@ static int addressPad(char* out, size_t size) { // 1 join, 0 back
 		int tw = BOS_text(s, in, 40, 500, BOS_C_TEXT, 1, gx + BOS_px(24), y + BOS_px(14));
 		SDL_FillRect(s, &(SDL_Rect){gx + BOS_px(26) + tw, y + BOS_px(18), BOS_px(3), BOS_px(44)},
 					 BOS_map(s, th->primary));
+		if (pw[0]) {
+			char line[96];
+			snprintf(line, sizeof(line), "%s: ••••", T("Room password"));
+			BOS_text(s, line, 26, 400, BOS_C_TEXT2, 1, gx + gw - BOS_textW(line, 26, 400), y + BOS_px(90));
+		}
 		if (rs.recent[0][0]) {
 			char rec[200] = "";
 			snprintf(rec, sizeof(rec), "%s %s%s%s%s%s", T("Used lately:"), rs.recent[0], rs.recent[1][0] ? " · " : "",
@@ -628,9 +640,9 @@ static int addressPad(char* out, size_t size) { // 1 join, 0 back
 				BOS_textMid(s, lab, 34, hot ? 600 : 500, hot ? th->onfocus : BOS_C_TEXT, 1,
 							x + (kw - BOS_textW(lab, 34, hot ? 600 : 500)) / 2, yy + kh / 2);
 			}
-		BosHint h[3] = {{"A", T("Type")}, {"B", T("Back")}, {"Y", T("Delete")}}; // A rightmost
+		BosHint h[4] = {{"A", T("Type")}, {"B", T("Back")}, {"X", T("Room password")}, {"Y", T("Delete")}}; // A rightmost
 		BosHint l[1] = {{"START", T("Join")}};
-		BOS_hintBar(s, h, 3, l, 1);
+		BOS_hintBar(s, h, 4, l, 1);
 		GFX_flip(s);
 	}
 }
@@ -694,8 +706,8 @@ int WizRA_run(const WizArgs* a, bool* back_to_role) {
 						lobbyReset();
 					}
 				} else if (k == R_ADDR) {
-					char addr[48];
-					if (addressPad(addr, sizeof(addr))) {
+					char addr[48], pw[64] = "";
+					if (addressPad(addr, sizeof(addr), pw, sizeof(pw))) {
 						char ip[48];
 						int port = RA_PORT_DEFAULT;
 						snprintf(ip, sizeof(ip), "%s", addr);
@@ -706,7 +718,7 @@ int WizRA_run(const WizArgs* a, bool* back_to_role) {
 						}
 						recentAdd(addr);
 						settingsSave();
-						if (writeRoom("client", ip, port, NULL, rs.password, false))
+						if (writeRoom("client", ip, port, NULL, pw, false)) // the friend's room's password, not ours
 							return 1;
 					}
 				}
