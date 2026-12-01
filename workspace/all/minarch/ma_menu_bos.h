@@ -6,14 +6,16 @@
 #include <time.h>
 #include "bos_ui.h"
 
-#define MENU_BOS_ITEMS 5
+#define MENU_BOS_ITEMS 6
 #define MENU_BOS_SLOTS 8
 
 typedef struct {
 	const char* title;					// the status bar's title (the game)
 	const char* game;					// under the picture
 	const char* console;				// under the game's name
-	const char* items[MENU_BOS_ITEMS];	// translated
+	const char* items[MENU_BOS_ITEMS];	// translated, the rows shown
+	int kind[MENU_BOS_ITEMS];			// each row's action (its icon): 0 continue … 4 open in RetroArch, 5 quit
+	int nitems;
 	bool item_off[MENU_BOS_ITEMS];		// not available now (netplay: save, load)
 	int selected;
 	const char* disc;					// "แผ่น 2" when there is more than one, else NULL
@@ -23,6 +25,8 @@ typedef struct {
 	bool save_exists;
 	const char* preview_path;			// the slot's picture, NULL when there is none
 	time_t save_time;
+	const char* pic_title;				// under the picture instead of the game (เปิดใน RetroArch), or NULL
+	const char* pic_sub;
 	const BosHint* hints;
 	int nhints;
 	const BosHint* left_hints;

@@ -1352,3 +1352,11 @@ Leave WiFi Transfer?	ปิดการส่งไฟล์ไหม?
 Close WiFi Transfer? The phone can't send files until you open it again.	ปิดการส่งไฟล์ไหม? มือถือจะส่งไฟล์ไม่ได้จนกว่าจะเปิดใหม่
 Restore	คืนค่า
 Refresh	รีเฟรช
+Open in RetroArch	เปิดใน RetroArch
+Carry on here in RetroArch	ต่อจากตรงนี้ใน RetroArch
+Shaders and fine settings · online play with other devices	ปรับ shader และตั้งค่าละเอียด · เล่นออนไลน์ข้ามเครื่อง
+Switch to RetroArch?	สลับไป RetroArch?
+The game saves this moment, then opens again in RetroArch from right here.	เกมจะบันทึกจุดนี้ไว้ แล้วเปิดใหม่ใน RetroArch ต่อจากตรงนี้ทันที
+Switch this time	สลับครั้งนี้
+Always for this game	ใช้กับเกมนี้เสมอ
+Opening in RetroArch…	กำลังเปิดใน RetroArch…

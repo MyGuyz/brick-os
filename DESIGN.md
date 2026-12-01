@@ -1269,9 +1269,11 @@ Pattern: YouTube on TVs / consoles for the player, Steam Deck / Switch for the k
   play online across devices (§7.10). Simple players never see it.
 - **Updates:** RetroArch, PPSSPP and the cores update only with Brick OS (OTA), tested on the device first. No app
   updates itself. RetroArch's core updater is off unless the player turns it on (คอร์, below).
-- **One set of cores:** Brick OS and RetroArch load the same core files, built at the libretro stable release's
-  versions (the version string included), so a save state carries across a switch and netplay matches PC / phone.
-  A console whose core can't be shared keeps its own and a switch resumes from the in-game save (toast says so).
+- **Cores (measured 2026-12-01):** RetroArch plays a game with Brick OS's own core, so saves, save states and the
+  resume point are the same files for both and a switch carries on from the exact moment (a different core build
+  has a different state size: RetroArch refused Brick OS's fceumm state with its own fceumm). The cores built at the
+  libretro stable release's versions (SYSTEM/retroarch/cores) are used only for online play across devices (§7.10),
+  and their presence decides which consoles offer RetroArch at all.
 - **ตั้งค่า › ในเกม › ตั้งค่าแยกเครื่อง** (§6.7c):
   - Console list: the value is "<emulator> · <core>" ("Brick OS · FCEUmm", "RetroArch · Snes9x"; apps of their own
     show their name: "PPSSPP").

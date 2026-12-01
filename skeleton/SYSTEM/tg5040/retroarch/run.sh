@@ -29,6 +29,14 @@ assets_directory = "$RA_DIR/assets"
 core_options_path = "$CFG_DIR/retroarch-core-options.cfg"
 screenshot_directory = "$SDCARD_PATH/Screenshots"
 EOF
+# the auto-resume state is shared with Brick OS (same folder and name): RetroArch writes it when the game
+# closes, and reads it only when the game was switched over from Brick OS (RA_RESUME=1, set by emu-ra.sh)
+echo 'savestate_auto_save = "true"' >> "$PATHS"
+if [ "${RA_RESUME:-0}" = 1 ]; then
+	echo 'savestate_auto_load = "true"' >> "$PATHS"
+else
+	echo 'savestate_auto_load = "false"' >> "$PATHS"
+fi
 # cores update with Brick OS only, unless the player turned that off (DESIGN 7.11)
 if [ "$(cat "$USERDATA_PATH/ra_core_updates" 2>/dev/null)" != "1" ]; then
 	echo 'menu_show_core_updater = "false"' >> "$PATHS"
@@ -39,8 +47,11 @@ export HOME="$CFG_DIR"
 export SDL_GAMECONTROLLERCONFIG="030000005e0400008e02000014010000,TRIMUI Player1,a:b1,b:b0,back:b6,dpdown:h0.4,dpleft:h0.8,dpright:h0.2,dpup:h0.1,guide:b8,leftshoulder:b4,leftstick:b9,lefttrigger:a2,leftx:a0,lefty:a1,rightshoulder:b5,rightstick:b10,righttrigger:a5,rightx:a3,righty:a4,start:b7,x:b3,y:b2,platform:Linux,"
 mkdir -p "$LOGS_PATH"
 echo "$CORE|$ROM" > /tmp/ra_running
+# the HOME panel's กลับไป Brick OS lights up (keymon owns the other widgets' states; this one is ours)
+mkdir -p /tmp/trimui_osd/toggle_ra_back && echo 1 > /tmp/trimui_osd/toggle_ra_back/status
 "$RA_DIR/retroarch" -c "$CFG_DIR/retroarch.cfg" --appendconfig "$RA_DIR/brick.cfg|$PATHS" \
 	-L "$CORE" "$ROM" "$@" > "$LOGS_PATH/retroarch.txt" 2>&1
 STATUS=$?
 rm -f /tmp/ra_running
+echo 0 > /tmp/trimui_osd/toggle_ra_back/status
 exit $STATUS

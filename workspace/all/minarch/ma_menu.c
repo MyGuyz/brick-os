@@ -40,7 +40,7 @@ static int ach_menu_count = 0;
 static bool ach_filter_locked_only = false; // Y button toggle: show all or locked only
 
 
-#define MENU_ITEM_COUNT 5
+#define MENU_ITEM_COUNT 6
 #define MENU_SLOT_COUNT 8
 
 enum {
@@ -48,6 +48,7 @@ enum {
 	ITEM_SAVE,
 	ITEM_LOAD,
 	ITEM_OPTS,
+	ITEM_SWAP, // เปิดใน RetroArch (DESIGN 7.11), only when RetroArch has this core
 	ITEM_QUIT,
 };
 
@@ -83,6 +84,7 @@ static struct {
 		[ITEM_SAVE] = "Save",
 		[ITEM_LOAD] = "Load",
 		[ITEM_OPTS] = "Options",
+		[ITEM_SWAP] = "Open in RetroArch",
 		[ITEM_QUIT] = "Quit",
 	}};
 
@@ -1288,6 +1290,67 @@ static bool Menu_canAutosaveQuit(void) {
 // Quitting from the menu: the screen as shown stays up while minarch exits
 // and nextui starts on it (HELD_FRAME_PATH), instead of a fade to black. A BMP:
 // encoding the PNG took ~0.3 s.
+// ---- เปิดใน RetroArch (DESIGN 7.11) ----
+// RetroArch can take this game over: it has this core (SYSTEM/retroarch/cores/<core>_libretro.so), the game can
+// save a state to carry over, and no netplay or link session is running (those stay in Brick OS).
+static bool Menu_canSwapToRA(void) {
+	if (Multiplayer_isActive() || Netplay_isConnected() || getenv("NETPLAY_ROLE"))
+		return false;
+	if (!core.serialize_size || !core.serialize_size())
+		return false;
+	char path[MAX_PATH];
+	snprintf(path, sizeof(path), "%s/retroarch/cores/%s_libretro.so", SYSTEM_PATH, core.name);
+	return exists(path);
+}
+// "always": this game opens in RetroArch from now on (<shared>/.emu/<TAG>/<rom file>, as ตัวเลือกเกม writes it)
+static void Menu_swapToRA(bool always) {
+	if (always) {
+		char dir[MAX_PATH], path[MAX_PATH];
+		snprintf(dir, sizeof(dir), "%s/.emu/%s", SHARED_USERDATA_PATH, core.tag);
+		mkdir_p(dir);
+		const char* base = strrchr(game.path, '/');
+		snprintf(path, sizeof(path), "%s/%s", dir, base ? base + 1 : game.path);
+		putFile(path, "ra\n");
+	}
+	putFile("/tmp/emu_switch", "ra\n");		 // emu-ra.sh: this one launch in RetroArch, from the auto-resume state
+	putFile(PENDING_LAUNCH_PATH, game.path);	 // nextui opens it again straight away
+}
+static void Menu_swapScreen(void) { // between: "กำลังเปิดใน RetroArch…" over black
+	SDL_FillRect(screen, NULL, SDL_MapRGB(screen->format, 0, 0, 0));
+	const char* t = I18N_text("Opening in RetroArch…");
+	BOS_textMid(screen, t, 40, 700, BOS_C_TEXT, 1, (screen->w - BOS_textW(t, 40, 700)) / 2, screen->h / 2);
+	GFX_flip(screen);
+	GFX_flip(screen);
+}
+// the question (board v3-Emulators, page 9): A this time, X always for this game, B back. 0 no, 1 once, 2 always
+static int Menu_askSwap(void) {
+	SDL_Surface* under = SDL_ConvertSurface(screen, screen->format, 0);
+	BosHint h[3] = {{"A", I18N_text("Switch this time")}, {"B", I18N_text("Cancel")}, {"X", I18N_text("Always for this game")}};
+	bool dirty = true;
+	int answer = -1;
+	while (answer < 0) {
+		GFX_startFrame();
+		PAD_poll();
+		if (PAD_justPressed(BTN_A))
+			answer = 1;
+		else if (PAD_justPressed(BTN_X))
+			answer = 2;
+		else if (PAD_justPressed(BTN_B))
+			answer = 0;
+		PWR_update(&dirty, NULL, Menu_beforeSleep, Menu_afterSleep);
+		if (dirty) {
+			MenuBos_renderDialog(screen, under, "sync", 0xFF9F0A, I18N_text("Switch to RetroArch?"),
+								 I18N_text("The game saves this moment, then opens again in RetroArch from right here."), h, 3);
+			GFX_flip(screen);
+			dirty = false;
+		} else
+			GFX_delay();
+	}
+	if (under)
+		SDL_FreeSurface(under);
+	return answer;
+}
+
 static void Menu_holdScreenForQuit(void) {
 	// the display flips between two buffers, the one read back holding the frame
 	// before (the previous item highlighted): show this one in both first
@@ -1612,6 +1675,7 @@ void Menu_loop(void) {
 		}
 		show_menu = 0; // straight to the teardown below
 	}
+	bool can_swap = Menu_canSwapToRA();
 	while (show_menu) {
 		GFX_startFrame();
 		uint32_t now = SDL_GetTicks();
@@ -1632,14 +1696,14 @@ void Menu_loop(void) {
 				selected -= 1;
 				if (selected < 0)
 					selected += MENU_ITEM_COUNT;
-			} while (mp_active && (selected == ITEM_SAVE || selected == ITEM_LOAD));
+			} while ((mp_active && (selected == ITEM_SAVE || selected == ITEM_LOAD)) || (selected == ITEM_SWAP && !can_swap));
 			dirty = true;
 		} else if (PAD_justPressed(BTN_DOWN)) {
 			do {
 				selected += 1;
 				if (selected >= MENU_ITEM_COUNT)
 					selected -= MENU_ITEM_COUNT;
-			} while (mp_active && (selected == ITEM_SAVE || selected == ITEM_LOAD));
+			} while ((mp_active && (selected == ITEM_SAVE || selected == ITEM_LOAD)) || (selected == ITEM_SWAP && !can_swap));
 			dirty = true;
 		} else if (PAD_justPressed(BTN_LEFT)) {
 			if (menu.total_discs > 1 && selected == ITEM_CONT) {
@@ -1726,6 +1790,17 @@ void Menu_loop(void) {
 					dirty = true;
 				}
 			} break;
+			case ITEM_SWAP: {
+				int ans = Menu_askSwap();
+				if (ans > 0) {
+					Menu_autosaveQuit(); // the moment RetroArch starts from (<game>.state.auto)
+					Menu_swapToRA(ans == 2);
+					Menu_swapScreen();
+					show_menu = 0;
+					quit = 1;
+				}
+				dirty = true;
+			} break;
 			case ITEM_QUIT:
 				Menu_holdScreenForQuit();
 				// before Netplay_quitAll so the netplay guard inside can skip
@@ -1749,11 +1824,21 @@ void Menu_loop(void) {
 			v.title = rom_name;
 			v.game = rom_name;
 			v.console = console_name;
-			static const char* names[MENU_ITEM_COUNT] = {"Continue", "Save", "Load", "Options", "Quit game"};
-			for (int i = 0; i < MENU_ITEM_COUNT; i++)
-				v.items[i] = I18N_text(i == ITEM_OPTS && simple_mode ? "Reset" : names[i]);
-			v.item_off[ITEM_SAVE] = v.item_off[ITEM_LOAD] = mp_active;
-			v.selected = selected;
+			static const char* names[MENU_ITEM_COUNT] = {"Continue", "Save", "Load", "Options", "Open in RetroArch", "Quit game"};
+			// the rows shown: เปิดใน RetroArch only when RetroArch can take the game
+			for (int i = 0; i < MENU_ITEM_COUNT; i++) {
+				if (i == ITEM_SWAP && !can_swap)
+					continue;
+				if (i == selected)
+					v.selected = v.nitems;
+				v.kind[v.nitems] = i;
+				v.item_off[v.nitems] = mp_active && (i == ITEM_SAVE || i == ITEM_LOAD);
+				v.items[v.nitems++] = I18N_text(i == ITEM_OPTS && simple_mode ? "Reset" : names[i]);
+			}
+			if (selected == ITEM_SWAP) {
+				v.pic_title = I18N_text("Carry on here in RetroArch");
+				v.pic_sub = I18N_text("Shaders and fine settings · online play with other devices");
+			}
 			char disc_label[32] = "";
 			if (menu.total_discs > 1) {
 				snprintf(disc_label, sizeof(disc_label), I18N_text("Disc %d"), menu.disc + 1);

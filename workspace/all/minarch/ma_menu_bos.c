@@ -149,8 +149,8 @@ bool MenuBos_moving(void) {
 	return BOS_glideMoving(&g_pill);
 }
 
-static const char* ICON[] = {"play", "save", "update", "settings", "power"};
-static const uint32_t ICON_BG[] = {0x30D158, 0x0A84FF, 0x5E5CE6, 0x8E8E93, 0xFF453A};
+static const char* ICON[] = {"play", "save", "update", "settings", "sync", "power"};
+static const uint32_t ICON_BG[] = {0x30D158, 0x0A84FF, 0x5E5CE6, 0x8E8E93, 0xFF9F0A, 0xFF453A};
 
 static void savedWhen(time_t t, char* out, int size) {
 	static const char* mon[] = {"Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"};
@@ -171,8 +171,9 @@ void MenuBos_render(SDL_Surface* s, const MenuBosView* v) {
 
 	// ---- the actions: a group of 84 px rows, 380 wide ----
 	int gx = BOS_px(24), gy = BOS_px(64 + 8), gw = BOS_px(380), rh = BOS_px(84);
-	BOS_rrect(s, gx, gy, gw, rh * MENU_BOS_ITEMS, BOS_px(22), th->surface);
-	for (int i = 0; i + 1 < MENU_BOS_ITEMS; i++)
+	int n = v->nitems;
+	BOS_rrect(s, gx, gy, gw, rh * n, BOS_px(22), th->surface);
+	for (int i = 0; i + 1 < n; i++)
 		if (i != v->selected && i + 1 != v->selected)
 			SDL_FillRect(s, &(SDL_Rect){gx + BOS_px(96), gy + (i + 1) * rh - 1, gw - BOS_px(96), 1}, BOS_map(s, C_SEP));
 	float py = BOS_glideTo(&g_pill, (float)(v->selected * rh), 120, false);
@@ -180,17 +181,18 @@ void MenuBos_render(SDL_Surface* s, const MenuBosView* v) {
 		int fw = (int)(gw * BOS_ROW_SCALE), fh = (int)(rh * BOS_ROW_SCALE);
 		BOS_rrect(s, gx - (fw - gw) / 2, gy + (int)py - (fh - rh) / 2, fw, fh, BOS_px(BOS_RADIUS_ROW), th->focus);
 	}
-	for (int i = 0; i < MENU_BOS_ITEMS; i++) {
+	for (int i = 0; i < n; i++) {
 		bool hot = i == v->selected, off = v->item_off[i];
+		int k = v->kind[i];
 		float a = off ? 0.35f : 1;
 		int y = gy + i * rh, cy = y + rh / 2, sq = BOS_px(56), sx = gx + BOS_px(20);
-		BOS_rrect(s, sx, cy - sq / 2, sq, sq, BOS_px(15), off ? th->surface2 : ICON_BG[i]);
+		BOS_rrect(s, sx, cy - sq / 2, sq, sq, BOS_px(15), off ? th->surface2 : ICON_BG[k]);
 		int ic = BOS_px(34);
-		BOS_icon(s, ICON[i], 0xFFFFFF, a, sx + (sq - ic) / 2, cy - ic / 2, ic);
-		uint32_t fg = hot ? th->onfocus : (i == MENU_BOS_ITEMS - 1 ? C_DANGER : BOS_C_TEXT);
+		BOS_icon(s, ICON[k], 0xFFFFFF, a, sx + (sq - ic) / 2, cy - ic / 2, ic);
+		uint32_t fg = hot ? th->onfocus : (k == 5 ? C_DANGER : BOS_C_TEXT);
 		int nx = sx + sq + BOS_px(22);
 		BOS_textMid(s, v->items[i], 34, hot ? 600 : 500, fg, a, nx, cy);
-		if (i == 0 && v->disc && v->disc[0]) { // more than one disc: ‹ แผ่น 2 › on the row
+		if (k == 0 && v->disc && v->disc[0]) { // more than one disc: ‹ แผ่น 2 › on the row
 			int dw = BOS_textW(v->disc, BOS_FS_SMALL, 500), ar = BOS_px(26), right = gx + gw - BOS_px(16);
 			uint32_t dc = hot ? th->onfocus : BOS_C_TEXT2;
 			if (hot)
@@ -259,10 +261,10 @@ void MenuBos_render(SDL_Surface* s, const MenuBosView* v) {
 			BOS_blit(now_pic, s, px, pyy, 1);
 		int y = pyy + ph + BOS_px(20);
 		char name[256];
-		BOS_fit(v->game, 34, 700, pw, name, sizeof(name));
+		BOS_fit(v->pic_title ? v->pic_title : v->game, 34, 700, pw, name, sizeof(name));
 		BOS_text(s, name, 34, 700, BOS_C_TEXT, 1, px, y);
 		y += BOS_lineH(34) + BOS_px(4);
-		BOS_fit(v->console, BOS_FS_SMALL, 400, pw, name, sizeof(name));
+		BOS_fit(v->pic_title ? v->pic_sub : v->console, BOS_FS_SMALL, 400, pw, name, sizeof(name));
 		BOS_text(s, name, BOS_FS_SMALL, 400, BOS_C_TEXT2, 1, px, y);
 	}
 

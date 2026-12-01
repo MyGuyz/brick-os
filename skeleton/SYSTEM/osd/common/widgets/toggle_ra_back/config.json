@@ -1,0 +1,13 @@
+{
+    "type":"toggle",
+    "package":"com.brickos.osd.toggle.raback",
+    "label":"Brick OS",
+    "gridwidth":1,
+    "gridheight":1,
+    "icon0":"icon-ra-back-off.png",
+    "icon1":"icon-ra-back-on.png",
+    "launch":"set.sh",
+    "update":"update.sh",
+    "status":"/tmp/trimui_osd/toggle_ra_back/status",
+    "description":"Back to Brick OS (while a game runs in RetroArch)"
+}
