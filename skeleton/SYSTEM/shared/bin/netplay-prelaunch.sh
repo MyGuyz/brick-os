@@ -107,7 +107,10 @@ if [ -f "$NETPLAY_LAUNCH_FLAG" ]; then
 		RA_ROLE="" RA_IP="" RA_PORT="" RA_MITM=""
 		. /tmp/netplay_ra
 		rm -f /tmp/netplay_ra
-		NP_RA_CORE="$SYSTEM_PATH/retroarch/cores/${EMU_EXE}_libretro.so"
+		# GBA online plays mGBA whatever the pak runs (as wizard_ra.c): PC RetroArch ships mGBA, not gpSP
+		NP_RA_EXE="$EMU_EXE"
+		[ "$NP_RA_EXE" = gpsp ] && NP_RA_EXE=mgba
+		NP_RA_CORE="$SYSTEM_PATH/retroarch/cores/${NP_RA_EXE}_libretro.so"
 		export EMU_TAG RA_NETPLAY="$RA_ROLE"
 		if [ "$RA_ROLE" = host ]; then
 			"$SYSTEM_PATH/retroarch/run.sh" "$NP_RA_CORE" "$ROM" --host

@@ -916,13 +916,16 @@ int main(int argc, char* argv[]) {
 		shown_items[k] = mode_items[shown_rows[k]];
 
 	wiz_screen = GFX_init(MODE_MAIN);
+	fprintf(stderr, "[T] gfx %u\n", SDL_GetTicks());
 	UI_showSplashScreen(wiz_screen, "Netplay");
+	fprintf(stderr, "[T] splash %u\n", SDL_GetTicks());
 
 	PWR_pinToCores(CPU_CORE_EFFICIENCY);
 	InitSettings();
 	PAD_init();
 	PWR_init();
 	setup_signal_handlers();
+	fprintf(stderr, "[T] init %u\n", SDL_GetTicks());
 
 	// Discovery and save sync run unattended for minutes; keep the device up
 	// for the whole run (the process exits before the game starts).
@@ -945,6 +948,7 @@ int main(int argc, char* argv[]) {
 	bool stale_session = (access(args.session_path, F_OK) == 0);
 	bool orphan_ap = wiz_orphan_ap_present();
 	bool orphan_usb = wiz_usb_link_may_be_up();
+	fprintf(stderr, "[T] checks %u\n", SDL_GetTicks());
 
 	if (stale_session || orphan_ap || orphan_usb) {
 		uint32_t deadline = wiz_now_ms() + WIZ_TEARDOWN_BUDGET_MS;

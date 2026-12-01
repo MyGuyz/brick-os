@@ -51,6 +51,10 @@ static void parseExe(const char* caps) {
 		return;
 	snprintf(ra_exe, sizeof(ra_exe), "%s", c + 5);
 	ra_exe[strcspn(ra_exe, ",")] = 0;
+	// GBA online plays mGBA whatever the pak runs (netplay-prelaunch.sh does the same): PC RetroArch ships mGBA,
+	// not gpSP, and mGBA stays in sync with a PC (measured 2026-12-02); online play never touches Brick OS's states
+	if (!strcmp(ra_exe, "gpsp"))
+		snprintf(ra_exe, sizeof(ra_exe), "mgba");
 }
 
 static void corePath(char* out, size_t size) {
@@ -845,5 +849,8 @@ int WizRA_run(const WizArgs* a, bool* back_to_role) {
 		}
 		UI_listViewRender(&lv, wiz_screen);
 		GFX_flip(wiz_screen);
+		static bool first = true;
+		if (first)
+			fprintf(stderr, "[T] first page %u\n", SDL_GetTicks()), first = false;
 	}
 }
