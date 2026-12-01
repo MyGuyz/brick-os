@@ -36,6 +36,8 @@ EOF
 # the auto-resume state is shared with Brick OS (same folder and name): RetroArch writes it when the game
 # closes, and reads it only when the game was switched over from Brick OS (RA_RESUME=1, set by emu-ra.sh)
 echo 'savestate_auto_save = "true"' >> "$PATHS"
+# a picture of the moment beside each state (<state>.png): เล่นต่อ shows it (below)
+echo 'savestate_thumbnail_enable = "true"' >> "$PATHS"
 if [ "${RA_RESUME:-0}" = 1 ]; then
 	echo 'savestate_auto_load = "true"' >> "$PATHS"
 else
@@ -61,6 +63,22 @@ trap cleanup EXIT INT TERM HUP QUIT
 echo 1 > /tmp/stay_awake
 echo retroarch > /tmp/sleepmon_freeze
 sleepmon.elf &
+touch /tmp/ra_start
 "$RA_DIR/retroarch" -c "$CFG_DIR/retroarch.cfg" --appendconfig "$RA_DIR/brick.cfg|$PATHS" \
 	-L "$CORE" "$ROM" "$@" > "$LOGS_PATH/retroarch.txt" 2>&1
-exit $?
+STATUS=$?
+
+# เล่นต่อ (Home, the switcher) shows <shared>/.minui/<TAG>/<rom file>.<slot>.bmp of the slot in <rom file>.txt, which
+# minarch writes when it saves on quit. RetroArch saved <game>.state.auto as it closed: point เล่นต่อ at it (slot 9)
+# with RetroArch's picture of that moment (PNG data: Home reads it whatever the name says).
+BASE=$(basename "$ROM")
+NAME=${BASE%.*}
+THUMB="$STATES/$NAME.state.auto.png"
+if [ -f "$THUMB" ] && [ "$THUMB" -nt /tmp/ra_start ]; then
+	MINUI="$SHARED_USERDATA_PATH/.minui/$EMU_TAG"
+	mkdir -p "$MINUI"
+	mv -f "$THUMB" "$MINUI/$BASE.9.bmp"
+	echo 9 > "$MINUI/$BASE.txt"
+fi
+rm -f /tmp/ra_start
+exit $STATUS
