@@ -43,6 +43,53 @@ if [ "${RA_RESUME:-0}" = 1 ]; then
 else
 	echo 'savestate_auto_load = "false"' >> "$PATHS"
 fi
+# ---- Brick OS's save / state formats (ตั้งค่า › ในเกม › รูปแบบเซฟ / รูปแบบบันทึกสถานะ) ----
+# RetroArch names files <game>.srm, <game>.state.auto, <game>.state, <game>.state1..8. With Brick OS's default
+# formats (Retroarch uncompressed) minarch uses those very names. With another format the files are copied to
+# RetroArch's names before the game and back after it, so both emulators always use the same saves.
+BASE=$(basename "$ROM")
+NAME=${BASE%.*}
+SETTINGS="$SHARED_USERDATA_PATH/minuisettings.txt"
+SAVE_FMT=$(sed -n 's/^saveFormat=//p' "$SETTINGS" 2>/dev/null)
+STATE_FMT=$(sed -n 's/^stateFormat=//p' "$SETTINGS" 2>/dev/null)
+[ -n "$SAVE_FMT" ] || SAVE_FMT=3   # config.h SAVE_FORMAT_*: 0 Game.ext.sav, 1 .srm zipped, 2 Game.sav, 3 .srm
+[ -n "$STATE_FMT" ] || STATE_FMT=4 # STATE_FORMAT_*: 0 .stN, 1 .state.N zipped, 2 .state.N, 3 .stateN zipped, 4 .stateN
+[ "$SAVE_FMT" = 1 ] && echo 'savefile_compression = "true"' >> "$PATHS" || echo 'savefile_compression = "false"' >> "$PATHS"
+case "$STATE_FMT" in
+1 | 3) echo 'savestate_file_compression = "true"' >> "$PATHS" ;;
+*) echo 'savestate_file_compression = "false"' >> "$PATHS" ;;
+esac
+# Brick OS's name for the save, or "" when it is RetroArch's own
+case "$SAVE_FMT" in
+0) BOS_SAVE="$SAVES/$BASE.sav" ;;
+2) BOS_SAVE="$SAVES/$NAME.sav" ;;
+*) BOS_SAVE="" ;;
+esac
+# slot n (0-8, auto) under RetroArch's name / Brick OS's name ("" = the same)
+ra_state() { case "$1" in auto) echo "$STATES/$NAME.state.auto" ;; 0) echo "$STATES/$NAME.state" ;; *) echo "$STATES/$NAME.state$1" ;; esac; }
+bos_state() {
+	case "$STATE_FMT" in
+	0) [ "$1" = auto ] && echo "$STATES/$BASE.st9" || echo "$STATES/$BASE.st$1" ;;
+	1 | 2) [ "$1" = auto ] && echo "$STATES/$NAME.state.auto" || echo "$STATES/$NAME.state.$1" ;;
+	*) echo "" ;;
+	esac
+}
+SLOTS="0 1 2 3 4 5 6 7 8 auto"
+# in: Brick OS's file -> RetroArch's name; a file already there under RetroArch's name is kept aside (.bos-keep)
+swap_in() { # $1 Brick OS name, $2 RetroArch name
+	[ -n "$1" ] && [ "$1" != "$2" ] || return 0
+	[ -f "$2" ] && mv -f "$2" "$2.bos-keep"
+	[ -f "$1" ] && cp -f "$1" "$2"
+}
+swap_out() { # back: RetroArch's file -> Brick OS's name, then the kept file returns
+	[ -n "$1" ] && [ "$1" != "$2" ] || return 0
+	[ -f "$2" ] && mv -f "$2" "$1"
+	[ -f "$2.bos-keep" ] && mv -f "$2.bos-keep" "$2"
+	return 0
+}
+swap_in "$BOS_SAVE" "$SAVES/$NAME.srm"
+for n in $SLOTS; do swap_in "$(bos_state $n)" "$(ra_state $n)"; done
+
 # cores update with Brick OS only, unless the player turned that off (DESIGN 7.11)
 if [ "$(cat "$USERDATA_PATH/ra_core_updates" 2>/dev/null)" != "1" ]; then
 	echo 'menu_show_core_updater = "false"' >> "$PATHS"
@@ -57,7 +104,9 @@ echo "$CORE|$ROM" > /tmp/ra_running
 # deep sleep after the Settings timeout) instead of going straight to deep sleep, which rebooted the Brick
 cleanup() {
 	killall sleepmon.elf 2>/dev/null
-	rm -f /tmp/stay_awake /tmp/ra_running /tmp/sleepmon_freeze
+	# a special key's action (HOLD HOME, F1, F2) keymon left for the app: RetroArch has none of them, and a
+	# leftover would fire in the next Brick OS game (gap 4)
+	rm -f /tmp/stay_awake /tmp/ra_running /tmp/sleepmon_freeze /tmp/bos_action
 }
 trap cleanup EXIT INT TERM HUP QUIT
 echo 1 > /tmp/stay_awake
@@ -65,20 +114,52 @@ echo retroarch > /tmp/sleepmon_freeze
 sleepmon.elf &
 touch /tmp/ra_start
 "$RA_DIR/retroarch" -c "$CFG_DIR/retroarch.cfg" --appendconfig "$RA_DIR/brick.cfg|$PATHS" \
-	-L "$CORE" "$ROM" "$@" > "$LOGS_PATH/retroarch.txt" 2>&1
+	-L "$CORE" "$ROM" "$@" > "$LOGS_PATH/retroarch.txt" 2>&1 &
+RA_PID=$!
+# Powering off (the power key held, sleep past the timeout, the HOME panel's power off) or a flat battery
+# (keymon's 2 % flag, which the app in front takes by removing it): RetroArch is asked to quit, which writes
+# <game>.state.auto, as minarch saves before it powers off
+(
+	while kill -0 $RA_PID 2>/dev/null; do
+		if [ -f /tmp/bos_battery_off ]; then
+			rm -f /tmp/bos_battery_off
+			touch /tmp/poweroff
+		fi
+		if [ -f /tmp/poweroff ]; then
+			kill -TERM $RA_PID
+			break
+		fi
+		sleep 1
+	done
+) &
+WATCH=$!
+wait $RA_PID
 STATUS=$?
+kill $WATCH 2>/dev/null
 
-# เล่นต่อ (Home, the switcher) shows <shared>/.minui/<TAG>/<rom file>.<slot>.bmp of the slot in <rom file>.txt, which
-# minarch writes when it saves on quit. RetroArch saved <game>.state.auto as it closed: point เล่นต่อ at it (slot 9)
-# with RetroArch's picture of that moment (PNG data: Home reads it whatever the name says).
-BASE=$(basename "$ROM")
-NAME=${BASE%.*}
-THUMB="$STATES/$NAME.state.auto.png"
-if [ -f "$THUMB" ] && [ "$THUMB" -nt /tmp/ra_start ]; then
-	MINUI="$SHARED_USERDATA_PATH/.minui/$EMU_TAG"
-	mkdir -p "$MINUI"
-	mv -f "$THUMB" "$MINUI/$BASE.9.bmp"
-	echo 9 > "$MINUI/$BASE.txt"
+# Every state RetroArch saved this time gets its picture where Brick OS keeps them: <shared>/.minui/<TAG>/
+# <rom file>.<slot>.bmp (slot 0-8; the auto state is 9), shown by เล่นต่อ, the switcher and บันทึก / โหลด; and
+# <rom file>.txt names the last slot saved, as minarch writes it. RetroArch's pictures are PNG data: Brick OS reads
+# them whatever the name says. The auto state is saved last, as the game closes.
+MINUI="$SHARED_USERDATA_PATH/.minui/$EMU_TAG"
+FRESH=0
+for n in $SLOTS; do
+	THUMB="$(ra_state $n).png"
+	if [ -f "$THUMB" ] && [ "$THUMB" -nt /tmp/ra_start ]; then
+		[ "$n" = auto ] && slot=9 || slot=$n
+		mkdir -p "$MINUI"
+		mv -f "$THUMB" "$MINUI/$BASE.$slot.bmp"
+		echo $slot > "$MINUI/$BASE.txt"
+		[ $slot = 9 ] && FRESH=1
+	fi
+	rm -f "$THUMB" # an older picture RetroArch left: Brick OS keeps its own
+done
+# then the files go back to Brick OS's names
+swap_out "$BOS_SAVE" "$SAVES/$NAME.srm"
+for n in $SLOTS; do swap_out "$(bos_state $n)" "$(ra_state $n)"; done
+# powered off mid-game: the next start opens the game again (nextui's autoResume, as after minarch)
+if [ -f /tmp/poweroff ] && [ $FRESH = 1 ]; then
+	echo "${ROM#$SDCARD_PATH}" > "$SHARED_USERDATA_PATH/.minui/auto_resume.txt"
 fi
 rm -f /tmp/ra_start
 exit $STATUS

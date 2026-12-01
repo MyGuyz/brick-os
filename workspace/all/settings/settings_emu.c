@@ -385,7 +385,7 @@ static void openConsole(void) {
 	opt_items[0].current_idx = emuGet();
 	opt_items[0].header = opt_sub;
 	opt_items[0].visible = c->has_ra;
-	opt_items[1] = (SettingItem)ITEM_STATIC_INIT("Set in the game: MENU", "Press MENU in the game, then Quick Menu › Options / Shaders. Brick OS shortcuts, saves and the game switcher still work.", NULL);
+	opt_items[1] = (SettingItem)ITEM_STATIC_INIT("Set in the game: MENU", "Press MENU in the game, then Quick Menu › Options / Shaders. Saves and the resume point are shared with Brick OS; its special keys and game switcher are not in RetroArch.", NULL);
 	opt_items[1].visible = 0;
 	if (!ok || !total) { // FBNeo before its first game: no schema yet
 		opt_items[base] = (SettingItem)ITEM_STATIC_INIT("Can't be set yet", "Start one game of this console first", NULL);

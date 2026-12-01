@@ -1269,6 +1269,12 @@ Pattern: YouTube on TVs / consoles for the player, Steam Deck / Switch for the k
   play online across devices (§7.10). Simple players never see it.
 - **Updates:** RetroArch, PPSSPP and the cores update only with Brick OS (OTA), tested on the device first. No app
   updates itself. RetroArch's core updater is off unless the player turns it on (คอร์, below).
+- **Same rules as a Brick OS game (checked 2026-12-01, run.sh):** saves and states under Brick OS's own names in any
+  รูปแบบเซฟ / รูปแบบบันทึกสถานะ (copied to RetroArch's names and back when they differ); every state RetroArch saves
+  gets its picture for เล่นต่อ, the switcher and บันทึก / โหลด; power off and a flat battery save first and resume on
+  the next start; a special key's action left for the app is dropped when RetroArch closes. Not in RetroArch: Brick
+  OS's special keys (HOLD HOME, F1, F2), its game switcher, its power-off animation; RetroArch's achievements and
+  cheats are its own.
 - **Cores (measured 2026-12-01):** RetroArch plays a game with Brick OS's own core, so saves, save states and the
   resume point are the same files for both and a switch carries on from the exact moment (a different core build
   has a different state size: RetroArch refused Brick OS's fceumm state with its own fceumm). The cores built at the
@@ -1283,7 +1289,7 @@ Pattern: YouTube on TVs / consoles for the player, Steam Deck / Switch for the k
   - Value list (§6.6) rows 104 with a sub line: Brick OS "แนะนำ · เปิดเร็ว เมนูไทย สลับเกม"; RetroArch 1.22.2
     "ปรับละเอียด shader · เล่นข้ามเครื่อง". Only consoles with a RetroArch core list it.
   - With RetroArch chosen the core options are not shown; a `surface` card: MENU cap + "ตั้งค่าของ RetroArch ปรับในเกม
-    กด MENU แล้วเลือก Quick Menu › Options / Shaders". Footer: "ปุ่มลัด เซฟ และหน้าสลับเกมของ Brick OS ยังใช้ได้ ·
+    กด MENU แล้วเลือก Quick Menu › Options / Shaders". Footer: "เซฟและจุดเล่นต่อใช้ร่วมกับ Brick OS · ปุ่มพิเศษและหน้าสลับเกมของ Brick OS ใช้ใน RetroArch ไม่ได้ ·
     กลับมาใช้ Brick OS ได้ทุกเมื่อ".
   - Stored per console in the shared settings (`emu_<TAG>=ra|bos`, default bos).
 - **One game:** ตัวเลือกเกม › ตัวเลือกการเปิด › **เปิดด้วย ‹ ตามเครื่อง (Brick OS) ›**: ตามเครื่อง / Brick OS / RetroArch.
