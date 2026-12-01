@@ -156,8 +156,8 @@ static void set_screen_off(int off) {
 // ---- Brick OS sleep for an app that doesn't sleep itself (RetroArch; DESIGN 7.11) ----
 // While FREEZE_FLAG holds a process name, a tap sleeps the way Brick OS's own apps do (api.c PWR_enterSleep):
 // screen off, sound muted, the app, keymon and audiomon stopped (SIGSTOP) so nothing draws or plays; a second tap
-// wakes. After the Settings suspend timeout (suspendTimeout= in minuisettings.txt, default 30 s) it goes on into
-// deep sleep. Going straight to deep sleep while RetroArch was drawing rebooted the Brick (user, 2026-12-01).
+// wakes. After the Settings suspend timeout (suspendTimeout= in minuisettings.txt, default 30 s) the app saves and
+// the Brick powers off. Never deep sleep with RetroArch open: it rebooted the Brick or did not wake (2026-12-01).
 #define FREEZE_FLAG "/tmp/sleepmon_freeze"
 static int frozen = 0;
 static uint32_t frozen_since = 0;
@@ -211,8 +211,13 @@ static void freeze(int on) {
 }
 
 static void do_poweroff(void) {
-	if (frozen)
-		freeze(0);
+	if (frozen_app[0] && (frozen || freeze_wanted())) { // RetroArch: woken, then asked to quit, which saves the moment
+		char cmd[96];
+		if (frozen)
+			freeze(0);
+		snprintf(cmd, sizeof(cmd), "killall -TERM %s 2>/dev/null", frozen_app);
+		(void)system(cmd);
+	}
 	(void)system("musicplayerctl.elf shutdown >/dev/null 2>&1");
 	// Signal the main loop to poweroff
 	FILE* f = fopen("/tmp/poweroff", "w");
@@ -309,6 +314,14 @@ int main(int argc, char* argv[]) {
 			while (read(input_fds[idx], &input_ev, sizeof(input_ev)) == sizeof(input_ev)) {
 				if (input_ev.type != EV_KEY || input_ev.code != KEY_POWER)
 					continue;
+				if (getenv("SLEEPMON_LOG")) {
+					FILE* lf = fopen("/tmp/sleepmon.log", "a");
+					if (lf) {
+						fprintf(lf, "%u dev%d val%d frozen%d held%d pressed%u resume%u\n", now, idx, input_ev.value, frozen,
+								power_held, power_pressed_at, resume_at);
+						fclose(lf);
+					}
+				}
 
 				if (input_ev.value == 1) {
 					// Press — ignore if within 1s of resume
@@ -362,15 +375,13 @@ int main(int argc, char* argv[]) {
 			}
 		}
 
-		// Frozen past the Settings timeout: deep sleep, then wake the app
+		// Frozen past the Settings timeout: the app saves and the Brick powers off. Not deep sleep: with RetroArch
+		// open the Brick did not wake from it (2026-12-01). now_ms() here, not `now`: freeze() stamped
+		// frozen_since after `now` was read, and the unsigned difference wrapped into "timed out" at once.
 		if (frozen) {
 			uint32_t limit = suspend_timeout_ms();
-			if (limit && now - frozen_since >= limit) {
-				do_suspend();
-				freeze(0);
-				resume_at = then = now_ms();
-				continue;
-			}
+			if (limit && now_ms() - frozen_since >= limit)
+				do_poweroff();
 		}
 
 		// Check for long press → poweroff
