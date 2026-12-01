@@ -1274,7 +1274,8 @@ Pattern: YouTube on TVs / consoles for the player, Steam Deck / Switch for the k
     now titled "กับ Brick ใกล้ ๆ" and B goes back to เล่นกับเพื่อน; leaving asks there (DESIGN 7.7).
   - หาห้องออนไลน์: a room of another game says which game; its card offers only "กลับไปหาห้องอื่น". The lobby keeps a
     closed room listed for a while, so joining one can fail.
-  - A public room is announced and played through the relay; a private room is reached by IP on the same Wi-Fi.
+  - A public room is announced and played through the relay (Singapore: 79 ms here, the default New York 521 ms); a
+    private room is reached by IP on the same Wi-Fi.
   - Disc games may carry a different CRC in RetroArch than the file: ทุกเกม (L1/R1) still lists the console's rooms.
   - Online play runs the PC / phone release cores (SYSTEM/retroarch/cores): it never writes the resume point or
     pictures (their states can't load in Brick OS's core), and a client plays on a copy of its save, as our own netplay.
