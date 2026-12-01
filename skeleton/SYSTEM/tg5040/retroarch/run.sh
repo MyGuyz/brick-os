@@ -140,6 +140,11 @@ cleanup() {
 }
 trap cleanup EXIT INT TERM HUP QUIT
 echo 1 > /tmp/stay_awake
+# The launcher hands every pak a 1.0 GHz cap and the pak sets its own clock (MinUI.pak/launch.sh); minarch does,
+# RetroArch doesn't: PS1 ran CPU-bound at 1.0 GHz and online play stalled (user, Metal Slug X). The whole range
+# here (schedutil picks); the launcher puts the cap back after the game.
+CPU=/sys/devices/system/cpu/cpu0/cpufreq
+cat $CPU/cpuinfo_max_freq > $CPU/scaling_max_freq 2>/dev/null
 echo retroarch > /tmp/sleepmon_freeze
 sleepmon.elf &
 touch /tmp/ra_start
