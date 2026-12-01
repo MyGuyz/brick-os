@@ -1221,3 +1221,83 @@ Pattern: YouTube on TVs / consoles for the player, Steam Deck / Switch for the k
   and `surface` panels, the focus row filled (no arrow, no stripes), A/B/X/Y white circles and white key caps, no
   menu music, the list 46 % wide. The installer refreshes it and moves a card off the stock theme.
 - **Not ours to redraw:** DraStic's own menu; PortMaster's page layout (only its look is ours).
+
+### 7.10 เล่นกับเพื่อนข้ามเครื่อง (RetroArch netplay; board `design/round2/v3-Netplay.html`, approved 2026-12-01)
+- **Why:** our own netplay (NXRedux protocol) only talks to Brick OS / NextUI. To play with a PC, a phone or another
+  OS, the game runs in RetroArch (pinned stable release, today 1.22.2), only for that session. The user never sees
+  RetroArch's menus: our pages set it up and start it; the in-game menu is still ours where it can be.
+- **Entry:** ตัวเลือกเกม › เล่นกับเพื่อน (§6.10) opens เล่นกับเพื่อน. Status bar name: เล่นด้วยกัน.
+- **เล่นกับเพื่อน (start):** large title, then the game header (§6.10: cover 120×90, name 44/700, "<console> · คอร์
+  <core>"), and on the right a pill: `ok` "เล่นข้ามเครื่องได้" (tick) or `warn` "เฉพาะ Brick". Then one §5.6 group:
+  | Row | Icon colour | Sub line |
+  |---|---|---|
+  | สร้างห้อง | `primary` (+) | เพื่อนเข้าได้จาก PC มือถือ หรือเครื่องอื่น |
+  | หาห้องออนไลน์ | `ok` (globe), value "<n> ห้อง" | ห้องที่เล่นเกมนี้อยู่ตอนนี้ |
+  | ใส่ที่อยู่ห้อง | `#BF5AF2` (#) | IP หรือรหัสที่เพื่อนส่งมา |
+  | กับ Brick ใกล้ ๆ | `#FF9F0A` (two devices) | สาย USB-C / ฮอตสปอต (แบบเดิม) → today's setup (§7.9) |
+  Consoles that can't stay in sync across chips (N64, PSP, DS, and any core not on the cross list) show only
+  กับ Brick ใกล้ ๆ, the `warn` pill, and the footer "เครื่องนี้เล่นกับ PC หรือมือถือไม่ได้ …".
+  Hints: **A** เลือก · **B** กลับ.
+- **สร้างห้อง:** large title + the game's name. Group: ให้คนอื่นเห็นห้อง (toggle, default on = listed in the RetroArch
+  lobby, played through the relay), รหัสผ่าน (value "ไม่มี", keyboard §7.6), ชื่อในห้อง (value; default the device
+  name). Footer "เน็ตต่างวงกันก็เล่นได้ ระบบส่งผ่านเซิร์ฟเวอร์กลางให้เอง". Then a full-width `primary` button
+  เปิดห้อง (88 high, radius 24). Hints: START เปิดห้อง (left) · **A** เปลี่ยน · **B** กลับ.
+- **รอเพื่อนเข้าห้อง:** large title + "<game> · ห้องสาธารณะ|ห้องส่วนตัว". A `surface` card: "บอกเพื่อน: เปิด RetroArch
+  › Netplay › หาห้องชื่อ" 26 `text2`, the room name 64/700, "หรือใส่ที่อยู่ <IP> (WiFi เดียวกัน)". Header
+  "ผู้เล่น n/2", a group with one row per player (device word on the right) and a spinner row "รอผู้เล่น 2…".
+  Footer: "เพื่อนต้องมีเกมไฟล์เดียวกันและใช้คอร์ <core>". Hints: START เริ่มเลย (left) · **B** ปิดห้อง. The game
+  starts by itself when player 2 joins.
+- **หาห้องออนไลน์:** large title + "<game> · <n> ห้อง". Two groups: เข้าได้ and เข้าไม่ได้. A room row: device box 44
+  (`surface2`, PC / phone / handheld glyph), name 36, sub "<OS> · n/2 คน · <country> [· มีรหัส]", ping right
+  (`ok` < 60 ms, `warn` < 150, `danger` above). Rows that can't join sit at 45 % with the reason as the sub
+  (คนละเกม, คอร์คนละเวอร์ชัน, เต็ม). Hints: L1/R1 เกมนี้ / ทุกเกม (left) · **A** เข้าห้อง · **B** กลับ · **Y** รีเฟรช.
+  A room with a password asks for it (keyboard §7.6) before joining.
+- **ใส่ที่อยู่ห้อง:** large title + "IP ของเพื่อน (WiFi เดียวกัน หรือเปิดพอร์ตแล้ว)", the field (§7.6), "ใช้ล่าสุด: …"
+  26 `textoff`, and a number pad (4 columns: digits, ⌫, ".", ":", เข้าห้อง in `primary`). Hints: START เข้าห้อง
+  (left) · **A** พิมพ์ · **B** กลับ · **Y** ลบ.
+- **In game:** a §5.9 toast "<name> เข้าห้องแล้ว · ผู้เล่น 2" with the device glyph and the ping in `ok`; and
+  "<name> ออกจากห้อง".
+- **เข้าไม่ได้:** a centred page: warning 96 `warn`, the reason 48/700 (e.g. "คอร์ของเพื่อนคนละเวอร์ชัน"), what it
+  means and the fix 30 `text2` ("ให้เพื่อนอัปเดตคอร์ <core> ใน RetroArch (Online Updater › Update Installed Cores)"),
+  then a group: กลับไปหาห้องอื่น / ลองเข้าอยู่ดี (sub "อาจเพี้ยนกลางเกม"). Hints: **A** เลือก · **B** กลับ.
+- **Rules:** same core name + version + game CRC on both sides (measured 2026-12-01: a different fceumm build
+  connects but desyncs), so the pak ships cores built at the libretro buildbot's versions for the cross list.
+
+### 7.11 ตัวจำลอง: Brick OS หรือ RetroArch (board `design/round2/v3-Emulators.html`, approved 2026-12-01)
+- **Rule (user, 2026-12-01):** every game opens in Brick OS (minarch) by default. RetroArch 1.22.2, built from the
+  official source unchanged, ships inside the OS for players who want to tune things (shaders, RetroArch's options) or
+  play online across devices (§7.10). Simple players never see it.
+- **Updates:** RetroArch, PPSSPP and the cores update only with Brick OS (OTA), tested on the device first. No app
+  updates itself. RetroArch's core updater is off unless the player turns it on (คอร์, below).
+- **One set of cores:** Brick OS and RetroArch load the same core files, built at the libretro stable release's
+  versions (the version string included), so a save state carries across a switch and netplay matches PC / phone.
+  A console whose core can't be shared keeps its own and a switch resumes from the in-game save (toast says so).
+- **ตั้งค่า › ในเกม › ตั้งค่าแยกเครื่อง** (§6.7c):
+  - Console list: the value is "<emulator> · <core>" ("Brick OS · FCEUmm", "RetroArch · Snes9x"; apps of their own
+    show their name: "PPSSPP").
+  - A console's page: first group, one value row **ตัวจำลอง ‹ Brick OS ›** (← → or A's value list). Footer: "Brick OS:
+    เปิดเร็ว เมนูภาษาไทย สลับเกมได้ · RetroArch: ปรับแต่งละเอียด เล่นออนไลน์ข้ามเครื่อง". The core options follow as
+    before.
+  - Value list (§6.6) rows 104 with a sub line: Brick OS "แนะนำ · เปิดเร็ว เมนูไทย สลับเกม"; RetroArch 1.22.2
+    "ปรับละเอียด shader · เล่นข้ามเครื่อง". Only consoles with a RetroArch core list it.
+  - With RetroArch chosen the core options are not shown; a `surface` card: MENU cap + "ตั้งค่าของ RetroArch ปรับในเกม
+    กด MENU แล้วเลือก Quick Menu › Options / Shaders". Footer: "ปุ่มลัด เซฟ และหน้าสลับเกมของ Brick OS ยังใช้ได้ ·
+    กลับมาใช้ Brick OS ได้ทุกเมื่อ".
+  - Stored per console in the shared settings (`emu_<TAG>=ra|bos`, default bos).
+- **One game:** ตัวเลือกเกม › ตัวเลือกการเปิด › **เปิดด้วย ‹ ตามเครื่อง (Brick OS) ›**: ตามเครื่อง / Brick OS / RetroArch.
+  Stored per game; ตามเครื่อง removes it.
+- **คอร์ (advanced, under ตั้งค่าแยกเครื่อง):** title "คอร์", "<n> ตัว · ตรงกับ RetroArch 1.22.2". A switch
+  "ให้ RetroArch อัปเดตคอร์เอง" (default off) with the footer in `warn`: "ถ้าเปิด คอร์อาจไม่ตรงกับเพื่อน แล้วเล่นออนไลน์
+  ด้วยกันไม่ได้ · ปิดไว้ = อัปเดตพร้อม Brick OS"; then "คอร์ที่ใช้อยู่": name + version.
+- **มีอัปเดต (§6.7e):** the notes have a section "แอปที่อัปเดต" listing app version changes ("RetroArch 1.22.2 →
+  1.23.0", cores re-matched).
+- **Switching while playing:**
+  - เมนูในเกม (§7.1) gets a row **เปิดใน RetroArch** (squircle `#FF9F0A`, swap glyph) above ออกจากเกม; the right side
+    shows the paused frame, "ต่อจากตรงนี้ใน RetroArch" 34/700 and "ปรับ shader และตั้งค่าละเอียด · เล่นออนไลน์ข้ามเครื่อง".
+    Hidden for consoles with no RetroArch core and during netplay.
+  - A opens a §7.1 message: circle 88 `#FF9F0A` with the swap glyph, "สลับไป RetroArch?", "เกมจะบันทึกจุดนี้ไว้
+    แล้วเปิดใหม่ใน RetroArch ต่อจากตรงนี้ทันที". Hints: **A** สลับครั้งนี้ · **B** ยกเลิก · **X** ใช้กับเกมนี้เสมอ
+    (writes the game's เปิดด้วย).
+  - Between: black, the cover 300×225 (radius 24), "กำลังเปิดใน RetroArch…" 40/700 and the three dots (§5.12).
+  - In RetroArch, MENU is RetroArch's menu. The HOME quick panel (§5.9) gets a tile **กลับไป Brick OS** ("ต่อจากจุดนี้
+    เมนูไทย", disc `#FF9F0A`) while a game runs in RetroArch; it saves the state the same way and reopens in Brick OS.

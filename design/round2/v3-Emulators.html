@@ -1,0 +1,151 @@
+<!doctype html><html lang="th"><head><meta charset="utf-8"><title>Emulators</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=IBM+Plex+Sans+Thai:wght@400;500;600;700&display=swap">
+<style>
+:root{--bg:#000;--sf:#1C1C1F;--sf2:#2C2C30;--t:#FFF;--t2:#B4B4BA;--to:#6E6E73;--p:#4A9BFF;--ok:#30D158;--warn:#FFD60A;--dg:#FF453A;--fc:#F2F2F7;--onf:#0B0B0D}
+body{margin:0;background:#2a2a2e;font-family:Inter,'IBM Plex Sans Thai',sans-serif;color:#fff;padding:24px}
+h1{font-size:22px;margin:0 0 6px}p.note{color:#bbb;font-size:15px;margin:0 0 18px;max-width:1100px;line-height:1.5}
+.grid{display:flex;flex-wrap:wrap;gap:28px}
+.cell{width:512px}.cell b{display:block;font-size:15px;margin:0 0 8px}
+.wrap{width:512px;height:384px;overflow:hidden;border-radius:10px;box-shadow:0 4px 20px #0008}
+.scr{width:1024px;height:768px;transform:scale(.5);transform-origin:0 0;background:var(--bg);position:relative;overflow:hidden;line-height:1.25;display:flex;flex-direction:column}
+.sb{height:64px;flex-shrink:0;padding:0 32px;display:flex;align-items:center;justify-content:space-between}
+.sb .n{font-size:30px;font-weight:600}.sb .r{display:flex;align-items:center;gap:22px;font-size:30px;font-weight:600}
+.bat{width:46px;height:24px;box-sizing:border-box;border:3px solid #fff;border-radius:7px;padding:3px;position:relative;display:inline-block}.bat i{display:block;width:26px;height:100%;background:#fff;border-radius:2px}.bat:after{content:"";position:absolute;right:-8px;top:5px;width:4px;height:8px;background:#fff;border-radius:0 2px 2px 0}
+.body{flex:1;position:relative;overflow:hidden}
+.hb{height:64px;flex-shrink:0;padding:0 32px;display:flex;align-items:center;justify-content:space-between}
+.hb .g{display:flex;gap:36px}.hk{display:flex;align-items:center;gap:12px;font-size:30px;color:var(--t2)}
+.cap{width:40px;height:40px;border-radius:50%;background:var(--fc);color:var(--onf);font-size:24px;font-weight:700;display:flex;align-items:center;justify-content:center}
+.pill{height:40px;padding:0 14px;border-radius:20px;background:var(--fc);color:var(--onf);font-size:20px;font-weight:700;display:flex;align-items:center}
+.lt{padding:4px 40px 12px}.lt .s{font-size:56px;font-weight:700;letter-spacing:-.5px}.lt .d{font-size:30px;color:var(--t2)}
+.card{background:var(--sf);border-radius:24px;margin:0 40px}
+.row{height:96px;display:flex;align-items:center;padding:0 24px;gap:22px;position:relative}
+.row+.row:before{content:"";position:absolute;top:0;left:102px;right:0;height:1px;background:#38383A}
+.row.f{background:var(--fc);border-radius:20px;transform:scale(1.04);z-index:2}.row.f:before,.row.f+.row:before{display:none}
+.row.f .l{color:var(--onf);font-weight:600}.row.f .v,.row.f .sub{color:#3A3A3C}
+.card.dim .row:not(.f){opacity:.6}
+.sq{width:56px;height:56px;border-radius:15px;display:flex;align-items:center;justify-content:center;flex-shrink:0}
+.sq svg{width:36px;height:36px}
+.l{font-size:40px;font-weight:500}.tx{flex:1;min-width:0}.sub{font-size:26px;color:var(--t2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.v{font-size:30px;color:var(--t2)}.chev{font-size:34px;color:var(--to)}
+.tog{width:76px;height:46px;border-radius:23px;background:var(--ok);position:relative}.tog:after{content:"";position:absolute;right:4px;top:4px;width:38px;height:38px;border-radius:50%;background:#fff}
+.tog.off{background:#39393D}.tog.off:after{right:auto;left:4px}
+.hdr{font-size:26px;font-weight:600;color:var(--t2);padding:14px 68px 8px}
+.ftr{font-size:26px;color:var(--to);padding:10px 68px 0}
+.gh{display:flex;align-items:center;gap:22px;margin:0 40px 18px}
+.cov{width:120px;height:90px;border-radius:14px;background:linear-gradient(135deg,#2f6fdc,#7fc3ff);flex-shrink:0;position:relative;overflow:hidden}
+.cov:after{content:attr(data-t);position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-weight:800;font-size:28px;color:#fff;letter-spacing:2px}
+.badge{display:inline-flex;align-items:center;gap:8px;height:40px;padding:0 16px;border-radius:20px;font-size:22px;font-weight:600}
+.dev{width:44px;height:44px;border-radius:12px;background:var(--sf2);display:flex;align-items:center;justify-content:center;flex-shrink:0}
+.dev svg{width:28px;height:28px}
+.toast{position:absolute;left:50%;transform:translateX(-50%);top:84px;background:#1C1C1FEE;border-radius:28px;padding:16px 28px;display:flex;align-items:center;gap:18px;font-size:30px;font-weight:600;box-shadow:0 8px 30px #000a;white-space:nowrap}
+.game{position:absolute;inset:0;background:radial-gradient(circle at 50% 40%,#3a74d8,#0d2350)}
+.game:before{content:"";position:absolute;left:0;right:0;bottom:0;height:180px;background:repeating-linear-gradient(90deg,#8ad 0 64px,#69b 64px 128px)}
+.big{font-size:64px;font-weight:700;letter-spacing:2px}
+</style></head><body>
+<h1>ตัวจำลอง: Brick OS หรือ RetroArch + อัปเดตแอป</h1>
+<p class="note">ค่าเริ่มต้น: ทุกเกมเปิดด้วย Brick OS · ระหว่างเล่นสลับไป RetroArch และกลับได้ (8–11) · ตั้งล่วงหน้าทีละเครื่องเกมหรือทีละเกมได้ (1–5) · แอปอัปเดตไปพร้อม Brick OS</p>
+<div class="grid" id="g"></div>
+<script>
+const I={
+wifi:'<svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round"><path d="M2 8.5a15 15 0 0 1 20 0"/><path d="M5.5 12a10 10 0 0 1 13 0"/><path d="M9 15.5a5 5 0 0 1 6 0"/><circle cx="12" cy="19" r="1" fill="#fff"/></svg>',
+plus:'<svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>',
+globe:'<svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3.5 3 14.5 0 18M12 3c-3 3.5-3 14.5 0 18"/></svg>',
+hash:'<svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round"><path d="M5 9h14M5 15h14M10 4 8 20M16 4l-2 16"/></svg>',
+near:'<svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="6" width="7" height="12" rx="2"/><rect x="14" y="6" width="7" height="12" rx="2"/><path d="M10.5 12h3"/></svg>',
+lock:'<svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>',
+user:'<svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="8" r="4"/><path d="M4 21c1-4 4.5-6 8-6s7 2 8 6"/></svg>',
+eye:'<svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>',
+pc:'<svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></svg>',
+phone:'<svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round"><rect x="7" y="2" width="10" height="20" rx="2"/><path d="M11 18h2"/></svg>',
+hand:'<svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round"><rect x="2" y="7" width="20" height="10" rx="5"/><path d="M7 10v4M5 12h4"/><circle cx="16" cy="11" r="1" fill="#fff"/><circle cx="18" cy="13" r="1" fill="#fff"/></svg>',
+check:'<svg viewBox="0 0 24 24" fill="none" stroke="#30D158" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12l5 5 9-10"/></svg>',
+warn:'<svg viewBox="0 0 24 24" fill="none" stroke="#FFD60A" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3 2 20h20z"/><path d="M12 10v4M12 17v.5"/></svg>'};
+const sb=n=>`<div class="sb"><span class="n">${n}</span><span class="r"><span style="width:32px;height:32px;display:inline-block">${I.wifi}</span><span>14:32</span><span style="display:flex;align-items:center;gap:8px">76% <span class="bat"><i></i></span></span></span></div>`;
+const cap=k=>k.length>1?`<span class="pill">${k}</span>`:`<span class="cap">${k}</span>`;
+const hb=(left,keys)=>`<div class="hb"><div>${left?`<span class="hk">${cap(left[0])}${left[1]}</span>`:''}</div><div class="g">${keys.map(([k,t])=>`<span class="hk">${cap(k)}${t}</span>`).join('')}</div></div>`;
+const sq=(ic,c)=>`<span class="sq" style="background:${c}">${I[ic]}</span>`;
+const row=(o)=>`<div class="row${o.f?' f':''}">${o.ic?sq(o.ic,o.c):''}<div class="tx"><div class="l">${o.l}</div>${o.s?`<div class="sub">${o.s}</div>`:''}</div>${o.v?`<span class="v">${o.v}</span>`:''}${o.t!==undefined?`<span class="tog${o.t?'':' off'}"></span>`:''}${o.ch?'<span class="chev">›</span>':''}</div>`;
+const gh=(extra='')=>`<div class="gh"><span class="cov" data-t="ICE"></span><div style="flex:1"><div style="font-size:44px;font-weight:700">Ice Climber</div><div style="font-size:30px;color:var(--t2)">Nintendo · คอร์ FCEUmm</div></div>${extra}</div>`;
+const badgeOk=`<span class="badge" style="background:#30D15822;color:#30D158">${I.check.replace('<svg','<svg width="24" height="24"')} เล่นข้ามเครื่องได้</span>`;
+const S=[];
+const add=(t,h)=>S.push([t,h]);
+const vrow=(o)=>`<div class="row${o.f?' f':''}">${o.ic?sq(o.ic,o.c):''}<div class="tx"><div class="l">${o.l}</div>${o.s?`<div class="sub">${o.s}</div>`:''}</div><span class="v">${o.f&&o.lr?'‹ ':''}${o.v}${o.f&&o.lr?' ›':''}</span>${o.ch?'<span class="chev">›</span>':''}</div>`;
+const pill=(t,c)=>`<span class="badge" style="height:34px;font-size:20px;padding:0 12px;background:${c}22;color:${c};margin-left:12px;vertical-align:middle">${t}</span>`;
+const cats=[['WiFi','#0A84FF'],['หน้าจอ','#5E5CE6'],['หน้าตา','#BF5AF2'],['หน้าแรกและเกม','#FF9F0A'],['ในเกม','#30D158'],['ระบบ','#8E8E93'],['อัปเดต','#0A84FF']];
+const left=(on)=>`<div style="position:absolute;left:24px;top:0;width:380px"><div style="background:var(--sf);border-radius:24px;padding:6px 0">${cats.map(([n,c])=>`<div style="height:84px;display:flex;align-items:center;gap:18px;padding:0 18px;margin:0 6px;border-radius:18px;${n===on?'background:#2C2C30':''}"><span class="sq" style="background:${c};width:50px;height:50px"></span><span style="font-size:34px;font-weight:${n===on?600:500};${n===on?'':'opacity:.7'}">${n}</span></div>`).join('')}</div></div>`;
+const right=(h)=>`<div style="position:absolute;left:428px;right:0;top:0"><style>.rc .card{margin:0 24px 0 0}.rc .hdr{padding-left:28px}.rc .ftr{padding-left:28px}</style><div class="rc">${h}</div></div>`;
+
+// 1 console list
+add('1. ตั้งค่าแยกเครื่อง (รายการเครื่องเกม)',`${sb('ตั้งค่า')}<div class="body"><div class="lt"><div class="s">ตั้งค่าแยกเครื่อง</div><div class="d">เครื่องที่มีเกม · ก–ฮ</div></div>
+<div class="card dim">${vrow({l:'Game Boy Advance',v:'Brick OS · gpSP',ch:1})}${vrow({l:'Nintendo',v:'Brick OS · FCEUmm',ch:1})}${vrow({l:'PlayStation',v:'Brick OS · PCSX',ch:1})}${vrow({l:'PSP',v:'PPSSPP',ch:1})}${vrow({l:'Super Nintendo',v:'RetroArch · Snes9x',ch:1,f:1})}</div></div>
+${hb(null,[['B','กลับ'],['A','เปิด']])}`);
+
+// 2 console page, Brick OS
+add('2. หน้าเครื่องเกม: ตัวจำลอง = Brick OS (ค่าเริ่มต้น)',`${sb('ตั้งค่า')}<div class="body"><div class="lt"><div class="s">Nintendo</div><div class="d">FCEUmm · มีผลตอนเปิดเกมครั้งถัดไป</div></div>
+<div class="card dim">${vrow({l:'ตัวจำลอง',v:'Brick OS',lr:1,f:1})}</div>
+<div class="ftr">Brick OS: เปิดเร็ว เมนูภาษาไทย สลับเกมได้ · RetroArch: ปรับแต่งละเอียด เล่นออนไลน์ข้ามเครื่อง</div>
+<div class="hdr">ภาพ</div>
+<div class="card dim">${vrow({l:'จานสี',v:'Default'})}${vrow({l:'ตัดขอบภาพ',v:'ปิด'})}</div></div>
+${hb(['← →','เปลี่ยน'],[['X','คืนค่าเดิม'],['B','กลับ'],['A','เลือก']])}`);
+
+// 3 value list
+const opt=(n,s,on,f)=>`<div class="row${f?' f':''}" style="height:104px"><div class="tx"><div class="l" style="font-size:38px">${n}</div><div class="sub">${s}</div></div>${on?`<span style="width:34px;height:34px">${I.check.replace('#30D158','#4A9BFF').replace('<svg','<svg width="34" height="34"')}</span>`:''}</div>`;
+add('3. เลือกตัวจำลอง (หน้าต่างค่า)',`${sb('ตั้งค่า')}<div class="body"><div class="lt" style="opacity:.25"><div class="s">Nintendo</div></div><div style="position:absolute;inset:0;background:#0009"></div>
+<div style="position:absolute;left:212px;top:80px;width:600px;background:var(--sf);border-radius:28px;padding:22px 0 18px"><div style="font-size:44px;font-weight:700;padding:0 28px 12px">ตัวจำลอง</div>
+<div style="padding:0 12px">${opt('Brick OS','แนะนำ · เปิดเร็ว เมนูไทย สลับเกม',1,0)}${opt('RetroArch 1.22.2','ปรับละเอียด shader · เล่นข้ามเครื่อง',0,1)}</div></div></div>
+${hb(null,[['B','ยกเลิก'],['A','เลือก']])}`);
+
+// 4 console page, RetroArch
+add('4. หน้าเครื่องเกม: ตัวจำลอง = RetroArch',`${sb('ตั้งค่า')}<div class="body"><div class="lt"><div class="s">Super Nintendo</div><div class="d">RetroArch 1.22.2 · Snes9x</div></div>
+<div class="card dim">${vrow({l:'ตัวจำลอง',v:'RetroArch',lr:1,f:1})}</div>
+<div class="card" style="margin-top:22px;padding:24px 28px;display:flex;gap:20px;align-items:center"><span class="pill" style="height:44px;font-size:22px">MENU</span><div style="font-size:30px;color:var(--t2);line-height:1.4">ตั้งค่าของ RetroArch ปรับในเกม<br>กด MENU แล้วเลือก Quick Menu › Options / Shaders</div></div>
+<div class="ftr" style="margin-top:6px">ปุ่มลัด เซฟ และหน้าสลับเกมของ Brick OS ยังใช้ได้ · กลับมาใช้ Brick OS ได้ทุกเมื่อ</div></div>
+${hb(['← →','เปลี่ยน'],[['B','กลับ'],['A','เลือก']])}`);
+
+// 5 per game
+add('5. ตั้งเฉพาะเกม (ตั้งค่าล่วงหน้า): ตัวเลือกเกม › ตัวเลือกการเปิด',`${sb('เกม')}<div class="body"><div class="lt"><div class="s">ตัวเลือกการเปิด</div><div class="d">Super Mario World</div></div>
+<div class="card dim">${vrow({l:'เปิดด้วย',v:'ตามเครื่อง (Brick OS)',lr:1,f:1})}</div>
+<div class="ftr">ตามเครื่อง · Brick OS · RetroArch — ตั้งที่นี่มีผลกับเกมนี้เกมเดียว</div></div>
+${hb(['← →','เปลี่ยน'],[['B','กลับ'],['A','เลือก']])}`);
+
+// 7 notes with app versions
+add('6. มีอัปเดต: บอกแอปที่เปลี่ยน',`${sb('ตั้งค่า')}<div class="body"><div class="lt"><div class="s">มีอัปเดต</div><div class="d">0.9.6 → 0.9.7</div></div>
+<div style="padding:0 40px;font-size:30px;line-height:1.5;color:var(--t2)"><div style="color:#fff;font-weight:700">แอปที่อัปเดต</div><div style="display:grid;grid-template-columns:32px 1fr">•<span>RetroArch 1.22.2 → <b style="color:#fff">1.23.0</b></span>•<span>คอร์ Snes9x, FCEUmm (ตรงกับ RetroArch 1.23.0)</span></div><div style="height:16px"></div><div style="color:#fff;font-weight:700">เล่นกับเพื่อน</div><div style="display:grid;grid-template-columns:32px 1fr">•<span>เล่นกับ PC และมือถือที่ใช้ RetroArch 1.23.0 ได้</span></div></div></div>
+${hb(null,[['B','ยกเลิก'],['A','ติดตั้ง']])}`);
+
+// 8 advanced
+add('7. คอร์ (ขั้นสูง)',`${sb('ตั้งค่า')}<div class="body"><div class="lt"><div class="s">คอร์</div><div class="d">48 ตัว · ตรงกับ RetroArch 1.22.2</div></div>
+<div class="card dim">${row({l:'ให้ RetroArch อัปเดตคอร์เอง',t:0,f:1})}</div>
+<div class="ftr" style="color:#FFD60A">ถ้าเปิด คอร์อาจไม่ตรงกับเพื่อน แล้วเล่นออนไลน์ด้วยกันไม่ได้ · ปิดไว้ = อัปเดตพร้อม Brick OS</div>
+<div class="hdr">คอร์ที่ใช้อยู่</div>
+<div class="card dim">${vrow({l:'FCEUmm',v:'5cd4a43'})}${vrow({l:'Snes9x',v:'1.63'})}</div></div>
+${hb(null,[['B','กลับ'],['A','เปิด/ปิด']])}`);
+
+// ---- switching while a game is open ----
+I.play='<svg viewBox="0 0 24 24" fill="#fff"><path d="M8 5v14l11-7z"/></svg>';
+I.save='<svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linejoin="round"><path d="M5 3h11l3 3v15H5z"/><path d="M8 3v6h8V3M8 21v-7h8v7"/></svg>';
+I.load='<svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round"><path d="M4 12a8 8 0 1 0 2.5-5.8"/><path d="M4 4v5h5"/></svg>';
+I.gear='<svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M5 19l2-2M17 7l2-2"/></svg>';
+I.swap='<svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8h14l-4-4M20 16H6l4 4"/></svg>';
+I.power='<svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round"><path d="M12 3v9"/><path d="M6.3 7a8 8 0 1 0 11.4 0"/></svg>';
+const blur=`<div style="position:absolute;inset:0;background:radial-gradient(circle at 50% 40%,#3a74d8,#0d2350);opacity:.28"></div>`;
+const frame=`<div style="width:552px;height:414px;border-radius:24px;background:radial-gradient(circle at 50% 40%,#3a74d8,#0d2350);position:relative;overflow:hidden"><div style="position:absolute;left:0;right:0;bottom:0;height:100px;background:repeating-linear-gradient(90deg,#8ad 0 36px,#69b 36px 72px)"></div></div>`;
+const gm=(foc)=>[['play','#30D158','เล่นต่อ'],['save','#0A84FF','บันทึก'],['load','#5E5CE6','โหลด'],['gear','#8E8E93','ตัวเลือก'],['swap','#FF9F0A','เปิดใน RetroArch'],['power','#FF453A','ออกจากเกม']].map(([i,c,n])=>`<div class="row${n===foc?' f':''}" style="height:84px;gap:18px;padding:0 14px">${sq(i,c)}<div class="l" style="font-size:34px;${n==='ออกจากเกม'&&n!==foc?'color:#FF453A':''}">${n}</div></div>`).join('');
+add('8. เมนูในเกม (Brick OS): แถวใหม่ "เปิดใน RetroArch"',`${blur}${sb('Super Mario World')}<div class="body"><div class="card dim" style="position:absolute;left:24px;top:0;width:380px;margin:0;padding:6px">${gm('เปิดใน RetroArch')}</div>
+<div style="position:absolute;left:440px;top:0">${frame}<div style="font-size:34px;font-weight:700;margin-top:14px">ต่อจากตรงนี้ใน RetroArch</div><div style="font-size:30px;color:var(--t2)">ปรับ shader และตั้งค่าละเอียด · เล่นออนไลน์ข้ามเครื่อง</div></div></div>
+${hb(null,[['B','เล่นต่อ'],['A','เลือก']])}`);
+
+add('9. ยืนยันการสลับ',`${blur}${sb('Super Mario World')}<div class="body"><div style="position:absolute;inset:0;background:#0008"></div>
+<div style="position:absolute;left:182px;top:70px;width:660px;background:var(--sf);border-radius:28px;padding:34px 36px;text-align:center"><span style="display:inline-flex;width:88px;height:88px;border-radius:50%;background:#FF9F0A;align-items:center;justify-content:center"><span style="width:52px;height:52px">${I.swap}</span></span>
+<div style="font-size:40px;font-weight:700;margin-top:16px">สลับไป RetroArch?</div><div style="font-size:30px;color:var(--t2);margin-top:10px;line-height:1.4">เกมจะบันทึกจุดนี้ไว้ แล้วเปิดใหม่ใน RetroArch ต่อจากตรงนี้ทันที</div></div></div>
+${hb(null,[['X','ใช้กับเกมนี้เสมอ'],['B','ยกเลิก'],['A','สลับครั้งนี้']])}`);
+
+add('10. ระหว่างสลับ (~2 วินาที)',`<div class="body" style="display:flex;flex-direction:column;align-items:center;justify-content:center"><div style="width:300px;height:225px;border-radius:24px;background:linear-gradient(135deg,#d33,#fb3);display:flex;align-items:center;justify-content:center;font-size:44px;font-weight:800">SMW</div>
+<div style="font-size:40px;font-weight:700;margin-top:30px">กำลังเปิดใน RetroArch…</div><div style="display:flex;gap:14px;margin-top:22px"><i style="width:16px;height:16px;border-radius:50%;background:#fff"></i><i style="width:16px;height:16px;border-radius:50%;background:#fff;opacity:.5"></i><i style="width:16px;height:16px;border-radius:50%;background:#fff;opacity:.25"></i></div></div>`);
+
+const tile=(t,s,on,f,c)=>`<div style="background:var(--sf);border-radius:28px;padding:22px;display:flex;flex-direction:column;gap:14px;${f?'box-shadow:0 0 0 4px #F2F2F7':''}"><span style="width:80px;height:80px;border-radius:50%;background:${on?'#F2F2F7':c||'#2C2C30'};display:flex;align-items:center;justify-content:center"><span style="width:44px;height:44px">${I.swap}</span></span><div style="font-size:30px;font-weight:600">${t}</div><div style="font-size:24px;color:var(--t2)">${s}</div></div>`;
+add('11. เล่นใน RetroArch: ปุ่ม HOME › "กลับไป Brick OS"',`<div class="body"><div class="game"></div><div style="position:absolute;inset:0;background:#000d"></div>
+<div style="position:absolute;left:40px;right:40px;top:40px;display:grid;grid-template-columns:repeat(3,1fr);gap:20px">${tile('กลับไป Brick OS','ต่อจากจุดนี้ เมนูไทย',0,1,'#FF9F0A')}<div style="background:var(--sf);border-radius:28px;padding:22px;grid-column:span 2"><div style="font-size:26px;color:var(--t2)">ความสว่าง</div><div style="height:14px;border-radius:7px;background:#3A3A3E;margin-top:20px"><div style="width:60%;height:100%;border-radius:7px;background:#F2F2F7"></div></div><div style="font-size:26px;color:var(--t2);margin-top:34px">ใน RetroArch กด MENU = เมนูของ RetroArch</div></div></div></div>
+${hb(null,[['B','ปิด'],['A','เลือก']])}`);
+document.getElementById('g').innerHTML=S.map(([t,h])=>`<div class="cell"><b>${t}</b><div class="wrap"><div class="scr">${h}</div></div></div>`).join('');
+</script></body></html>

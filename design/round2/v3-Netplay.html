@@ -1,0 +1,124 @@
+<!doctype html><html lang="th"><head><meta charset="utf-8"><title>Netplay</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=IBM+Plex+Sans+Thai:wght@400;500;600;700&display=swap">
+<style>
+:root{--bg:#000;--sf:#1C1C1F;--sf2:#2C2C30;--t:#FFF;--t2:#B4B4BA;--to:#6E6E73;--p:#4A9BFF;--ok:#30D158;--warn:#FFD60A;--dg:#FF453A;--fc:#F2F2F7;--onf:#0B0B0D}
+body{margin:0;background:#2a2a2e;font-family:Inter,'IBM Plex Sans Thai',sans-serif;color:#fff;padding:24px}
+h1{font-size:22px;margin:0 0 6px}p.note{color:#bbb;font-size:15px;margin:0 0 18px;max-width:1100px;line-height:1.5}
+.grid{display:flex;flex-wrap:wrap;gap:28px}
+.cell{width:512px}.cell b{display:block;font-size:15px;margin:0 0 8px}
+.wrap{width:512px;height:384px;overflow:hidden;border-radius:10px;box-shadow:0 4px 20px #0008}
+.scr{width:1024px;height:768px;transform:scale(.5);transform-origin:0 0;background:var(--bg);position:relative;overflow:hidden;line-height:1.25;display:flex;flex-direction:column}
+.sb{height:64px;flex-shrink:0;padding:0 32px;display:flex;align-items:center;justify-content:space-between}
+.sb .n{font-size:30px;font-weight:600}.sb .r{display:flex;align-items:center;gap:22px;font-size:30px;font-weight:600}
+.bat{width:46px;height:24px;box-sizing:border-box;border:3px solid #fff;border-radius:7px;padding:3px;position:relative;display:inline-block}.bat i{display:block;width:26px;height:100%;background:#fff;border-radius:2px}.bat:after{content:"";position:absolute;right:-8px;top:5px;width:4px;height:8px;background:#fff;border-radius:0 2px 2px 0}
+.body{flex:1;position:relative;overflow:hidden}
+.hb{height:64px;flex-shrink:0;padding:0 32px;display:flex;align-items:center;justify-content:space-between}
+.hb .g{display:flex;gap:36px}.hk{display:flex;align-items:center;gap:12px;font-size:30px;color:var(--t2)}
+.cap{width:40px;height:40px;border-radius:50%;background:var(--fc);color:var(--onf);font-size:24px;font-weight:700;display:flex;align-items:center;justify-content:center}
+.pill{height:40px;padding:0 14px;border-radius:20px;background:var(--fc);color:var(--onf);font-size:20px;font-weight:700;display:flex;align-items:center}
+.lt{padding:4px 40px 12px}.lt .s{font-size:56px;font-weight:700;letter-spacing:-.5px}.lt .d{font-size:30px;color:var(--t2)}
+.card{background:var(--sf);border-radius:24px;margin:0 40px}
+.row{height:96px;display:flex;align-items:center;padding:0 24px;gap:22px;position:relative}
+.row+.row:before{content:"";position:absolute;top:0;left:102px;right:0;height:1px;background:#38383A}
+.row.f{background:var(--fc);border-radius:20px;transform:scale(1.04);z-index:2}.row.f:before,.row.f+.row:before{display:none}
+.row.f .l{color:var(--onf);font-weight:600}.row.f .v,.row.f .sub{color:#3A3A3C}
+.card.dim .row:not(.f){opacity:.6}
+.sq{width:56px;height:56px;border-radius:15px;display:flex;align-items:center;justify-content:center;flex-shrink:0}
+.sq svg{width:36px;height:36px}
+.l{font-size:40px;font-weight:500}.tx{flex:1;min-width:0}.sub{font-size:26px;color:var(--t2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.v{font-size:30px;color:var(--t2)}.chev{font-size:34px;color:var(--to)}
+.tog{width:76px;height:46px;border-radius:23px;background:var(--ok);position:relative}.tog:after{content:"";position:absolute;right:4px;top:4px;width:38px;height:38px;border-radius:50%;background:#fff}
+.tog.off{background:#39393D}.tog.off:after{right:auto;left:4px}
+.hdr{font-size:26px;font-weight:600;color:var(--t2);padding:14px 68px 8px}
+.ftr{font-size:26px;color:var(--to);padding:10px 68px 0}
+.gh{display:flex;align-items:center;gap:22px;margin:0 40px 18px}
+.cov{width:120px;height:90px;border-radius:14px;background:linear-gradient(135deg,#2f6fdc,#7fc3ff);flex-shrink:0;position:relative;overflow:hidden}
+.cov:after{content:attr(data-t);position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-weight:800;font-size:28px;color:#fff;letter-spacing:2px}
+.badge{display:inline-flex;align-items:center;gap:8px;height:40px;padding:0 16px;border-radius:20px;font-size:22px;font-weight:600}
+.dev{width:44px;height:44px;border-radius:12px;background:var(--sf2);display:flex;align-items:center;justify-content:center;flex-shrink:0}
+.dev svg{width:28px;height:28px}
+.toast{position:absolute;left:50%;transform:translateX(-50%);top:84px;background:#1C1C1FEE;border-radius:28px;padding:16px 28px;display:flex;align-items:center;gap:18px;font-size:30px;font-weight:600;box-shadow:0 8px 30px #000a;white-space:nowrap}
+.game{position:absolute;inset:0;background:radial-gradient(circle at 50% 40%,#3a74d8,#0d2350)}
+.game:before{content:"";position:absolute;left:0;right:0;bottom:0;height:180px;background:repeating-linear-gradient(90deg,#8ad 0 64px,#69b 64px 128px)}
+.big{font-size:64px;font-weight:700;letter-spacing:2px}
+</style></head><body>
+<h1>เล่นกับเพื่อน v3 — ข้ามเครื่อง (RetroArch)</h1>
+<p class="note">เปิดจาก ตัวเลือกเกม › เล่นกับเพื่อน (เดิม) · หน้าทั้งหมดใช้ชิ้นส่วนกลาง (แถบบน, กลุ่ม iOS, แถบปุ่ม) · เบื้องหลังเปิด RetroArch ให้เอง ผู้ใช้ไม่ต้องเห็นเมนู RetroArch</p>
+<div class="grid" id="g"></div>
+<script>
+const I={
+wifi:'<svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round"><path d="M2 8.5a15 15 0 0 1 20 0"/><path d="M5.5 12a10 10 0 0 1 13 0"/><path d="M9 15.5a5 5 0 0 1 6 0"/><circle cx="12" cy="19" r="1" fill="#fff"/></svg>',
+plus:'<svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>',
+globe:'<svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3.5 3 14.5 0 18M12 3c-3 3.5-3 14.5 0 18"/></svg>',
+hash:'<svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round"><path d="M5 9h14M5 15h14M10 4 8 20M16 4l-2 16"/></svg>',
+near:'<svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="6" width="7" height="12" rx="2"/><rect x="14" y="6" width="7" height="12" rx="2"/><path d="M10.5 12h3"/></svg>',
+lock:'<svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>',
+user:'<svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="8" r="4"/><path d="M4 21c1-4 4.5-6 8-6s7 2 8 6"/></svg>',
+eye:'<svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>',
+pc:'<svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></svg>',
+phone:'<svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round"><rect x="7" y="2" width="10" height="20" rx="2"/><path d="M11 18h2"/></svg>',
+hand:'<svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round"><rect x="2" y="7" width="20" height="10" rx="5"/><path d="M7 10v4M5 12h4"/><circle cx="16" cy="11" r="1" fill="#fff"/><circle cx="18" cy="13" r="1" fill="#fff"/></svg>',
+check:'<svg viewBox="0 0 24 24" fill="none" stroke="#30D158" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12l5 5 9-10"/></svg>',
+warn:'<svg viewBox="0 0 24 24" fill="none" stroke="#FFD60A" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3 2 20h20z"/><path d="M12 10v4M12 17v.5"/></svg>'};
+const sb=n=>`<div class="sb"><span class="n">${n}</span><span class="r"><span style="width:32px;height:32px;display:inline-block">${I.wifi}</span><span>14:32</span><span style="display:flex;align-items:center;gap:8px">76% <span class="bat"><i></i></span></span></span></div>`;
+const cap=k=>k.length>1?`<span class="pill">${k}</span>`:`<span class="cap">${k}</span>`;
+const hb=(left,keys)=>`<div class="hb"><div>${left?`<span class="hk">${cap(left[0])}${left[1]}</span>`:''}</div><div class="g">${keys.map(([k,t])=>`<span class="hk">${cap(k)}${t}</span>`).join('')}</div></div>`;
+const sq=(ic,c)=>`<span class="sq" style="background:${c}">${I[ic]}</span>`;
+const row=(o)=>`<div class="row${o.f?' f':''}">${o.ic?sq(o.ic,o.c):''}<div class="tx"><div class="l">${o.l}</div>${o.s?`<div class="sub">${o.s}</div>`:''}</div>${o.v?`<span class="v">${o.v}</span>`:''}${o.t!==undefined?`<span class="tog${o.t?'':' off'}"></span>`:''}${o.ch?'<span class="chev">›</span>':''}</div>`;
+const gh=(extra='')=>`<div class="gh"><span class="cov" data-t="ICE"></span><div style="flex:1"><div style="font-size:44px;font-weight:700">Ice Climber</div><div style="font-size:30px;color:var(--t2)">Nintendo · คอร์ FCEUmm</div></div>${extra}</div>`;
+const badgeOk=`<span class="badge" style="background:#30D15822;color:#30D158">${I.check.replace('<svg','<svg width="24" height="24"')} เล่นข้ามเครื่องได้</span>`;
+const S=[];
+const add=(t,h)=>S.push([t,h]);
+
+// 1 start
+add('1. เล่นกับเพื่อน (จุดเริ่ม)',`${sb('เล่นด้วยกัน')}<div class="body"><div class="lt"><div class="s">เล่นกับเพื่อน</div></div>${gh(badgeOk)}
+<div class="card dim">${row({ic:'plus',c:'#4A9BFF',l:'สร้างห้อง',s:'เพื่อนเข้าได้จาก PC มือถือ หรือเครื่องอื่น',ch:1,f:1})}${row({ic:'globe',c:'#30D158',l:'หาห้องออนไลน์',s:'ห้องที่เล่นเกมนี้อยู่ตอนนี้',v:'3 ห้อง',ch:1})}${row({ic:'hash',c:'#BF5AF2',l:'ใส่ที่อยู่ห้อง',s:'IP หรือรหัสที่เพื่อนส่งมา',ch:1})}${row({ic:'near',c:'#FF9F0A',l:'กับ Brick ใกล้ ๆ',s:'สาย USB-C / ฮอตสปอต (แบบเดิม)',ch:1})}</div></div>
+${hb(null,[['B','กลับ'],['A','เลือก']])}`);
+
+// 2 create room
+add('2. สร้างห้อง',`${sb('เล่นด้วยกัน')}<div class="body"><div class="lt"><div class="s">สร้างห้อง</div><div class="d">Ice Climber</div></div>
+<div class="card dim">${row({ic:'eye',c:'#30D158',l:'ให้คนอื่นเห็นห้อง',s:'ขึ้นในรายการห้องของ RetroArch',t:1,f:1})}${row({ic:'lock',c:'#8E8E93',l:'รหัสผ่าน',v:'ไม่มี',ch:1})}${row({ic:'user',c:'#4A9BFF',l:'ชื่อในห้อง',v:'MyBrick',ch:1})}</div>
+<div class="ftr">เน็ตต่างวงกันก็เล่นได้ ระบบส่งผ่านเซิร์ฟเวอร์กลางให้เอง</div>
+<div style="margin:26px 40px 0;height:88px;border-radius:24px;background:var(--p);display:flex;align-items:center;justify-content:center;font-size:40px;font-weight:600">เปิดห้อง</div></div>
+${hb(['START','เปิดห้อง'],[['B','กลับ'],['A','เปลี่ยน']])}`);
+
+// 3 waiting
+add('3. รอเพื่อน (เปิดห้องแล้ว)',`${sb('เล่นด้วยกัน')}<div class="body"><div class="lt"><div class="s">รอเพื่อนเข้าห้อง</div><div class="d">Ice Climber · ห้องสาธารณะ</div></div>
+<div class="card" style="padding:26px 32px;display:flex;gap:34px;align-items:center"><div style="flex:1"><div style="font-size:26px;color:var(--t2)">บอกเพื่อน: เปิด RetroArch › Netplay › หาห้องชื่อ</div><div class="big" style="margin-top:6px">MyBrick</div><div style="font-size:26px;color:var(--t2);margin-top:12px">หรือใส่ที่อยู่ <span style="color:#fff;font-weight:600">192.168.1.42</span> (WiFi เดียวกัน)</div></div></div>
+<div class="hdr">ผู้เล่น 1/2</div>
+<div class="card">${row({ic:'hand',c:'#4A9BFF',l:'MyBrick (คุณ)',s:'ผู้เล่น 1',v:'Brick'})}<div class="row"><span class="sq" style="background:#2C2C30"><span style="width:28px;height:28px;border:4px solid #6E6E73;border-top-color:#fff;border-radius:50%;display:block"></span></span><div class="tx"><div class="l" style="color:var(--t2)">รอผู้เล่น 2…</div></div></div></div>
+<div class="ftr">เพื่อนต้องมีเกมไฟล์เดียวกันและใช้คอร์ FCEUmm</div></div>
+${hb(['START','เริ่มเลย'],[['B','ปิดห้อง']])}`);
+
+// 4 lobby
+const lob=(o)=>`<div class="row${o.f?' f':''}" style="${o.off?'opacity:.45':''}"><span class="dev">${I[o.d]}</span><div class="tx"><div class="l" style="font-size:36px">${o.n}</div><div class="sub">${o.s}</div></div>${o.v?`<span class="v" style="${o.vc?'color:'+o.vc:''}">${o.v}</span>`:''}</div>`;
+add('4. หาห้องออนไลน์',`${sb('เล่นด้วยกัน')}<div class="body"><div class="lt"><div class="s">หาห้องออนไลน์</div><div class="d">Ice Climber · 3 ห้อง</div></div>
+<div class="hdr" style="padding-top:0">เข้าได้</div>
+<div class="card dim">${lob({d:'pc',n:'Tonkla',s:'Windows · 1/2 คน · ไทย',v:'38 ms',vc:'#30D158',f:1})}${lob({d:'phone',n:'Mint_iPhone',s:'iOS · 1/2 คน · ไทย · มีรหัส',v:'72 ms',vc:'#FFD60A'})}</div>
+<div class="hdr">เข้าไม่ได้</div>
+<div class="card">${lob({d:'pc',n:'kenji_pc',s:'คอร์คนละเวอร์ชัน · ญี่ปุ่น',v:'',off:1})}</div></div>
+${hb(['L1/R1','เกมนี้ / ทุกเกม'],[['Y','รีเฟรช'],['B','กลับ'],['A','เข้าห้อง']])}`);
+
+// 5 address
+add('5. ใส่ที่อยู่ห้อง',`${sb('เล่นด้วยกัน')}<div class="body"><div class="lt"><div class="s">ใส่ที่อยู่ห้อง</div><div class="d">IP ของเพื่อน (WiFi เดียวกัน หรือเปิดพอร์ตแล้ว)</div></div>
+<div style="padding:0 40px"><div style="height:80px;border-radius:20px;background:#1C1C1F;display:flex;align-items:center;padding:0 24px;font-size:40px;font-weight:500">192.168.1.5<span style="width:3px;height:44px;background:#4A9BFF;margin-left:2px"></span></div>
+<div style="font-size:26px;color:var(--to);margin-top:10px">ใช้ล่าสุด: 192.168.1.5 · 10.0.0.7</div></div>
+<div style="position:absolute;left:0;right:0;bottom:0;background:#121214;border-top:1px solid #1C1C1E;padding:16px 24px 14px;display:grid;grid-template-columns:repeat(4,1fr);gap:8px">${['1','2','3','⌫','4','5','6','.','7','8','9',':','','0','',' เข้าห้อง'].map((k,i)=>`<span style="height:62px;border-radius:14px;background:${k==='5'?'#F2F2F7':k===' เข้าห้อง'?'#4A9BFF':k?'#2C2C30':'transparent'};color:${k==='5'?'#0B0B0D':'#fff'};display:flex;align-items:center;justify-content:center;font-size:34px;font-weight:${k==='5'?600:500};${k==='5'?'transform:scale(1.08)':''}">${k}</span>`).join('')}</div></div>
+${hb(['START','เข้าห้อง'],[['Y','ลบ'],['B','กลับ'],['A','พิมพ์']])}`);
+
+// 6 in game toast
+add('6. ในเกม: เพื่อนเข้ามาแล้ว',`<div class="body"><div class="game"></div><div class="toast">${I.pc.replace('<svg','<svg width="34" height="34"')} Tonkla เข้าห้องแล้ว · ผู้เล่น 2 <span style="color:#30D158;font-size:26px">38 ms</span></div></div>`);
+
+// 7 not compatible
+add('7. เข้าไม่ได้ (บอกเหตุผล + ทางแก้)',`${sb('เล่นด้วยกัน')}<div class="body"><div style="display:flex;flex-direction:column;align-items:center;text-align:center;padding:40px 80px 0"><span style="width:96px;height:96px">${I.warn}</span><div style="font-size:48px;font-weight:700;margin-top:18px">คอร์ของเพื่อนคนละเวอร์ชัน</div><div style="font-size:30px;color:var(--t2);margin-top:14px;line-height:1.45">ถ้าเล่นต่อ เกมสองเครื่องจะเพี้ยนไม่ตรงกัน<br>ให้เพื่อนอัปเดตคอร์ FCEUmm ใน RetroArch<br>(Online Updater › Update Installed Cores)</div></div>
+<div class="card dim" style="margin-top:28px">${row({l:'กลับไปหาห้องอื่น',f:1})}${row({l:'ลองเข้าอยู่ดี',s:'อาจเพี้ยนกลางเกม'})}</div></div>
+${hb(null,[['B','กลับ'],['A','เลือก']])}`);
+
+// 8 not supported console
+add('8. เครื่องที่เล่นข้ามไม่ได้ (N64 / PSP / DS)',`${sb('เล่นด้วยกัน')}<div class="body"><div class="lt"><div class="s">เล่นกับเพื่อน</div></div><div class="gh"><span class="cov" data-t="MK64" style="background:linear-gradient(135deg,#7a1f1f,#e05a2a)"></span><div style="flex:1"><div style="font-size:44px;font-weight:700">Mario Kart 64</div><div style="font-size:30px;color:var(--t2)">Nintendo 64</div></div><span class="badge" style="background:#FFD60A22;color:#FFD60A">เฉพาะ Brick</span></div>
+<div class="card dim">${row({ic:'near',c:'#FF9F0A',l:'กับ Brick ใกล้ ๆ',s:'สาย USB-C / ฮอตสปอต',ch:1,f:1})}</div>
+<div class="ftr">เครื่องนี้เล่นกับ PC หรือมือถือไม่ได้ เพราะจำลองบนชิปต่างกันแล้วเกมไม่ตรงกัน</div></div>
+${hb(null,[['B','กลับ'],['A','เลือก']])}`);
+
+document.getElementById('g').innerHTML=S.map(([t,h])=>`<div class="cell"><b>${t}</b><div class="wrap"><div class="scr">${h}</div></div></div>`).join('');
+</script></body></html>
