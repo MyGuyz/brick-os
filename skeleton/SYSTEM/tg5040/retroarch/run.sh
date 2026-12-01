@@ -47,13 +47,15 @@ export HOME="$CFG_DIR"
 export SDL_GAMECONTROLLERCONFIG="030000005e0400008e02000014010000,TRIMUI Player1,a:b1,b:b0,back:b6,dpdown:h0.4,dpleft:h0.8,dpright:h0.2,dpup:h0.1,guide:b8,leftshoulder:b4,leftstick:b9,lefttrigger:a2,leftx:a0,lefty:a1,rightshoulder:b5,rightstick:b10,righttrigger:a5,rightx:a3,righty:a4,start:b7,x:b3,y:b2,platform:Linux,"
 mkdir -p "$LOGS_PATH"
 echo "$CORE|$ROM" > /tmp/ra_running
-# the power button sleeps / powers off as in the other emulator apps (PSP.pak): the system's sleepmon.elf
+# the power button: sleepmon.elf (as PSP.pak), told to sleep the way Brick OS does (screen off, RetroArch paused,
+# deep sleep after the Settings timeout) instead of going straight to deep sleep, which rebooted the Brick
 cleanup() {
 	killall sleepmon.elf 2>/dev/null
-	rm -f /tmp/stay_awake /tmp/ra_running
+	rm -f /tmp/stay_awake /tmp/ra_running /tmp/sleepmon_freeze
 }
 trap cleanup EXIT INT TERM HUP QUIT
 echo 1 > /tmp/stay_awake
+echo retroarch > /tmp/sleepmon_freeze
 sleepmon.elf &
 "$RA_DIR/retroarch" -c "$CFG_DIR/retroarch.cfg" --appendconfig "$RA_DIR/brick.cfg|$PATHS" \
 	-L "$CORE" "$ROM" "$@" > "$LOGS_PATH/retroarch.txt" 2>&1

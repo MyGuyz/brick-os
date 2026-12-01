@@ -153,7 +153,66 @@ static void set_screen_off(int off) {
 	}
 }
 
+// ---- Brick OS sleep for an app that doesn't sleep itself (RetroArch; DESIGN 7.11) ----
+// While FREEZE_FLAG holds a process name, a tap sleeps the way Brick OS's own apps do (api.c PWR_enterSleep):
+// screen off, sound muted, the app, keymon and audiomon stopped (SIGSTOP) so nothing draws or plays; a second tap
+// wakes. After the Settings suspend timeout (suspendTimeout= in minuisettings.txt, default 30 s) it goes on into
+// deep sleep. Going straight to deep sleep while RetroArch was drawing rebooted the Brick (user, 2026-12-01).
+#define FREEZE_FLAG "/tmp/sleepmon_freeze"
+static int frozen = 0;
+static uint32_t frozen_since = 0;
+static char frozen_app[64];
+static int freeze_wanted(void) {
+	FILE* f = fopen(FREEZE_FLAG, "r");
+	if (!f)
+		return 0;
+	frozen_app[0] = 0;
+	if (!fgets(frozen_app, sizeof(frozen_app), f))
+		frozen_app[0] = 0;
+	fclose(f);
+	frozen_app[strcspn(frozen_app, " \t\r\n;&|`$")] = 0;
+	return frozen_app[0] != 0;
+}
+static uint32_t suspend_timeout_ms(void) {
+	int secs = 30;
+	FILE* f = fopen("/mnt/SDCARD/.userdata/shared/minuisettings.txt", "r");
+	if (f) {
+		char line[128];
+		while (fgets(line, sizeof(line), f))
+			if (sscanf(line, "suspendTimeout=%d", &secs) == 1)
+				break;
+		fclose(f);
+	}
+	return secs > 0 ? (uint32_t)secs * 1000 : 0; // 0: never deep sleep
+}
+static void freeze(int on) {
+	char cmd[160];
+	if (on) {
+		int raw = scaleBrightness(GetBrightness());
+		for (int i = 7; i > 0 && raw > 0; i--) { // the picture dims to black, as Brick OS does
+			SetRawBrightness(raw * i / 8);
+			usleep(25000);
+		}
+		SetRawBrightness(0);
+		SetRawVolume(0);
+		snprintf(cmd, sizeof(cmd), "killall -STOP %s keymon.elf audiomon.elf 2>/dev/null", frozen_app);
+		(void)system(cmd);
+		cap_cpu(1);
+		frozen = 1;
+		frozen_since = now_ms();
+	} else {
+		cap_cpu(0);
+		snprintf(cmd, sizeof(cmd), "killall -CONT keymon.elf audiomon.elf %s 2>/dev/null", frozen_app);
+		(void)system(cmd);
+		SetBrightness(GetBrightness());
+		SetVolume(GetVolume());
+		frozen = 0;
+	}
+}
+
 static void do_poweroff(void) {
+	if (frozen)
+		freeze(0);
 	(void)system("musicplayerctl.elf shutdown >/dev/null 2>&1");
 	// Signal the main loop to poweroff
 	FILE* f = fopen("/tmp/poweroff", "w");
@@ -262,7 +321,10 @@ int main(int argc, char* argv[]) {
 					}
 				} else if (input_ev.value == 0) {
 					// Release
-					if (power_held && power_pressed_at &&
+					if (power_held && power_pressed_at && now - power_pressed_at < POWEROFF_HOLD_MS &&
+						(frozen || freeze_wanted())) {
+						freeze(!frozen); // RetroArch: Brick OS's sleep, a second tap wakes
+					} else if (power_held && power_pressed_at &&
 						now - power_pressed_at < POWEROFF_HOLD_MS &&
 						(screen_off || access(MEDIA_FLAG, F_OK) == 0)) {
 						set_screen_off(!screen_off); // tap toggles the screen while media plays
@@ -295,6 +357,17 @@ int main(int argc, char* argv[]) {
 			else if (now - media_idle_since >= SCREEN_OFF_IDLE_SLEEP_MS) {
 				set_screen_off(0);
 				do_suspend();
+				resume_at = then = now_ms();
+				continue;
+			}
+		}
+
+		// Frozen past the Settings timeout: deep sleep, then wake the app
+		if (frozen) {
+			uint32_t limit = suspend_timeout_ms();
+			if (limit && now - frozen_since >= limit) {
+				do_suspend();
+				freeze(0);
 				resume_at = then = now_ms();
 				continue;
 			}
