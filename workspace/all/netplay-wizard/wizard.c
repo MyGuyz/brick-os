@@ -35,11 +35,13 @@
 #include "wifi_direct.h"
 #include "wizard.h"
 #include "wiz_modes.h"
+#include "wizard_ra.h"
 
 // How long a terminal message stays up before the process exits (ms).
 #define WIZ_MESSAGE_MS 1000
 
-typedef enum { ST_ROLE,
+typedef enum { ST_START, // เล่นกับเพื่อน and the online rooms (wizard_ra.c)
+			   ST_ROLE,
 			   ST_MODE,
 			   ST_NETSETUP,
 			   ST_RENDEZVOUS,
@@ -104,6 +106,8 @@ static int parse_args(int argc, char** argv, WizArgs* a) {
 			a->serve_dir = argv[++i];
 		} else if (strcmp(arg, "--fetch-to") == 0 && has_value) {
 			a->fetch_to = argv[++i];
+		} else if (strcmp(arg, "--rom") == 0 && has_value) {
+			a->rom = argv[++i];
 		} else if (strcmp(arg, "--session-file") == 0 && has_value) {
 			a->session_path = argv[++i];
 		} else if (strcmp(arg, "--caps") == 0 && has_value) {
@@ -826,14 +830,14 @@ static void render_role_menu(const char* game) {
 	GFX_clear(wiz_screen);
 	ListView* v = &wiz_menu_view;
 	v->title = "Play together";
-	v->bos_title = I18N_text("Play together");
+	v->bos_title = I18N_text("With a Brick nearby"); // under เล่นกับเพื่อน now (DESIGN 7.10): B goes back to it
 	v->bos_sub = game;
 	v->font = font.large;
 	v->count = WIZ_ROLE_ITEMS;
 	v->get_row = wiz_menu_get_row;
 	v->ctx = (void*)role_items;
 	v->list_id = (const void*)role_items;
-	v->hint_pairs = (char*[]){"B", "CANCEL", "A", "SELECT", NULL};
+	v->hint_pairs = (char*[]){"B", "BACK", "A", "SELECT", NULL};
 	UI_listViewRender(v, wiz_screen);
 	GFX_flip(wiz_screen);
 }
@@ -957,7 +961,7 @@ int main(int argc, char* argv[]) {
 	WizSession session;
 	memset(&session, 0, sizeof(session));
 
-	WizState state = ST_ROLE;
+	WizState state = ST_START;
 	int role_selected = 0;
 	int mode_selected = 0;
 	// Anything that is not a completed session (including a signal) means
@@ -981,6 +985,23 @@ int main(int argc, char* argv[]) {
 			dirty = true;
 
 		switch (state) {
+		case ST_START: { // DESIGN 7.10: the first page; its own loop
+			bool to_role = false;
+			int rc = WizRA_run(&args, &to_role);
+			if (rc == 1) { // RetroArch takes the game (netplay-prelaunch.sh reads /tmp/netplay_ra)
+				exit_code = 0;
+				app_quit = true;
+			} else if (to_role) {
+				state = ST_ROLE;
+				UI_listViewReset(&wiz_menu_view, WIZ_ROLE_ITEMS, role_items);
+				wiz_menu_view.selected = role_selected;
+			} else {
+				exit_code = 1;
+				app_quit = true;
+			}
+			dirty = true;
+			break;
+		}
 		case ST_ROLE: {
 			ListViewAction act = UI_listViewHandleInput(&wiz_menu_view);
 			if (act.type == LISTVIEW_ACTIVATED) {
@@ -994,13 +1015,10 @@ int main(int argc, char* argv[]) {
 				UI_listViewReset(&wiz_menu_view, shown_count, shown_items);
 				wiz_menu_view.selected = mode_selected;
 				dirty = true;
-			} else if (act.type == LISTVIEW_BACK) { // the first page: ask before leaving (DESIGN 7.7)
+			} else if (act.type == LISTVIEW_BACK) { // back to เล่นกับเพื่อน (DESIGN 7.10)
 				role_selected = wiz_menu_view.selected;
 				GFX_clearLayers(LAYER_SCROLLTEXT);
-				if (BOS_askQuit(wiz_screen, "Netplay")) {
-					exit_code = 1;
-					app_quit = true;
-				}
+				state = ST_START; // that page asks before leaving (DESIGN 7.7)
 				dirty = true;
 			}
 			if (UI_listViewBusy(&wiz_menu_view))

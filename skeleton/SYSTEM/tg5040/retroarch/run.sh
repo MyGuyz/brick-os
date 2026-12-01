@@ -17,6 +17,20 @@ if [ -z "${EMU_TAG:-}" ]; then # never "<shared>/-<core>": the saves would split
 fi
 SAVES="$SDCARD_PATH/Saves/$EMU_TAG"
 STATES="$SHARED_USERDATA_PATH/$EMU_TAG-$CORE_NAME"
+# Online play (DESIGN 7.10; RA_NETPLAY=host|client, set by netplay-prelaunch.sh) runs the PC / phone release
+# core: its states can't load in Brick OS's core, so they stay in /tmp and never become the resume point; a
+# client plays on a copy of its save (the host's game decides it), as our own netplay does
+NP_DIR=/tmp/ra-netplay
+if [ -n "${RA_NETPLAY:-}" ]; then
+	rm -rf "$NP_DIR"
+	mkdir -p "$NP_DIR/states"
+	STATES="$NP_DIR/states"
+	if [ "$RA_NETPLAY" = client ]; then
+		mkdir -p "$NP_DIR/saves"
+		REAL_SAVES="$SAVES"
+		SAVES="$NP_DIR/saves"
+	fi
+fi
 mkdir -p "$CFG_DIR" "$SAVES" "$STATES" "$CFG_DIR/system"
 
 # the player's own settings, made once; brick.cfg is laid over it each launch
@@ -35,7 +49,11 @@ screenshot_directory = "$SDCARD_PATH/Screenshots"
 EOF
 # the auto-resume state is shared with Brick OS (same folder and name): RetroArch writes it when the game
 # closes, and reads it only when the game was switched over from Brick OS (RA_RESUME=1, set by emu-ra.sh)
-echo 'savestate_auto_save = "true"' >> "$PATHS"
+if [ -n "${RA_NETPLAY:-}" ]; then
+	echo 'savestate_auto_save = "false"' >> "$PATHS"
+else
+	echo 'savestate_auto_save = "true"' >> "$PATHS"
+fi
 # a picture of the moment beside each state (<state>.png): เล่นต่อ shows it (below)
 echo 'savestate_thumbnail_enable = "true"' >> "$PATHS"
 if [ "${RA_RESUME:-0}" = 1 ]; then
@@ -87,8 +105,20 @@ swap_out() { # back: RetroArch's file -> Brick OS's name, then the kept file ret
 	[ -f "$2.bos-keep" ] && mv -f "$2.bos-keep" "$2"
 	return 0
 }
-swap_in "$BOS_SAVE" "$SAVES/$NAME.srm"
+if [ "${RA_NETPLAY:-}" = client ]; then # the copy: under RetroArch's name, from either name
+	if [ -n "$BOS_SAVE" ] && [ -f "$BOS_SAVE" ]; then
+		cp -f "$BOS_SAVE" "$SAVES/$NAME.srm"
+	elif [ -f "$REAL_SAVES/$NAME.srm" ]; then
+		cp -f "$REAL_SAVES/$NAME.srm" "$SAVES/$NAME.srm"
+	fi
+	BOS_SAVE=""
+else
+	swap_in "$BOS_SAVE" "$SAVES/$NAME.srm"
+fi
+[ -n "${RA_NETPLAY:-}" ] && SLOTS="" # its states live in /tmp: nothing to rename or picture
 for n in $SLOTS; do swap_in "$(bos_state $n)" "$(ra_state $n)"; done
+# the room (netplay-prelaunch.sh writes it from the wizard's pages)
+[ -n "${RA_NETPLAY:-}" ] && [ -f /tmp/netplay_ra.cfg ] && cat /tmp/netplay_ra.cfg >> "$PATHS"
 
 # cores update with Brick OS only, unless the player turned that off (DESIGN 7.11)
 if [ "$(cat "$USERDATA_PATH/ra_core_updates" 2>/dev/null)" != "1" ]; then
@@ -162,4 +192,5 @@ if [ -f /tmp/poweroff ] && [ $FRESH = 1 ]; then
 	echo "${ROM#$SDCARD_PATH}" > "$SHARED_USERDATA_PATH/.minui/auto_resume.txt"
 fi
 rm -f /tmp/ra_start
+[ -n "${RA_NETPLAY:-}" ] && rm -rf "$NP_DIR" /tmp/netplay_ra.cfg
 exit $STATUS

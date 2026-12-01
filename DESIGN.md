@@ -1260,6 +1260,22 @@ Pattern: YouTube on TVs / consoles for the player, Steam Deck / Switch for the k
 - **เข้าไม่ได้:** a centred page: warning 96 `warn`, the reason 48/700 (e.g. "คอร์ของเพื่อนคนละเวอร์ชัน"), what it
   means and the fix 30 `text2` ("ให้เพื่อนอัปเดตคอร์ <core> ใน RetroArch (Online Updater › Update Installed Cores)"),
   then a group: กลับไปหาห้องอื่น / ลองเข้าอยู่ดี (sub "อาจเพี้ยนกลางเกม"). Hints: **A** เลือก · **B** กลับ.
+- **As built (user, 2026-12-01), where RetroArch differs from the board:**
+  - รอเพื่อนเข้าห้อง is shown *before* the game: RetroArch starts the game at once and a friend joins while it runs,
+    so there is no player list. The page: the room name (public room) or "ใส่ที่อยู่ <IP>" (private), "เพื่อนต้องมี
+    เกมไฟล์เดียวกันและใช้คอร์ <core>", hints **START** เริ่มเกม · **B** กลับ.
+  - หาห้องออนไลน์ shows country and device (from the lobby's frontend: PC / มือถือ / เครื่องพกพา), no ping (the lobby
+    has none). Rooms whose host can't be reached and has no relay sit in เข้าไม่ได้ ("เครือข่ายของเพื่อนปิดอยู่").
+  - ใส่ที่อยู่ห้อง keeps its own number pad (the user's choice over the one-keyboard rule for this page).
+  - The in-game "joined" message is RetroArch's own for now.
+  - The large title is เล่นกับเพื่อน (status bar เล่นด้วยกัน). กับ Brick ใกล้ ๆ opens today's pages, whose first page is
+    now titled "กับ Brick ใกล้ ๆ" and B goes back to เล่นกับเพื่อน; leaving asks there (DESIGN 7.7).
+  - หาห้องออนไลน์: a room of another game says which game; its card offers only "กลับไปหาห้องอื่น". The lobby keeps a
+    closed room listed for a while, so joining one can fail.
+  - A public room is announced and played through the relay; a private room is reached by IP on the same Wi-Fi.
+  - Disc games may carry a different CRC in RetroArch than the file: ทุกเกม (L1/R1) still lists the console's rooms.
+  - Online play runs the PC / phone release cores (SYSTEM/retroarch/cores): it never writes the resume point or
+    pictures (their states can't load in Brick OS's core), and a client plays on a copy of its save, as our own netplay.
 - **Rules:** same core name + version + game CRC on both sides (measured 2026-12-01: a different fceumm build
   connects but desyncs), so the pak ships cores built at the libretro buildbot's versions for the cross list.
 

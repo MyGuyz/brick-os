@@ -1,0 +1,836 @@
+// wizard_ra.c - เล่นกับเพื่อน with other devices (DESIGN.md 7.10): RetroArch rooms.
+#define _GNU_SOURCE // strcasestr
+//
+// The wizard's first page. สร้างห้อง / หาห้องออนไลน์ / ใส่ที่อยู่ห้อง hand the game to RetroArch (the PC / phone
+// release core in SYSTEM/retroarch/cores) through two files netplay-prelaunch.sh reads: /tmp/netplay_ra (shell
+// variables: RA_ROLE, RA_IP, RA_PORT, RA_MITM) and /tmp/netplay_ra.cfg (RetroArch settings for the room).
+// กับ Brick ใกล้ ๆ goes on to the wizard's own pages (USB cable / hotspot / WiFi).
+#include <dlfcn.h>
+#include <ifaddrs.h>
+#include <netinet/in.h>
+#include <arpa/inet.h>
+#include <stdbool.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <strings.h>
+#include <ctype.h>
+#include <sys/stat.h>
+#include <zlib.h>
+#include <msettings.h>
+#include "api.h"
+#include "bos_ui.h"
+#include "cjson/cJSON.h"
+#include "defines.h"
+#include "i18n.h"
+#include "ui_keyboard.h"
+#include "ui_listview.h"
+#include "utils.h"
+#include "wizard.h"
+#include "wizard_ra.h"
+
+#define RA_PORT_DEFAULT 55435
+#define RA_SETTINGS SHARED_USERDATA_PATH "/netplay_ra.txt"
+#define RA_LOBBY_URL "http://lobby.libretro.com/list/"
+#define RA_LOBBY_FILE "/tmp/ra_lobby.json"
+#define RA_MAX_ROOMS 64
+
+// ---- the game and the core ----
+static char ra_exe[64];		  // the pak's core file name (EMU_EXE, from --caps core=)
+static char ra_core_name[64]; // as RetroArch names it ("FCEUmm"), from the core itself
+static char ra_core_ver[64];  // "(SVN) 5cd4a43"
+static uint32_t ra_crc;		  // the game file's CRC32, 0 = not read (a big disc image)
+static const char* ra_game;
+static const char* ra_rom;
+
+static void parseExe(const char* caps) {
+	ra_exe[0] = 0;
+	const char* c = caps ? strstr(caps, "core=") : NULL;
+	if (!c)
+		return;
+	snprintf(ra_exe, sizeof(ra_exe), "%s", c + 5);
+	ra_exe[strcspn(ra_exe, ",")] = 0;
+}
+
+static void corePath(char* out, size_t size) {
+	snprintf(out, size, "%s/retroarch/cores/%s_libretro.so", SYSTEM_PATH, ra_exe);
+}
+
+bool WizRA_available(const WizArgs* a) {
+	parseExe(a->caps);
+	if (!ra_exe[0] || !a->rom || !a->rom[0])
+		return false;
+	char path[MAX_PATH];
+	corePath(path, sizeof(path));
+	return exists(path);
+}
+
+// The name and version RetroArch shows in its lobby come from the core (retro_get_system_info)
+struct ra_sysinfo {
+	const char* library_name;
+	const char* library_version;
+	const char* valid_extensions;
+	bool need_fullpath;
+	bool block_extract;
+};
+static void readCore(void) {
+	ra_core_name[0] = ra_core_ver[0] = 0;
+	char path[MAX_PATH];
+	corePath(path, sizeof(path));
+	void* h = dlopen(path, RTLD_LAZY | RTLD_LOCAL);
+	if (!h)
+		return;
+	void (*info)(struct ra_sysinfo*) = (void (*)(struct ra_sysinfo*))dlsym(h, "retro_get_system_info");
+	if (info) {
+		struct ra_sysinfo si = {0};
+		info(&si);
+		snprintf(ra_core_name, sizeof(ra_core_name), "%s", si.library_name ? si.library_name : "");
+		snprintf(ra_core_ver, sizeof(ra_core_ver), "%s", si.library_version ? si.library_version : "");
+	}
+	dlclose(h);
+}
+
+// RetroArch's content CRC is the file's CRC32 (checked against Steam RetroArch, 2026-12-01). A disc image is
+// not read (too slow); its rooms are found by name.
+static void readCrc(void) {
+	ra_crc = 0;
+	struct stat st;
+	if (stat(ra_rom, &st) != 0 || st.st_size > 32 * 1024 * 1024)
+		return;
+	FILE* f = fopen(ra_rom, "rb");
+	if (!f)
+		return;
+	unsigned char buf[65536];
+	uLong crc = crc32(0L, Z_NULL, 0);
+	size_t n;
+	while ((n = fread(buf, 1, sizeof(buf), f)) > 0)
+		crc = crc32(crc, buf, (uInt)n);
+	fclose(f);
+	ra_crc = (uint32_t)crc;
+}
+
+// ---- the room settings the player keeps (public, password, name) and recent addresses ----
+static struct {
+	int pub;
+	char password[64];
+	char nick[32];
+	char recent[3][48];
+} rs;
+
+static void settingsLoad(void) {
+	memset(&rs, 0, sizeof(rs));
+	rs.pub = 1;
+	snprintf(rs.nick, sizeof(rs.nick), "Brick");
+	FILE* f = fopen(RA_SETTINGS, "r");
+	if (!f)
+		return;
+	char line[160];
+	int nr = 0;
+	while (fgets(line, sizeof(line), f)) {
+		line[strcspn(line, "\r\n")] = 0;
+		if (!strncmp(line, "public=", 7))
+			rs.pub = atoi(line + 7) != 0;
+		else if (!strncmp(line, "password=", 9))
+			snprintf(rs.password, sizeof(rs.password), "%s", line + 9);
+		else if (!strncmp(line, "nick=", 5) && line[5])
+			snprintf(rs.nick, sizeof(rs.nick), "%s", line + 5);
+		else if (!strncmp(line, "recent=", 7) && nr < 3)
+			snprintf(rs.recent[nr++], sizeof(rs.recent[0]), "%s", line + 7);
+	}
+	fclose(f);
+}
+static void settingsSave(void) {
+	FILE* f = fopen(RA_SETTINGS, "w");
+	if (!f)
+		return;
+	fprintf(f, "public=%d\npassword=%s\nnick=%s\n", rs.pub, rs.password, rs.nick);
+	for (int i = 0; i < 3; i++)
+		if (rs.recent[i][0])
+			fprintf(f, "recent=%s\n", rs.recent[i]);
+	fclose(f);
+}
+static void recentAdd(const char* addr) {
+	char keep[3][48];
+	int n = 0;
+	snprintf(keep[n++], sizeof(keep[0]), "%s", addr);
+	for (int i = 0; i < 3 && n < 3; i++)
+		if (rs.recent[i][0] && strcmp(rs.recent[i], addr))
+			snprintf(keep[n++], sizeof(keep[0]), "%s", rs.recent[i]);
+	memset(rs.recent, 0, sizeof(rs.recent));
+	for (int i = 0; i < n; i++)
+		snprintf(rs.recent[i], sizeof(rs.recent[0]), "%s", keep[i]);
+}
+
+// ---- what netplay-prelaunch.sh reads ----
+static void shq(FILE* f, const char* key, const char* v) { // KEY='value' with ' escaped
+	fprintf(f, "%s='", key);
+	for (const char* p = v; *p; p++)
+		if (*p == '\'')
+			fputs("'\\''", f);
+		else
+			fputc(*p, f);
+	fputs("'\n", f);
+}
+static void cfgq(FILE* f, const char* key, const char* v) { // RetroArch: key = "value" (no " inside)
+	fprintf(f, "%s = \"", key);
+	for (const char* p = v; *p; p++)
+		if (*p != '"' && *p != '\n')
+			fputc(*p, f);
+	fputs("\"\n", f);
+}
+static bool writeRoom(const char* role, const char* ip, int port, const char* mitm, const char* password, bool pub) {
+	FILE* f = fopen("/tmp/netplay_ra.cfg", "w");
+	if (!f)
+		return false;
+	cfgq(f, "netplay_nickname", rs.nick);
+	cfgq(f, "netplay_password", password ? password : "");
+	if (!strcmp(role, "host")) {
+		cfgq(f, "netplay_public_announce", pub ? "true" : "false");
+		cfgq(f, "netplay_use_mitm_server", pub ? "true" : "false"); // a public room plays through the relay
+	} else {
+		cfgq(f, "netplay_public_announce", "false");
+		cfgq(f, "netplay_use_mitm_server", "false");
+	}
+	fclose(f);
+	f = fopen("/tmp/netplay_ra", "w");
+	if (!f)
+		return false;
+	char p[16];
+	snprintf(p, sizeof(p), "%d", port);
+	shq(f, "RA_ROLE", role);
+	shq(f, "RA_IP", ip ? ip : "");
+	shq(f, "RA_PORT", p);
+	shq(f, "RA_MITM", mitm ? mitm : "");
+	fclose(f);
+	return true;
+}
+
+// ---- shared drawing ----
+static ListView lv;
+static const char* T(const char* s) { return I18N_text(s); }
+
+static bool ensureWifi(void) { // the wizard's own WiFi page when not connected (B returns false)
+	WizSession tmp;
+	memset(&tmp, 0, sizeof(tmp));
+	return wiz_wifi_ensure_connected(&tmp) == 0;
+}
+static void localIp(char* out, size_t size) {
+	out[0] = 0;
+	struct ifaddrs *ifs, *i;
+	if (getifaddrs(&ifs) != 0)
+		return;
+	for (i = ifs; i; i = i->ifa_next)
+		if (i->ifa_addr && i->ifa_addr->sa_family == AF_INET && !strcmp(i->ifa_name, "wlan0")) {
+			inet_ntop(AF_INET, &((struct sockaddr_in*)i->ifa_addr)->sin_addr, out, size);
+			break;
+		}
+	freeifaddrs(ifs);
+}
+
+// A message card: the reason, what to do, then two choices (DESIGN 7.10 เข้าไม่ได้). 1 the second choice, 0 back.
+static int askCard(const char* icon, uint32_t colour, const char* title, const char* body, const char* first,
+				   const char* second) {
+	int sel = 0;
+	bool dirty = true;
+	while (1) {
+		GFX_startFrame();
+		PAD_poll();
+		if (second && (PAD_justPressed(BTN_UP) || PAD_justPressed(BTN_DOWN)))
+			sel = !sel, dirty = true;
+		if (PAD_justPressed(BTN_B))
+			return 0;
+		if (PAD_justPressed(BTN_A))
+			return sel;
+		PWR_update(&dirty, NULL, NULL, NULL);
+		if (!dirty) {
+			GFX_sync();
+			continue;
+		}
+		dirty = false;
+		SDL_Surface* s = wiz_screen;
+		const BosTheme* th = BOS_theme();
+		SDL_FillRect(s, NULL, BOS_map(s, BOS_C_BG));
+		BOS_statusBar(s, T("Play together"));
+		int cx = s->w / 2, y = BOS_px(110), ic = BOS_px(96);
+		BOS_icon(s, icon, colour, 1, cx - ic / 2, y, ic);
+		y += ic + BOS_px(18);
+		BOS_text(s, title, 48, 700, BOS_C_TEXT, 1, cx - BOS_textW(title, 48, 700) / 2, y);
+		y += BOS_lineH(48) + BOS_px(14);
+		char line[256];
+		const char* p = body;
+		while (*p) { // centred lines split at '\n'
+			size_t n = strcspn(p, "\n");
+			snprintf(line, sizeof(line), "%.*s", (int)n, p);
+			BOS_text(s, line, 30, 400, BOS_C_TEXT2, 1, cx - BOS_textW(line, 30, 400) / 2, y);
+			y += BOS_lineH(30) + BOS_px(6);
+			p += n;
+			if (*p)
+				p++;
+		}
+		y += BOS_px(28);
+		int gx = BOS_px(40), gw = s->w - 2 * gx, rh = BOS_px(96);
+		int nrows = second ? 2 : 1;
+		BOS_rrect(s, gx, y, gw, nrows * rh, BOS_px(24), th->surface);
+		const char* rows[2] = {first, second};
+		for (int i = 0; i < nrows; i++) {
+			int ry = y + i * rh;
+			if (i == sel)
+				BOS_rrect(s, gx - BOS_px(8), ry - BOS_px(2), gw + BOS_px(16), rh + BOS_px(4), BOS_px(20), th->focus);
+			BOS_textMid(s, rows[i], 40, i == sel ? 600 : 500, i == sel ? th->onfocus : BOS_C_TEXT, 1, gx + BOS_px(28),
+						ry + rh / 2);
+		}
+		BosHint h[2] = {{"A", T("Select")}, {"B", T("Back")}}; // the first is drawn rightmost (DESIGN 5.2)
+		BOS_hintBar(s, h, 2, NULL, 0);
+		GFX_flip(s);
+	}
+}
+
+// ---- 1. เล่นกับเพื่อน ----
+static bool avail;
+enum { R_HOST, R_LOBBY, R_ADDR, R_NEAR };
+static int startRows[4], nStart;
+static void startRow(void* ctx, int i, bool hot, ListViewRow* r) {
+	(void)ctx, (void)hot;
+	static const char* label[4] = {"Create a room", "Find an online room", "Enter a room address", "With a Brick nearby"};
+	static const char* sub[4] = {"Friends join from a PC, a phone or another device", "Rooms playing this game now",
+								 "The IP or code a friend sent", "USB-C cable / hotspot (as before)"};
+	static const char* icon[4] = {"plus", "globe", "link", "users"};
+	static const uint32_t col[4] = {BOS_C_PRIMARY, BOS_C_OK, 0xBF5AF2, 0xFF9F0A};
+	int k = startRows[i];
+	r->label = T(label[k]);
+	r->sub = T(sub[k]);
+	r->sq_icon = icon[k];
+	r->sq_color = col[k];
+	r->chevron = true;
+}
+
+// ---- 2. สร้างห้อง ----
+static void hostRow(void* ctx, int i, bool hot, ListViewRow* r) {
+	(void)ctx, (void)hot;
+	switch (i) {
+	case 0:
+		r->label = T("Let others see the room");
+		r->sub = T("Listed in RetroArch's rooms, played through the relay");
+		r->sq_icon = "globe", r->sq_color = BOS_C_OK;
+		r->toggle = rs.pub ? 2 : 1;
+		break;
+	case 1:
+		r->label = T("Password");
+		r->sq_icon = "lock", r->sq_color = 0x8E8E93;
+		r->pill = rs.password[0] ? "••••" : T("None");
+		r->chevron = true;
+		break;
+	case 2:
+		r->label = T("Name in the room");
+		r->sq_icon = "user", r->sq_color = BOS_C_PRIMARY;
+		r->pill = rs.nick;
+		r->chevron = true;
+		break;
+	default:
+		r->label = T("Open the room");
+		r->sq_icon = "play", r->sq_color = BOS_C_PRIMARY;
+		break;
+	}
+}
+
+// ---- 3. ห้องพร้อมแล้ว (before the game: a friend joins while it runs) ----
+static int roomInfo(void) { // 1 start, 0 back
+	char ip[32];
+	localIp(ip, sizeof(ip));
+	bool dirty = true;
+	while (1) {
+		GFX_startFrame();
+		PAD_poll();
+		if (PAD_justPressed(BTN_B))
+			return 0;
+		if (PAD_justPressed(BTN_START) || PAD_justPressed(BTN_A))
+			return 1;
+		PWR_update(&dirty, NULL, NULL, NULL);
+		if (!dirty) {
+			GFX_sync();
+			continue;
+		}
+		dirty = false;
+		SDL_Surface* s = wiz_screen;
+		const BosTheme* th = BOS_theme();
+		SDL_FillRect(s, NULL, BOS_map(s, BOS_C_BG));
+		BOS_statusBar(s, T("Play together"));
+		char sub[160];
+		snprintf(sub, sizeof(sub), "%s · %s", ra_game, T(rs.pub ? "Public room" : "Private room"));
+		int y = BOS_px(64) + BOS_largeTitle(s, BOS_px(64), T("The room is ready"), sub);
+		int gx = BOS_px(40), gw = s->w - 2 * gx, ch = BOS_px(220);
+		BOS_rrect(s, gx, y, gw, ch, BOS_px(24), th->surface);
+		int tx = gx + BOS_px(32), ty = y + BOS_px(26);
+		if (rs.pub) {
+			BOS_text(s, T("Tell your friend: RetroArch › Netplay › find the room named"), 26, 400, BOS_C_TEXT2, 1, tx, ty);
+			BOS_text(s, rs.nick, 64, 700, BOS_C_TEXT, 1, tx, ty + BOS_px(40));
+		} else {
+			BOS_text(s, T("Tell your friend (same Wi-Fi): RetroArch › Netplay › connect to"), 26, 400, BOS_C_TEXT2, 1, tx,
+					 ty);
+			BOS_text(s, ip[0] ? ip : "—", 64, 700, BOS_C_TEXT, 1, tx, ty + BOS_px(40));
+		}
+		char need[200];
+		snprintf(need, sizeof(need), T("Your friend needs the same game file and the %s core"), ra_core_name);
+		BOS_text(s, need, 26, 400, BOS_C_TEXTOFF, 1, tx, ty + BOS_px(140));
+		BOS_text(s, T("The game starts now; your friend joins while it runs"), 26, 400, BOS_C_TEXTOFF, 1, gx + BOS_px(28),
+				 y + ch + BOS_px(14));
+		BosHint h[1] = {{"B", T("Back")}};
+		BosHint l[1] = {{"START", T("Start the game")}};
+		BOS_hintBar(s, h, 1, l, 1);
+		GFX_flip(s);
+	}
+}
+
+// ---- 4. หาห้องออนไลน์ ----
+typedef struct {
+	char user[48], country[8], frontend[48], ip[48], mitm_ip[48], mitm_session[48], game[96];
+	int port, mitm_port, host_method;
+	bool password, connectable, ok;
+	const char* why; // the reason it can't be joined (translated)
+	const char* sub;
+	char subbuf[160];
+} Room;
+static Room rooms[RA_MAX_ROOMS];
+static int nrooms, nok;
+static int lobbyMap[RA_MAX_ROOMS + 2], nlobby; // list rows -> rooms (-1: a header "can join", -2: "can't")
+static bool allGames;
+
+static const char* devIcon(const char* fe) {
+	if (strcasestr(fe, "android") || strcasestr(fe, "ios"))
+		return "user";
+	if (strcasestr(fe, "ARM"))
+		return "pad";
+	return "display";
+}
+static const char* devWord(const char* fe) {
+	if (strcasestr(fe, "android"))
+		return "Android";
+	if (strcasestr(fe, "ios"))
+		return "iOS";
+	if (strcasestr(fe, "win"))
+		return "Windows";
+	if (strcasestr(fe, "mac") || strcasestr(fe, "osx"))
+		return "Mac";
+	return "Linux";
+}
+static const char* jstr(cJSON* o, const char* k) {
+	cJSON* v = cJSON_GetObjectItemCaseSensitive(o, k);
+	return cJSON_IsString(v) && v->valuestring ? v->valuestring : "";
+}
+static int jnum(cJSON* o, const char* k) {
+	cJSON* v = cJSON_GetObjectItemCaseSensitive(o, k);
+	return cJSON_IsNumber(v) ? v->valueint : 0;
+}
+static bool jbool(cJSON* o, const char* k) {
+	return cJSON_IsTrue(cJSON_GetObjectItemCaseSensitive(o, k));
+}
+
+static void showBusy(const char* text) {
+	SDL_Surface* s = wiz_screen;
+	SDL_FillRect(s, NULL, BOS_map(s, BOS_C_BG));
+	BOS_statusBar(s, T("Play together"));
+	BOS_textMid(s, text, 40, 600, BOS_C_TEXT, 1, (s->w - BOS_textW(text, 40, 600)) / 2, s->h / 2);
+	GFX_flip(s);
+}
+
+static bool lobbyFetch(void) {
+	showBusy(T("Loading rooms…"));
+	unlink(RA_LOBBY_FILE);
+	if (system("wget -q -T 10 -O " RA_LOBBY_FILE " " RA_LOBBY_URL) != 0)
+		return false;
+	FILE* f = fopen(RA_LOBBY_FILE, "rb");
+	if (!f)
+		return false;
+	fseek(f, 0, SEEK_END);
+	long len = ftell(f);
+	fseek(f, 0, SEEK_SET);
+	if (len <= 0 || len > 4 * 1024 * 1024) {
+		fclose(f);
+		return false;
+	}
+	char* buf = malloc(len + 1);
+	if (!buf) {
+		fclose(f);
+		return false;
+	}
+	size_t got = fread(buf, 1, len, f);
+	fclose(f);
+	buf[got] = 0;
+	cJSON* root = cJSON_Parse(buf);
+	free(buf);
+	nrooms = 0;
+	if (!cJSON_IsArray(root)) {
+		cJSON_Delete(root);
+		return false;
+	}
+	cJSON* it;
+	cJSON_ArrayForEach(it, root) {
+		cJSON* f2 = cJSON_GetObjectItemCaseSensitive(it, "fields");
+		if (!f2 || nrooms >= RA_MAX_ROOMS)
+			continue;
+		if (strcasecmp(jstr(f2, "core_name"), ra_core_name)) // another console's core: not listed
+			continue;
+		Room* r = &rooms[nrooms++];
+		memset(r, 0, sizeof(*r));
+		snprintf(r->user, sizeof(r->user), "%s", jstr(f2, "username"));
+		snprintf(r->country, sizeof(r->country), "%s", jstr(f2, "country"));
+		for (char* c = r->country; *c; c++)
+			*c = (char)toupper((unsigned char)*c);
+		snprintf(r->frontend, sizeof(r->frontend), "%s", jstr(f2, "frontend"));
+		snprintf(r->ip, sizeof(r->ip), "%s", jstr(f2, "ip"));
+		snprintf(r->mitm_ip, sizeof(r->mitm_ip), "%s", jstr(f2, "mitm_ip"));
+		snprintf(r->mitm_session, sizeof(r->mitm_session), "%s", jstr(f2, "mitm_session"));
+		snprintf(r->game, sizeof(r->game), "%s", jstr(f2, "game_name"));
+		r->port = jnum(f2, "port");
+		r->mitm_port = jnum(f2, "mitm_port");
+		r->host_method = jnum(f2, "host_method");
+		r->password = jbool(f2, "has_password");
+		r->connectable = jbool(f2, "connectable");
+		uint32_t crc = (uint32_t)strtoul(jstr(f2, "game_crc"), NULL, 16);
+		bool same_game = ra_crc ? crc == ra_crc : strcasestr(r->game, ra_game) != NULL;
+		bool relay = r->host_method == 3 && r->mitm_ip[0];
+		r->ok = true;
+		if (!same_game)
+			r->why = T("A different game"), r->ok = false;
+		else if (strcmp(jstr(f2, "core_version"), ra_core_ver))
+			r->why = T("A different core version"), r->ok = false;
+		else if (!r->connectable && !relay)
+			r->why = T("Your friend's network is closed"), r->ok = false;
+		r->sub = r->subbuf;
+		if (r->ok)
+			snprintf(r->subbuf, sizeof(r->subbuf), "%s · %s%s%s", devWord(r->frontend), r->country,
+					 r->password ? " · " : "", r->password ? T("Password") : "");
+		else if (!same_game)
+			snprintf(r->subbuf, sizeof(r->subbuf), "%s · %s", r->why, r->game);
+		else
+			snprintf(r->subbuf, sizeof(r->subbuf), "%s · %s", r->why, r->country);
+	}
+	cJSON_Delete(root);
+	return true;
+}
+static void lobbyBuild(void) { // the rows shown: this game only, or every game of this core (L1 / R1)
+	nlobby = nok = 0;
+	for (int pass = 0; pass < 2; pass++) {
+		int added = 0;
+		for (int i = 0; i < nrooms; i++) {
+			Room* r = &rooms[i];
+			bool same_game = !r->why || strcmp(r->why, T("A different game"));
+			if (!allGames && !same_game)
+				continue;
+			if ((pass == 0) != r->ok)
+				continue;
+			if (!added++)
+				lobbyMap[nlobby++] = pass == 0 ? -1 : -2;
+			lobbyMap[nlobby++] = i;
+			if (r->ok)
+				nok++;
+		}
+	}
+}
+static void lobbyReset(void) { // the focus on the first room, not on a group's heading
+	UI_listViewReset(&lv, nlobby, rooms);
+	lv.selected = nlobby > 1 ? 1 : 0;
+}
+static void lobbyRow(void* ctx, int i, bool hot, ListViewRow* r) {
+	(void)ctx, (void)hot;
+	int k = lobbyMap[i];
+	if (k < 0) {
+		r->label = T(k == -1 ? "Can join" : "Can't join");
+		r->is_header = true;
+		return;
+	}
+	Room* m = &rooms[k];
+	r->label = m->user[0] ? m->user : "?";
+	r->sub = m->sub;
+	r->sq_icon = devIcon(m->frontend);
+	r->sq_color = BOS_C_SURFACE2;
+	r->sq_raw = true;
+}
+
+// ---- 5. ใส่ที่อยู่ห้อง: the number pad (the user's choice for this page) ----
+static int addressPad(char* out, size_t size) { // 1 join, 0 back
+	static const char* keys[4][4] = {{"1", "2", "3", "⌫"}, {"4", "5", "6", "."}, {"7", "8", "9", ":"}, {"", "0", "", "OK"}};
+	char in[48] = "";
+	if (rs.recent[0][0])
+		snprintf(in, sizeof(in), "%s", rs.recent[0]);
+	int row = 0, col = 0;
+	bool dirty = true;
+	while (1) {
+		GFX_startFrame();
+		PAD_poll();
+		if (PAD_justRepeated(BTN_UP))
+			row = (row + 3) % 4, dirty = true;
+		if (PAD_justRepeated(BTN_DOWN))
+			row = (row + 1) % 4, dirty = true;
+		int step = 1; // the empty corners are passed over in the direction of the move (left: leftwards)
+		if (PAD_justRepeated(BTN_LEFT))
+			col = (col + 3) % 4, step = 3, dirty = true;
+		if (PAD_justRepeated(BTN_RIGHT))
+			col = (col + 1) % 4, dirty = true;
+		while (!keys[row][col][0])
+			col = (col + step) % 4;
+		if (PAD_justPressed(BTN_B))
+			return 0;
+		bool del = PAD_justRepeated(BTN_Y), go = PAD_justPressed(BTN_START);
+		if (PAD_justPressed(BTN_A)) {
+			const char* k = keys[row][col];
+			if (!strcmp(k, "⌫"))
+				del = true;
+			else if (!strcmp(k, "OK"))
+				go = true;
+			else if (strlen(in) + 1 < sizeof(in))
+				strcat(in, k);
+			dirty = true;
+		}
+		if (del && in[0])
+			in[strlen(in) - 1] = 0, dirty = true;
+		if (go && in[0]) {
+			snprintf(out, size, "%s", in);
+			return 1;
+		}
+		PWR_update(&dirty, NULL, NULL, NULL);
+		if (!dirty) {
+			GFX_sync();
+			continue;
+		}
+		dirty = false;
+		SDL_Surface* s = wiz_screen;
+		const BosTheme* th = BOS_theme();
+		SDL_FillRect(s, NULL, BOS_map(s, BOS_C_BG));
+		BOS_statusBar(s, T("Play together"));
+		int y = BOS_px(64) + BOS_largeTitle(s, BOS_px(64), T("Enter a room address"),
+											   T("Your friend's IP (same Wi-Fi, or an open port)"));
+		int gx = BOS_px(40), gw = s->w - 2 * gx;
+		BOS_rrect(s, gx, y, gw, BOS_px(80), BOS_px(20), th->surface);
+		int tw = BOS_text(s, in, 40, 500, BOS_C_TEXT, 1, gx + BOS_px(24), y + BOS_px(14));
+		SDL_FillRect(s, &(SDL_Rect){gx + BOS_px(26) + tw, y + BOS_px(18), BOS_px(3), BOS_px(44)},
+					 BOS_map(s, th->primary));
+		if (rs.recent[0][0]) {
+			char rec[200] = "";
+			snprintf(rec, sizeof(rec), "%s %s%s%s%s%s", T("Used lately:"), rs.recent[0], rs.recent[1][0] ? " · " : "",
+					 rs.recent[1], rs.recent[2][0] ? " · " : "", rs.recent[2]);
+			BOS_text(s, rec, 26, 400, BOS_C_TEXTOFF, 1, gx, y + BOS_px(90));
+		}
+		// the pad, along the bottom as the keyboard sits
+		int bh = BOS_px(64) + 4 * BOS_px(62) + 3 * BOS_px(8) + BOS_px(30), by = s->h - bh;
+		SDL_FillRect(s, &(SDL_Rect){0, by, s->w, bh - BOS_px(64)}, BOS_map(s, 0x121214));
+		int kw = (s->w - BOS_px(48) - 3 * BOS_px(8)) / 4, kh = BOS_px(62);
+		for (int r = 0; r < 4; r++)
+			for (int c = 0; c < 4; c++) {
+				const char* k = keys[r][c];
+				if (!k[0])
+					continue;
+				int x = BOS_px(24) + c * (kw + BOS_px(8)), yy = by + BOS_px(16) + r * (kh + BOS_px(8));
+				bool hot = r == row && c == col, ok = !strcmp(k, "OK");
+				BOS_rrect(s, x, yy, kw, kh, BOS_px(14), hot ? th->focus : ok ? th->primary : BOS_C_SURFACE2);
+				const char* lab = ok ? T("Join") : k;
+				BOS_textMid(s, lab, 34, hot ? 600 : 500, hot ? th->onfocus : BOS_C_TEXT, 1,
+							x + (kw - BOS_textW(lab, 34, hot ? 600 : 500)) / 2, yy + kh / 2);
+			}
+		BosHint h[3] = {{"A", T("Type")}, {"B", T("Back")}, {"Y", T("Delete")}}; // A rightmost
+		BosHint l[1] = {{"START", T("Join")}};
+		BOS_hintBar(s, h, 3, l, 1);
+		GFX_flip(s);
+	}
+}
+
+// ---- the pages ----
+int WizRA_run(const WizArgs* a, bool* back_to_role) {
+	*back_to_role = false;
+	ra_game = a->game;
+	ra_rom = a->rom;
+	avail = WizRA_available(a);
+	if (avail) {
+		readCore();
+		readCrc();
+		if (!ra_core_name[0])
+			avail = false;
+	}
+	settingsLoad();
+	nStart = 0;
+	if (avail) {
+		startRows[nStart++] = R_HOST;
+		startRows[nStart++] = R_LOBBY;
+		startRows[nStart++] = R_ADDR;
+	}
+	startRows[nStart++] = R_NEAR;
+
+	enum { P_START, P_HOST, P_LOBBY } page = P_START;
+	char sub[160];
+	snprintf(sub, sizeof(sub), "%s · %s", ra_game, T(avail ? "Plays with other devices" : "Brick only"));
+	UI_listViewReset(&lv, nStart, startRows);
+	bool dirty = true;
+	while (1) {
+		GFX_startFrame();
+		PAD_poll();
+		ListViewAction act = UI_listViewHandleInput(&lv);
+		if (page == P_START) {
+			if (act.type == LISTVIEW_BACK) {
+				if (BOS_askQuit(wiz_screen, "Netplay"))
+					return -1;
+				dirty = true;
+			} else if (act.type == LISTVIEW_ACTIVATED) {
+				int k = startRows[act.index];
+				if (k == R_NEAR) {
+					*back_to_role = true;
+					return 0;
+				}
+				if (!ensureWifi()) {
+					dirty = true;
+					continue;
+				}
+				if (k == R_HOST) {
+					page = P_HOST;
+					UI_listViewReset(&lv, 4, &page);
+				} else if (k == R_LOBBY) {
+					if (!lobbyFetch()) {
+						askCard("warn", BOS_C_WARN, T("Can't load the rooms"), T("Check the Wi-Fi, then try again"),
+								T("Back"), NULL);
+					} else {
+						allGames = false;
+						lobbyBuild();
+						page = P_LOBBY;
+						lobbyReset();
+					}
+				} else if (k == R_ADDR) {
+					char addr[48];
+					if (addressPad(addr, sizeof(addr))) {
+						char ip[48];
+						int port = RA_PORT_DEFAULT;
+						snprintf(ip, sizeof(ip), "%s", addr);
+						char* colon = strchr(ip, ':');
+						if (colon) {
+							*colon = 0;
+							port = atoi(colon + 1) > 0 ? atoi(colon + 1) : RA_PORT_DEFAULT;
+						}
+						recentAdd(addr);
+						settingsSave();
+						if (writeRoom("client", ip, port, NULL, rs.password, false))
+							return 1;
+					}
+				}
+				dirty = true;
+			}
+		} else if (page == P_HOST) {
+			if (act.type == LISTVIEW_BACK) {
+				page = P_START;
+				UI_listViewReset(&lv, nStart, startRows);
+				dirty = true;
+			} else if (act.type == LISTVIEW_ACTIVATED || PAD_justPressed(BTN_START)) {
+				int i = act.type == LISTVIEW_ACTIVATED ? act.index : 3;
+				if (i == 0)
+					rs.pub = !rs.pub;
+				else if (i == 1) {
+					char* v = UIKeyboard_openWith(T("Password"), rs.password, 0);
+					snprintf(rs.password, sizeof(rs.password), "%s", v ? v : ""); // empty: no password
+					free(v);
+				} else if (i == 2) {
+					char* v = UIKeyboard_openWith(T("Name in the room"), rs.nick, 0);
+					if (v && v[0])
+						snprintf(rs.nick, sizeof(rs.nick), "%s", v);
+					free(v);
+				} else {
+					settingsSave();
+					if (roomInfo() && writeRoom("host", NULL, RA_PORT_DEFAULT, NULL, rs.password, rs.pub))
+						return 1;
+				}
+				settingsSave();
+				dirty = true;
+			}
+		} else { // P_LOBBY
+			if (act.type == LISTVIEW_BACK) {
+				page = P_START;
+				UI_listViewReset(&lv, nStart, startRows);
+				dirty = true;
+			} else if (act.type == LISTVIEW_BUTTON && act.btn == BTN_Y) { // refresh
+				lobbyFetch();
+				lobbyBuild();
+				lobbyReset();
+				dirty = true;
+			} else if (PAD_justPressed(BTN_L1) || PAD_justPressed(BTN_R1)) { // this game / every game
+				allGames = !allGames;
+				lobbyBuild();
+				lobbyReset();
+				dirty = true;
+			} else if (act.type == LISTVIEW_ACTIVATED && act.index >= 0 && lobbyMap[act.index] >= 0) {
+				Room* r = &rooms[lobbyMap[act.index]];
+				bool go = r->ok;
+				if (!r->ok) {
+					char body[256];
+					if (!strcmp(r->why, T("A different core version")))
+						snprintf(body, sizeof(body), T("If you play on, the two games drift apart.\nAsk your friend to update the %s core in RetroArch\n(Online Updater › Update Installed Cores)"), ra_core_name);
+					else if (!strcmp(r->why, T("A different game")))
+						snprintf(body, sizeof(body), "%s\n%s", T("Your friend is playing:"), r->game);
+					else
+						snprintf(body, sizeof(body), "%s", T("Your friend's room can't be reached from the internet.\nAsk them to turn on the relay, or play on the same Wi-Fi"));
+					bool other_game = !strcmp(r->why, T("A different game")); // trying can't work: only back
+					go = askCard("warn", BOS_C_WARN, r->why, body, T("Back to the rooms"),
+								 other_game ? NULL : T("Try to join anyway")) == 1;
+				}
+				char pw[64] = "";
+				if (go && r->password) {
+					char* v = UIKeyboard_open(T("Room password"));
+					snprintf(pw, sizeof(pw), "%s", v ? v : "");
+					free(v);
+					go = pw[0] != 0;
+				}
+				if (go) {
+					bool relay = r->host_method == 3 && r->mitm_ip[0];
+					if (writeRoom("client", relay ? r->mitm_ip : r->ip, relay ? r->mitm_port : r->port,
+								  relay ? r->mitm_session : NULL, pw, false))
+						return 1;
+				}
+				dirty = true;
+			}
+		}
+		PWR_update(&dirty, NULL, NULL, NULL);
+		if (UI_listViewBusy(&lv))
+			dirty = true;
+		if (!dirty) {
+			UI_listViewTickIdle(&lv);
+			GFX_sync();
+			continue;
+		}
+		dirty = false;
+		GFX_clear(wiz_screen);
+		lv.title = "Play together";
+		lv.font = font.large;
+		lv.no_lr_paging = page == P_HOST;
+		static char lobby_sub[160];
+		static char* start_hints[] = {"B", "CANCEL", "A", "SELECT", NULL};
+		static char* host_hints[] = {"B", "BACK", "A", "SELECT", NULL};
+		static char* lobby_hints[] = {"Y", "REFRESH", "B", "BACK", "A", "JOIN", NULL};
+		if (page == P_START) {
+			lv.bos_title = T("Play with friends");
+			lv.bos_sub = sub;
+			lv.bos_footer = avail ? NULL : T("This console can't play with a PC or a phone: the two chips run the game differently");
+			lv.count = nStart;
+			lv.get_row = startRow;
+			lv.list_id = startRows;
+			lv.hint_pairs = start_hints;
+		} else if (page == P_HOST) {
+			lv.bos_title = T("Create a room");
+			lv.bos_sub = ra_game;
+			lv.bos_footer = T("A different internet works too: the relay connects you");
+			lv.count = 4;
+			lv.get_row = hostRow;
+			lv.list_id = &page;
+			lv.hint_pairs = host_hints;
+		} else {
+			snprintf(lobby_sub, sizeof(lobby_sub), T("%s · %d rooms · L1/R1: %s"), ra_game, nok,
+					 T(allGames ? "every game" : "this game"));
+			lv.bos_title = T("Find an online room");
+			lv.bos_sub = lobby_sub;
+			lv.bos_footer = NULL;
+			lv.empty_title = T("No rooms for this game now");
+			lv.empty_subtitle = T("Y refreshes · L1/R1 shows every game");
+			lv.count = nlobby;
+			lv.get_row = lobbyRow;
+			lv.list_id = rooms;
+			lv.hint_pairs = lobby_hints;
+		}
+		UI_listViewRender(&lv, wiz_screen);
+		GFX_flip(wiz_screen);
+	}
+}

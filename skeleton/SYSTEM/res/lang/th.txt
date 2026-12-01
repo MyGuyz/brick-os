@@ -1360,3 +1360,53 @@ The game saves this moment, then opens again in RetroArch from right here.	เ�
 Switch this time	สลับครั้งนี้
 Always for this game	ใช้กับเกมนี้เสมอ
 Opening in RetroArch…	กำลังเปิดใน RetroArch…
+# เล่นกับเพื่อนข้ามเครื่อง (netplay-wizard/wizard_ra.c, DESIGN 7.10)
+Create a room	สร้างห้อง
+Find an online room	หาห้องออนไลน์
+Enter a room address	ใส่ที่อยู่ห้อง
+With a Brick nearby	กับ Brick ใกล้ ๆ
+Friends join from a PC, a phone or another device	เพื่อนเข้าได้จาก PC มือถือ หรือเครื่องอื่น
+Rooms playing this game now	ห้องที่เล่นเกมนี้อยู่ตอนนี้
+The IP or code a friend sent	IP ที่เพื่อนส่งมา
+USB-C cable / hotspot (as before)	สาย USB-C / ฮอตสปอต (แบบเดิม)
+Plays with other devices	เล่นข้ามเครื่องได้
+Brick only	เฉพาะ Brick
+This console can't play with a PC or a phone: the two chips run the game differently	เครื่องนี้เล่นกับ PC หรือมือถือไม่ได้ เพราะจำลองบนชิปต่างกันแล้วเกมไม่ตรงกัน
+Let others see the room	ให้คนอื่นเห็นห้อง
+Listed in RetroArch's rooms, played through the relay	ขึ้นในรายการห้องของ RetroArch เล่นผ่านเซิร์ฟเวอร์กลาง
+Name in the room	ชื่อในห้อง
+Open the room	เปิดห้อง
+A different internet works too: the relay connects you	เน็ตต่างวงกันก็เล่นได้ ระบบส่งผ่านเซิร์ฟเวอร์กลางให้เอง
+Public room	ห้องสาธารณะ
+Private room	ห้องส่วนตัว
+The room is ready	ห้องพร้อมแล้ว
+Tell your friend: RetroArch › Netplay › find the room named	บอกเพื่อน: เปิด RetroArch › Netplay › หาห้องชื่อ
+Tell your friend (same Wi-Fi): RetroArch › Netplay › connect to	บอกเพื่อน (WiFi เดียวกัน): เปิด RetroArch › Netplay › ต่อไปที่
+Your friend needs the same game file and the %s core	เพื่อนต้องมีเกมไฟล์เดียวกันและใช้คอร์ %s
+The game starts now; your friend joins while it runs	เกมจะเริ่มเลย เพื่อนเข้ามาร่วมระหว่างเล่นได้
+Start the game	เริ่มเกม
+A different game	คนละเกม
+A different core version	คอร์คนละเวอร์ชัน
+Your friend's network is closed	เครือข่ายของเพื่อนปิดอยู่
+Can join	เข้าได้
+Can't join	เข้าไม่ได้
+Loading rooms…	กำลังโหลดห้อง…
+Can't load the rooms	โหลดรายการห้องไม่ได้
+Check the Wi-Fi, then try again	ตรวจ WiFi แล้วลองใหม่
+Your friend's IP (same Wi-Fi, or an open port)	IP ของเพื่อน (WiFi เดียวกัน หรือเปิดพอร์ตแล้ว)
+Used lately:	ใช้ล่าสุด:
+Join	เข้าห้อง
+JOIN	เข้าห้อง
+REFRESH	รีเฟรช
+%s · %d rooms · L1/R1: %s	%s · %d ห้อง · L1/R1: %s
+every game	ทุกเกม
+this game	เกมนี้
+No rooms for this game now	ตอนนี้ยังไม่มีห้องของเกมนี้
+Y refreshes · L1/R1 shows every game	Y รีเฟรช · L1/R1 ดูทุกเกม
+If you play on, the two games drift apart.\nAsk your friend to update the %s core in RetroArch\n(Online Updater › Update Installed Cores)	ถ้าเล่นต่อ เกมสองเครื่องจะเพี้ยนไม่ตรงกัน\nให้เพื่อนอัปเดตคอร์ %s ใน RetroArch\n(Online Updater › Update Installed Cores)
+Your friend is playing:	เพื่อนกำลังเล่น:
+Your friend's room can't be reached from the internet.\nAsk them to turn on the relay, or play on the same Wi-Fi	เข้าห้องของเพื่อนจากอินเทอร์เน็ตไม่ได้\nให้เพื่อนเปิดใช้เซิร์ฟเวอร์กลาง หรือเล่นใน WiFi เดียวกัน
+Back to the rooms	กลับไปหาห้องอื่น
+Try to join anyway	ลองเข้าอยู่ดี
+Room password	รหัสผ่านห้อง
+Play with friends	เล่นกับเพื่อน

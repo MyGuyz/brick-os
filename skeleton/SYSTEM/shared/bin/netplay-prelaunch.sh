@@ -93,10 +93,29 @@ if [ -f "$NETPLAY_LAUNCH_FLAG" ]; then
 		NP_WIZ_SYNC_ARGS="--serve-dir $NETPLAY_SAVE_STAGE_DIR --fetch-to $NETPLAY_SAVE_DATA_DIR --fetch-files nxsave.srm,nxsave.sav"
 	fi
 
-	netplay.elf --game "$NETPLAY_GAME_NAME" --session-file "$NETPLAY_SESSION_FILE" \
+	rm -f /tmp/netplay_ra /tmp/netplay_ra.cfg
+	netplay.elf --game "$NETPLAY_GAME_NAME" --session-file "$NETPLAY_SESSION_FILE" --rom "$ROM" \
 		$NP_WIZ_SYNC_ARGS $NP_WIZ_MODE_ARGS $NP_WIZ_CAPS_ARGS \
 		> "$LOGS_PATH/netplay-wizard.txt" 2>&1
 	if [ $? -ne 0 ]; then
+		exit 0
+	fi
+	# Online with other devices (DESIGN 7.10): the wizard chose a RetroArch room. /tmp/netplay_ra holds the role
+	# and where to connect, /tmp/netplay_ra.cfg the room's settings (run.sh adds them). RetroArch plays the game
+	# with the PC / phone release core, then the sourcing launch.sh ends here.
+	if [ -f /tmp/netplay_ra ]; then
+		RA_ROLE="" RA_IP="" RA_PORT="" RA_MITM=""
+		. /tmp/netplay_ra
+		rm -f /tmp/netplay_ra
+		NP_RA_CORE="$SYSTEM_PATH/retroarch/cores/${EMU_EXE}_libretro.so"
+		export EMU_TAG RA_NETPLAY="$RA_ROLE"
+		if [ "$RA_ROLE" = host ]; then
+			"$SYSTEM_PATH/retroarch/run.sh" "$NP_RA_CORE" "$ROM" --host
+		elif [ -n "$RA_MITM" ]; then
+			"$SYSTEM_PATH/retroarch/run.sh" "$NP_RA_CORE" "$ROM" --connect "$RA_IP" --port "$RA_PORT" --mitm-session "$RA_MITM"
+		else
+			"$SYSTEM_PATH/retroarch/run.sh" "$NP_RA_CORE" "$ROM" --connect "$RA_IP" --port "$RA_PORT"
+		fi
 		exit 0
 	fi
 	[ -f "$NETPLAY_SESSION_FILE" ] || exit 0
