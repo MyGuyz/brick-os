@@ -11,6 +11,10 @@ shift 2
 CORE_NAME=$(basename "$CORE" .so)
 CORE_NAME=${CORE_NAME%_libretro}
 CFG_DIR="$USERDATA_PATH/retroarch"
+if [ -z "${EMU_TAG:-}" ]; then # never "<shared>/-<core>": the saves would split from Brick OS's
+	echo "run.sh: EMU_TAG is not set" >&2
+	exit 1
+fi
 SAVES="$SDCARD_PATH/Saves/$EMU_TAG"
 STATES="$SHARED_USERDATA_PATH/$EMU_TAG-$CORE_NAME"
 mkdir -p "$CFG_DIR" "$SAVES" "$STATES" "$CFG_DIR/system"

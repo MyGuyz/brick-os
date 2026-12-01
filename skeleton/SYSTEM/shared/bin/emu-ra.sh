@@ -31,6 +31,24 @@ fi
 if [ "$EMU_CHOICE" = ra ] && [ -f "$RA_CORE" ] && [ -x "$RA_DIR/run.sh" ] && [ -z "${NETPLAY_ROLE:-}" ]; then
 	# RetroArch plays with Brick OS's own core, so the save states (and the resume point) are the same files for
 	# both; the cores in SYSTEM/retroarch/cores (the PC / phone release versions) are for online play only (7.10)
-	RA_RESUME=$RA_RESUME "$RA_DIR/run.sh" "$CORES_PATH/${EMU_EXE}_libretro.so" "$ROM"
+	# เล่นต่อ from Home / the switcher: nextui asked for a slot (/tmp/resume_slot.txt, read by minarch otherwise).
+	# 9 is the auto-resume state; 0-8 are the slots, the same <game>.state / .stateN files RetroArch's -e opens.
+	RA_SLOT=""
+	if [ -f /tmp/resume_slot.txt ]; then
+		RA_SLOT=$(cat /tmp/resume_slot.txt)
+		rm -f /tmp/resume_slot.txt
+		case "$RA_SLOT" in
+		9) RA_RESUME=1; RA_SLOT="" ;;
+		[0-8]) ;;
+		*) RA_SLOT="" ;;
+		esac
+	fi
+	# EMU_TAG is not exported by the paks: without it RetroArch's saves and states went to "<shared>/-<core>"
+	export EMU_TAG RA_RESUME
+	if [ -n "$RA_SLOT" ]; then
+		"$RA_DIR/run.sh" "$CORES_PATH/${EMU_EXE}_libretro.so" "$ROM" -e "$RA_SLOT"
+	else
+		"$RA_DIR/run.sh" "$CORES_PATH/${EMU_EXE}_libretro.so" "$ROM"
+	fi
 	exit 0
 fi
