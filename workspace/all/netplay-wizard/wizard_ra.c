@@ -426,6 +426,16 @@ static bool jbool(cJSON* o, const char* k) {
 	return cJSON_IsTrue(cJSON_GetObjectItemCaseSensitive(o, k));
 }
 
+// A disc image (no CRC read): the room's game name against ours without " (Track 1)" and the like
+static bool sameName(const char* room) {
+	char base[160];
+	snprintf(base, sizeof(base), "%s", ra_game);
+	char* t = strcasestr(base, " (Track");
+	if (t)
+		*t = 0;
+	return room[0] && (strcasestr(room, base) || strcasestr(base, room));
+}
+
 static void showBusy(const char* text) {
 	SDL_Surface* s = wiz_screen;
 	SDL_FillRect(s, NULL, BOS_map(s, BOS_C_BG));
@@ -488,7 +498,7 @@ static bool lobbyFetch(void) {
 		r->password = jbool(f2, "has_password");
 		r->connectable = jbool(f2, "connectable");
 		uint32_t crc = (uint32_t)strtoul(jstr(f2, "game_crc"), NULL, 16);
-		bool same_game = ra_crc ? crc == ra_crc : strcasestr(r->game, ra_game) != NULL;
+		bool same_game = ra_crc ? crc == ra_crc : sameName(r->game);
 		bool relay = r->host_method == 3 && r->mitm_ip[0];
 		r->ok = true;
 		if (!same_game)
@@ -549,8 +559,8 @@ static void lobbyRow(void* ctx, int i, bool hot, ListViewRow* r) {
 }
 
 // ---- 5. ใส่ที่อยู่ห้อง: the number pad (the user's choice for this page) ----
-// pw: the room's password, if the friend set one (X opens the keyboard for it)
-static int addressPad(char* out, size_t size, char* pw, size_t pw_size) { // 1 join, 0 back
+// A friend's room password is asked by RetroArch itself as it joins (1.22.2 has no way to pass it in)
+static int addressPad(char* out, size_t size) { // 1 join, 0 back
 	static const char* keys[4][4] = {{"1", "2", "3", "⌫"}, {"4", "5", "6", "."}, {"7", "8", "9", ":"}, {"", "0", "", "OK"}};
 	char in[48] = "";
 	if (rs.recent[0][0])
@@ -574,12 +584,7 @@ static int addressPad(char* out, size_t size, char* pw, size_t pw_size) { // 1 j
 		if (PAD_justPressed(BTN_B))
 			return 0;
 		bool del = PAD_justRepeated(BTN_Y), go = PAD_justPressed(BTN_START);
-		if (PAD_justPressed(BTN_X)) {
-			char* v = UIKeyboard_openWith(T("Room password"), pw, 0);
-			snprintf(pw, pw_size, "%s", v ? v : "");
-			free(v);
-			dirty = true;
-		}
+
 		if (PAD_justPressed(BTN_A)) {
 			const char* k = keys[row][col];
 			if (!strcmp(k, "⌫"))
@@ -613,11 +618,6 @@ static int addressPad(char* out, size_t size, char* pw, size_t pw_size) { // 1 j
 		int tw = BOS_text(s, in, 40, 500, BOS_C_TEXT, 1, gx + BOS_px(24), y + BOS_px(14));
 		SDL_FillRect(s, &(SDL_Rect){gx + BOS_px(26) + tw, y + BOS_px(18), BOS_px(3), BOS_px(44)},
 					 BOS_map(s, th->primary));
-		if (pw[0]) {
-			char line[96];
-			snprintf(line, sizeof(line), "%s: ••••", T("Room password"));
-			BOS_text(s, line, 26, 400, BOS_C_TEXT2, 1, gx + gw - BOS_textW(line, 26, 400), y + BOS_px(90));
-		}
 		if (rs.recent[0][0]) {
 			char rec[200] = "";
 			snprintf(rec, sizeof(rec), "%s %s%s%s%s%s", T("Used lately:"), rs.recent[0], rs.recent[1][0] ? " · " : "",
@@ -640,9 +640,9 @@ static int addressPad(char* out, size_t size, char* pw, size_t pw_size) { // 1 j
 				BOS_textMid(s, lab, 34, hot ? 600 : 500, hot ? th->onfocus : BOS_C_TEXT, 1,
 							x + (kw - BOS_textW(lab, 34, hot ? 600 : 500)) / 2, yy + kh / 2);
 			}
-		BosHint h[4] = {{"A", T("Type")}, {"B", T("Back")}, {"X", T("Room password")}, {"Y", T("Delete")}}; // A rightmost
+		BosHint h[3] = {{"A", T("Type")}, {"B", T("Back")}, {"Y", T("Delete")}}; // A rightmost
 		BosHint l[1] = {{"START", T("Join")}};
-		BOS_hintBar(s, h, 4, l, 1);
+		BOS_hintBar(s, h, 3, l, 1);
 		GFX_flip(s);
 	}
 }
@@ -706,8 +706,8 @@ int WizRA_run(const WizArgs* a, bool* back_to_role) {
 						lobbyReset();
 					}
 				} else if (k == R_ADDR) {
-					char addr[48], pw[64] = "";
-					if (addressPad(addr, sizeof(addr), pw, sizeof(pw))) {
+					char addr[48];
+					if (addressPad(addr, sizeof(addr))) {
 						char ip[48];
 						int port = RA_PORT_DEFAULT;
 						snprintf(ip, sizeof(ip), "%s", addr);
@@ -718,7 +718,7 @@ int WizRA_run(const WizArgs* a, bool* back_to_role) {
 						}
 						recentAdd(addr);
 						settingsSave();
-						if (writeRoom("client", ip, port, NULL, pw, false)) // the friend's room's password, not ours
+						if (writeRoom("client", ip, port, NULL, "", false)) // RetroArch asks for a room password itself
 							return 1;
 					}
 				}
@@ -780,17 +780,10 @@ int WizRA_run(const WizArgs* a, bool* back_to_role) {
 					go = askCard("warn", BOS_C_WARN, r->why, body, T("Back to the rooms"),
 								 other_game ? NULL : T("Try to join anyway")) == 1;
 				}
-				char pw[64] = "";
-				if (go && r->password) {
-					char* v = UIKeyboard_open(T("Room password"));
-					snprintf(pw, sizeof(pw), "%s", v ? v : "");
-					free(v);
-					go = pw[0] != 0;
-				}
-				if (go) {
+				if (go) { // a room with a password: RetroArch asks for it as it joins
 					bool relay = r->host_method == 3 && r->mitm_ip[0];
 					if (writeRoom("client", relay ? r->mitm_ip : r->ip, relay ? r->mitm_port : r->port,
-								  relay ? r->mitm_session : NULL, pw, false))
+								  relay ? r->mitm_session : NULL, "", false))
 						return 1;
 				}
 				dirty = true;
@@ -830,7 +823,7 @@ int WizRA_run(const WizArgs* a, bool* back_to_role) {
 			lv.list_id = &page;
 			lv.hint_pairs = host_hints;
 		} else {
-			snprintf(lobby_sub, sizeof(lobby_sub), T("%s · %d rooms · L1/R1: %s"), ra_game, nok,
+			snprintf(lobby_sub, sizeof(lobby_sub), T("%d rooms · L1/R1: %s"), nok, // the game is on the page before
 					 T(allGames ? "every game" : "this game"));
 			lv.bos_title = T("Find an online room");
 			lv.bos_sub = lobby_sub;

@@ -1398,7 +1398,7 @@ Used lately:	ใช้ล่าสุด:
 Join	เข้าห้อง
 JOIN	เข้าห้อง
 REFRESH	รีเฟรช
-%s · %d rooms · L1/R1: %s	%s · %d ห้อง · L1/R1: %s
+%d rooms · L1/R1: %s	%d ห้อง · L1/R1: %s
 every game	ทุกเกม
 this game	เกมนี้
 No rooms for this game now	ตอนนี้ยังไม่มีห้องของเกมนี้
@@ -1408,5 +1408,4 @@ Your friend is playing:	เพื่อนกำลังเล่น:
 Your friend's room can't be reached from the internet.\nAsk them to turn on the relay, or play on the same Wi-Fi	เข้าห้องของเพื่อนจากอินเทอร์เน็ตไม่ได้\nให้เพื่อนเปิดใช้เซิร์ฟเวอร์กลาง หรือเล่นใน WiFi เดียวกัน
 Back to the rooms	กลับไปหาห้องอื่น
 Try to join anyway	ลองเข้าอยู่ดี
-Room password	รหัสผ่านห้อง
 Play with friends	เล่นกับเพื่อน
