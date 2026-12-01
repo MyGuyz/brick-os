@@ -119,6 +119,20 @@ fi
 for n in $SLOTS; do swap_in "$(bos_state $n)" "$(ra_state $n)"; done
 # the room (netplay-prelaunch.sh writes it from the wizard's pages)
 [ -n "${RA_NETPLAY:-}" ] && [ -f /tmp/netplay_ra.cfg ] && cat /tmp/netplay_ra.cfg >> "$PATHS"
+# Online play stalled every few seconds on PS1 (user, Metal Slug X, 2026-12-02). Two causes measured:
+# - Wi-Fi power saving was on: pings to the PC jumped to 98 ms (12 ms at most with it off). Off for the session.
+# - a late input makes RetroArch rewind and replay frames, heavy for PS1 (86 % of a core at 2.0 GHz): 1-2 frames
+#   of input delay (16-33 ms) leaves far fewer replays.
+# The session logs in full (/tmp/nx-logs/retroarch.txt) to show a desync if there is one.
+NP_PSAVE=""
+NP_V=""
+if [ -n "${RA_NETPLAY:-}" ]; then
+	NP_PSAVE=$(iw dev wlan0 get power_save 2>/dev/null | sed -n 's/.*: //p')
+	iw dev wlan0 set power_save off 2>/dev/null
+	echo 'netplay_input_latency_frames_min = "1"' >> "$PATHS"
+	echo 'netplay_input_latency_frames_range = "1"' >> "$PATHS"
+	NP_V="-v"
+fi
 
 # cores update with Brick OS only, unless the player turned that off (DESIGN 7.11)
 if [ "$(cat "$USERDATA_PATH/ra_core_updates" 2>/dev/null)" != "1" ]; then
@@ -149,7 +163,7 @@ echo retroarch > /tmp/sleepmon_freeze
 sleepmon.elf &
 touch /tmp/ra_start
 "$RA_DIR/retroarch" -c "$CFG_DIR/retroarch.cfg" --appendconfig "$RA_DIR/brick.cfg|$PATHS" \
-	-L "$CORE" "$ROM" "$@" > "$LOGS_PATH/retroarch.txt" 2>&1 &
+	-L "$CORE" "$ROM" $NP_V "$@" > "$LOGS_PATH/retroarch.txt" 2>&1 &
 RA_PID=$!
 # Powering off (the power key held, sleep past the timeout, the HOME panel's power off) or a flat battery
 # (keymon's 2 % flag, which the app in front takes by removing it): RetroArch is asked to quit, which writes
@@ -198,4 +212,5 @@ if [ -f /tmp/poweroff ] && [ $FRESH = 1 ]; then
 fi
 rm -f /tmp/ra_start
 [ -n "${RA_NETPLAY:-}" ] && rm -rf "$NP_DIR" /tmp/netplay_ra.cfg
+[ "$NP_PSAVE" = on ] && iw dev wlan0 set power_save on 2>/dev/null # as it was
 exit $STATUS
