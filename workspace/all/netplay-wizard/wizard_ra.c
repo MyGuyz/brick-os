@@ -9,6 +9,10 @@
 #include <ifaddrs.h>
 #include <netinet/in.h>
 #include <arpa/inet.h>
+#include <net/if.h>
+#include <poll.h>
+#include <sys/socket.h>
+#include <unistd.h>
 #include <stdbool.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -390,7 +394,7 @@ static int roomInfo(void) { // 1 start, 0 back
 typedef struct {
 	char user[48], country[8], frontend[48], ip[48], mitm_ip[48], mitm_session[48], game[96];
 	int port, mitm_port, host_method;
-	bool password, connectable, ok;
+	bool password, connectable, ok, lan; // lan: answered on this Wi-Fi, joined at its own address
 	const char* why; // the reason it can't be joined (translated)
 	const char* sub;
 	char subbuf[160];
@@ -400,8 +404,10 @@ static int nrooms, nok;
 static int lobbyMap[RA_MAX_ROOMS + 2], nlobby; // list rows -> rooms (-1: a header "can join", -2: "can't")
 static bool allGames;
 
+// RetroArch's "frontend": "win32 x64", "android ARMv8", "darwin ARMv8" (iPhone / iPad, and Apple-chip Macs: the
+// same name), "darwin x64" (Mac), "unix ARMv8" (Linux handhelds)...
 static const char* devIcon(const char* fe) {
-	if (strcasestr(fe, "android") || strcasestr(fe, "ios"))
+	if (strcasestr(fe, "android") || strcasestr(fe, "ios") || (strcasestr(fe, "darwin") && strcasestr(fe, "ARM")))
 		return "user";
 	if (strcasestr(fe, "ARM"))
 		return "pad";
@@ -410,8 +416,10 @@ static const char* devIcon(const char* fe) {
 static const char* devWord(const char* fe) {
 	if (strcasestr(fe, "android"))
 		return "Android";
-	if (strcasestr(fe, "ios"))
+	if (strcasestr(fe, "ios") || (strcasestr(fe, "darwin") && strcasestr(fe, "ARM")))
 		return "iOS";
+	if (strcasestr(fe, "darwin") || strcasestr(fe, "mac") || strcasestr(fe, "osx")) // before "win": darWIN
+		return "Mac";
 	if (strcasestr(fe, "win"))
 		return "Windows";
 	if (strcasestr(fe, "mac") || strcasestr(fe, "osx"))
@@ -448,35 +456,132 @@ static void showBusy(const char* text) {
 	GFX_flip(s);
 }
 
+// Can it be joined, and the row's second line
+static void roomVerdict(Room* r, uint32_t crc, const char* core_ver) {
+	bool same_game = ra_crc && crc ? crc == ra_crc : sameName(r->game);
+	bool relay = r->host_method == 3 && r->mitm_ip[0];
+	r->ok = true;
+	r->why = NULL;
+	if (!same_game)
+		r->why = T("A different game"), r->ok = false;
+	else if (strcmp(core_ver, ra_core_ver))
+		r->why = T("A different core version"), r->ok = false;
+	else if (!r->connectable && !relay && !r->lan)
+		r->why = T("Your friend's network is closed"), r->ok = false;
+	r->sub = r->subbuf;
+	if (r->ok)
+		snprintf(r->subbuf, sizeof(r->subbuf), "%s · %s%s%s", devWord(r->frontend), r->lan ? T("Same Wi-Fi") : r->country,
+				 r->password ? " · " : "", r->password ? T("Password") : "");
+	else if (!same_game)
+		snprintf(r->subbuf, sizeof(r->subbuf), "%s · %s", r->why, r->game);
+	else
+		snprintf(r->subbuf, sizeof(r->subbuf), "%s · %s", r->why, r->lan ? T("Same Wi-Fi") : r->country);
+}
+
+// Rooms on this Wi-Fi: RetroArch answers a broadcast "RANQ" on its port with an ad (netplay_frontend.c
+// struct ad_packet, 688 bytes), with or without the relay or the public list, so a PC room at home is joined
+// at its own address (2026-12-03: a PC room without the relay was listed but could only be joined by typing it)
+#define RA_AD_SIZE 688
+static uint32_t rd32(const unsigned char* b) { return (uint32_t)b[0] << 24 | b[1] << 16 | b[2] << 8 | b[3]; }
+static void lanDiscover(void) {
+	int fd = socket(AF_INET, SOCK_DGRAM, 0);
+	if (fd < 0)
+		return;
+	int on = 1;
+	setsockopt(fd, SOL_SOCKET, SO_BROADCAST, &on, sizeof(on));
+	uint32_t q = htonl(0x52414E51); // RANQ
+	uint32_t start = SDL_GetTicks();
+	for (int ask = 0; SDL_GetTicks() - start < 900;) {
+		if (ask < 2 && SDL_GetTicks() - start >= (uint32_t)ask * 400) { // twice: a broadcast can be lost
+			struct sockaddr_in to = {0};
+			to.sin_family = AF_INET;
+			to.sin_port = htons(RA_PORT_DEFAULT);
+			to.sin_addr.s_addr = htonl(INADDR_BROADCAST);
+			sendto(fd, &q, sizeof(q), 0, (struct sockaddr*)&to, sizeof(to));
+			struct ifaddrs *ifs, *i; // and each network's own broadcast address: some routers drop 255.255.255.255
+			if (!getifaddrs(&ifs)) {
+				for (i = ifs; i; i = i->ifa_next)
+					if (i->ifa_addr && i->ifa_addr->sa_family == AF_INET && (i->ifa_flags & IFF_BROADCAST) &&
+						!(i->ifa_flags & IFF_LOOPBACK) && i->ifa_broadaddr) {
+						to.sin_addr = ((struct sockaddr_in*)i->ifa_broadaddr)->sin_addr;
+						sendto(fd, &q, sizeof(q), 0, (struct sockaddr*)&to, sizeof(to));
+					}
+				freeifaddrs(ifs);
+			}
+			ask++;
+		}
+		struct pollfd pf = {fd, POLLIN, 0};
+		if (poll(&pf, 1, 50) <= 0)
+			continue;
+		unsigned char b[RA_AD_SIZE + 16];
+		struct sockaddr_in from;
+		socklen_t fl = sizeof(from);
+		ssize_t n = recvfrom(fd, b, sizeof(b), 0, (struct sockaddr*)&from, &fl);
+		if (n != RA_AD_SIZE || rd32(b) != 0x52414E53 || nrooms >= RA_MAX_ROOMS) // RANS
+			continue;
+		char ip[48], core[33], ver[33];
+		inet_ntop(AF_INET, &from.sin_addr, ip, sizeof(ip));
+		int port = (int)rd32(b + 8);
+		snprintf(core, sizeof(core), "%.32s", (char*)b + 80);
+		snprintf(ver, sizeof(ver), "%.32s", (char*)b + 112);
+		if (strcasecmp(core, ra_core_name)) // another console's core: not listed
+			continue;
+		bool dup = false; // the same room answering both broadcasts
+		for (int k = 0; k < nrooms; k++)
+			dup |= rooms[k].lan && !strcmp(rooms[k].ip, ip) && rooms[k].port == port;
+		if (dup)
+			continue;
+		Room* r = &rooms[nrooms++];
+		memset(r, 0, sizeof(*r));
+		r->lan = r->connectable = true;
+		snprintf(r->user, sizeof(r->user), "%.32s", (char*)b + 16);
+		snprintf(r->frontend, sizeof(r->frontend), "%.32s", (char*)b + 48);
+		snprintf(r->game, sizeof(r->game), "%.95s", (char*)b + 176);
+		snprintf(r->ip, sizeof(r->ip), "%s", ip);
+		r->port = port > 0 ? port : RA_PORT_DEFAULT;
+		r->password = rd32(b + 12) != 0;
+		roomVerdict(r, rd32(b + 4), ver);
+	}
+	close(fd);
+}
+static bool lanHas(const char* user, const char* game) { // a list room that is one of ours on this Wi-Fi
+	for (int k = 0; k < nrooms; k++)
+		if (rooms[k].lan && !strcmp(rooms[k].user, user) && !strcmp(rooms[k].game, game))
+			return true;
+	return false;
+}
+
 static bool lobbyFetch(void) {
 	showBusy(T("Loading rooms…"));
+	nrooms = 0;
+	lanDiscover();
+	int lan = nrooms;
 	unlink(RA_LOBBY_FILE);
 	if (system("wget -q -T 10 -O " RA_LOBBY_FILE " " RA_LOBBY_URL) != 0)
-		return false;
+		return lan > 0; // no internet: this Wi-Fi's rooms still
 	FILE* f = fopen(RA_LOBBY_FILE, "rb");
 	if (!f)
-		return false;
+		return lan > 0;
 	fseek(f, 0, SEEK_END);
 	long len = ftell(f);
 	fseek(f, 0, SEEK_SET);
 	if (len <= 0 || len > 4 * 1024 * 1024) {
 		fclose(f);
-		return false;
+		return lan > 0;
 	}
 	char* buf = malloc(len + 1);
 	if (!buf) {
 		fclose(f);
-		return false;
+		return lan > 0;
 	}
 	size_t got = fread(buf, 1, len, f);
 	fclose(f);
 	buf[got] = 0;
 	cJSON* root = cJSON_Parse(buf);
 	free(buf);
-	nrooms = 0;
 	if (!cJSON_IsArray(root)) {
 		cJSON_Delete(root);
-		return false;
+		return lan > 0;
 	}
 	cJSON* it;
 	cJSON_ArrayForEach(it, root) {
@@ -484,6 +589,8 @@ static bool lobbyFetch(void) {
 		if (!f2 || nrooms >= RA_MAX_ROOMS)
 			continue;
 		if (strcasecmp(jstr(f2, "core_name"), ra_core_name)) // another console's core: not listed
+			continue;
+		if (lanHas(jstr(f2, "username"), jstr(f2, "game_name"))) // already listed at its home address
 			continue;
 		Room* r = &rooms[nrooms++];
 		memset(r, 0, sizeof(*r));
@@ -501,24 +608,7 @@ static bool lobbyFetch(void) {
 		r->host_method = jnum(f2, "host_method");
 		r->password = jbool(f2, "has_password");
 		r->connectable = jbool(f2, "connectable");
-		uint32_t crc = (uint32_t)strtoul(jstr(f2, "game_crc"), NULL, 16);
-		bool same_game = ra_crc ? crc == ra_crc : sameName(r->game);
-		bool relay = r->host_method == 3 && r->mitm_ip[0];
-		r->ok = true;
-		if (!same_game)
-			r->why = T("A different game"), r->ok = false;
-		else if (strcmp(jstr(f2, "core_version"), ra_core_ver))
-			r->why = T("A different core version"), r->ok = false;
-		else if (!r->connectable && !relay)
-			r->why = T("Your friend's network is closed"), r->ok = false;
-		r->sub = r->subbuf;
-		if (r->ok)
-			snprintf(r->subbuf, sizeof(r->subbuf), "%s · %s%s%s", devWord(r->frontend), r->country,
-					 r->password ? " · " : "", r->password ? T("Password") : "");
-		else if (!same_game)
-			snprintf(r->subbuf, sizeof(r->subbuf), "%s · %s", r->why, r->game);
-		else
-			snprintf(r->subbuf, sizeof(r->subbuf), "%s · %s", r->why, r->country);
+		roomVerdict(r, (uint32_t)strtoul(jstr(f2, "game_crc"), NULL, 16), jstr(f2, "core_version"));
 	}
 	cJSON_Delete(root);
 	return true;

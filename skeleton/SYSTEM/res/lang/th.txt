@@ -1390,6 +1390,7 @@ A different core version	คอร์คนละเวอร์ชัน
 Your friend's network is closed	เครือข่ายของเพื่อนปิดอยู่
 Can join	เข้าได้
 Can't join	เข้าไม่ได้
+Same Wi-Fi	Wi-Fi เดียวกัน
 Loading rooms…	กำลังโหลดห้อง…
 Can't load the rooms	โหลดรายการห้องไม่ได้
 Check the Wi-Fi, then try again	ตรวจ WiFi แล้วลองใหม่

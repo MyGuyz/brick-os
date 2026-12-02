@@ -1277,6 +1277,11 @@ Pattern: YouTube on TVs / consoles for the player, Steam Deck / Switch for the k
   - A public room is announced and played through the relay (Singapore: 79 ms here, the default New York 521 ms); a
     private room is reached by IP on the same Wi-Fi.
   - Disc games may carry a different CRC in RetroArch than the file: ทุกเกม (L1/R1) still lists the console's rooms.
+  - หาห้องออนไลน์ lists this Wi-Fi's rooms too (2026-12-03, user: a PC room at home was listed but closed): it asks
+    the Wi-Fi first (RetroArch's own LAN query, a broadcast any PC / phone room answers, relay or not), lists those
+    first as "Windows · Wi-Fi เดียวกัน" and joins them at their home address; the same room from the public list
+    is left out. With no internet, the Wi-Fi's rooms still show. Measured: PC room without the relay, joined at
+    192.168.1.45. The device word: "darwin ARM" is iOS (an Apple-chip Mac says the same), "darwin x64" Mac.
   - ใส่ที่อยู่ห้อง says that a room made through the relay (RetroArch's default) has no address to type (such a PC
     listens on no port: measured), so those rooms are joined from หาห้องออนไลน์.
   - Smooth online play (Metal Slug X, measured 2026-12-02): the launcher's 1.0 GHz cap lifted, a 1.8 GHz floor,
