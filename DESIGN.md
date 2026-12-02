@@ -1280,11 +1280,11 @@ Pattern: YouTube on TVs / consoles for the player, Steam Deck / Switch for the k
   - ใส่ที่อยู่ห้อง says that a room made through the relay (RetroArch's default) has no address to type (such a PC
     listens on no port: measured), so those rooms are joined from หาห้องออนไลน์.
   - Smooth online play (Metal Slug X, measured 2026-12-02): the launcher's 1.0 GHz cap lifted, a 1.8 GHz floor,
-    Wi-Fi power saving off for the session, 1-3 frames of input delay; the PS1 release core built with lightrec as
+    Wi-Fi power saving off for the session, 2-4 frames of input delay (2 not 1: Ice Climber's menu doubled on the PC); the PS1 release core built with lightrec as
     the PC's (with ari64 the two sides drifted and RetroArch re-sent the whole state every few seconds: the stalls).
   - PS1 screens parting (Metal Slug X, 2026-12-02): loading a state moved pcsx_rearmed's timers a few cycles, and
     netplay loads one on every rewind. Our core carries the fix (prebuilts/ra-cores-patches/pcsx_rearmed); the PC
-    release doesn't, so PS1 online uses 5-7 frames of input delay (nobody rewinds; the host hands its delay to
+    release doesn't, so PS1 online uses 4-6 frames of input delay (nobody rewinds; the host hands its delay to
     who joins: make the room on the Brick) and no sync check (a PS1 state's CRC never matches the PC's, and each
     check re-sent 4 MB). Measured: Brick hosting, PC joined, same score / timer / positions after 3 minutes.
   - PC guessing the Brick's buttons (a menu press showed there as two moves snapping back, 2026-12-02): two RetroArch
@@ -1292,6 +1292,12 @@ Pattern: YouTube on TVs / consoles for the player, Steam Deck / Switch for the k
     input delay until it had replayed a frame (it never does when the PC runs ahead), and it only asked a client
     that runs ahead to wait, which the PC release ignored (716 requests, still 15 frames ahead). Now the host
     catches up instead, as a client does: measured, the PC's lead 15 -> 4-5 frames (its delay) within 10 s.
+    Then kept within 1 frame of the PC (not RetroArch's 3), and PS1 lowered to 4-6: the PC player felt the delay.
+  - The delay follows the ping (2026-12-03, so nobody tunes it): the delays above are for a home Wi-Fi (pings under
+    20 ms). The Brick, as host, adds a frame for each 33 ms of ping above 20 (to the nearest, at most 10), on the
+    median of the last 5 pings (one each 3 s, so a lone Wi-Fi spike doesn't move it), and sends the new delay to
+    who joined by RetroArch's own setting command (prebuilts/retroarch-patches/0003). Only when the Brick makes the
+    room; joining a PC / phone room keeps that host's delay.
   - Online play runs the PC / phone release cores (SYSTEM/retroarch/cores): it never writes the resume point or
     pictures (their states can't load in Brick OS's core), and a client plays on a copy of its save, as our own netplay.
 - **Rules:** same core name + version + game CRC on both sides (measured 2026-12-01: a different fceumm build
