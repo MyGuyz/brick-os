@@ -1,0 +1,14 @@
+--- a/network/netplay/netplay_frontend.c	2026-12-02 13:08:35.087267824 +0000
++++ b/network/netplay/netplay_frontend.c	2026-12-02 13:08:35.103268515 +0000
+@@ -8172,7 +8172,10 @@
+ 
+    /* Figure out how many frames of input latency we should be using to
+       hide network latency. */
+-   if (netplay->frame_run_time_avg)
++   /* Also while nothing has been replayed yet (no frame time measured): a host whose clients run ahead never
++      replays, and its input went out with no latency at all, every input late on the clients (Brick OS) */
++   if (netplay->frame_run_time_avg
++         || netplay->input_latency_frames < netplay->input_latency_frames_min)
+    {
+       /* FIXME: Using fixed 60fps for this calculation */
+       unsigned frames_per_frame    = netplay->frame_run_time_avg ?

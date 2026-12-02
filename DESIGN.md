@@ -1284,9 +1284,14 @@ Pattern: YouTube on TVs / consoles for the player, Steam Deck / Switch for the k
     the PC's (with ari64 the two sides drifted and RetroArch re-sent the whole state every few seconds: the stalls).
   - PS1 screens parting (Metal Slug X, 2026-12-02): loading a state moved pcsx_rearmed's timers a few cycles, and
     netplay loads one on every rewind. Our core carries the fix (prebuilts/ra-cores-patches/pcsx_rearmed); the PC
-    release doesn't, so PS1 online uses 3-6 frames of input delay (nobody rewinds; the host hands its delay to
+    release doesn't, so PS1 online uses 5-7 frames of input delay (nobody rewinds; the host hands its delay to
     who joins: make the room on the Brick) and no sync check (a PS1 state's CRC never matches the PC's, and each
     check re-sent 4 MB). Measured: Brick hosting, PC joined, same score / timer / positions after 3 minutes.
+  - PC guessing the Brick's buttons (a menu press showed there as two moves snapping back, 2026-12-02): two RetroArch
+    host bugs, fixed in prebuilts/retroarch-patches (timing only, the protocol is the same): a host never used its
+    input delay until it had replayed a frame (it never does when the PC runs ahead), and it only asked a client
+    that runs ahead to wait, which the PC release ignored (716 requests, still 15 frames ahead). Now the host
+    catches up instead, as a client does: measured, the PC's lead 15 -> 4-5 frames (its delay) within 10 s.
   - Online play runs the PC / phone release cores (SYSTEM/retroarch/cores): it never writes the resume point or
     pictures (their states can't load in Brick OS's core), and a client plays on a copy of its save, as our own netplay.
 - **Rules:** same core name + version + game CRC on both sides (measured 2026-12-01: a different fceumm build

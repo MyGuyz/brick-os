@@ -1,6 +1,6 @@
 #!/bin/bash
 #
-# Build RetroArch (official release, source unchanged) for tg5040. It ships in
+# Build RetroArch (official release + retroarch-patches/, netplay timing only, no protocol change) for tg5040. It ships in
 # SYSTEM/tg5040/retroarch and runs a game when the player picks RetroArch for a
 # console or a game, or plays online across devices (DESIGN.md 7.10, 7.11).
 # Pinned to a stable tag so netplay matches the PC / phone release of the same
@@ -35,6 +35,8 @@ if [ "$(git -C "$WORK" rev-parse HEAD 2>/dev/null)" != "$RA_COMMIT" ]; then
 fi
 cd "$WORK"
 git checkout -q -- .
+# Brick OS fixes, host side only: the protocol is untouched, so the PC / phone release still joins
+for p in "$PREBUILTS_DIR/retroarch-patches"/*.patch; do [ -f "$p" ] && git apply "$p"; done
 make clean > /dev/null 2>&1 || true
 
 export PKG_CONF_PATH=pkg-config

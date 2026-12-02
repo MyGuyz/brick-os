@@ -1,0 +1,14 @@
+--- a/network/netplay/netplay_frontend.c	2026-12-02 13:20:20.741659530 +0000
++++ b/network/netplay/netplay_frontend.c	2026-12-02 13:20:20.757351740 +0000
+@@ -4026,6 +4026,11 @@
+          if (netplay->read_frame_count[client] > hi_frame_count)
+             hi_frame_count = netplay->read_frame_count[client];
+       }
++
++      /* Catch up to a player who runs ahead, as a client does to the host. Asking it to stall isn't enough: the
++         PC release ignored every request (one each 11 frames) and stayed 15 frames ahead, guessing this side's
++         input for those frames, so a menu press showed there as two moves snapping back (Brick OS) */
++      lo_frame_count = hi_frame_count;
+    }
+    else
+       lo_frame_count = hi_frame_count = netplay->server_frame_count;
