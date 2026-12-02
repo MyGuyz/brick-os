@@ -1298,6 +1298,8 @@ Pattern: YouTube on TVs / consoles for the player, Steam Deck / Switch for the k
     median of the last 5 pings (one each 3 s, so a lone Wi-Fi spike doesn't move it), and sends the new delay to
     who joined by RetroArch's own setting command (prebuilts/retroarch-patches/0003). Only when the Brick makes the
     room; joining a PC / phone room keeps that host's delay.
+    Not the join's ping (it counts the state loading: 1229 ms measured, 14-16 frames for 3 s). Measured: home
+    stays 4-6 (PS1); through a relay adding 60 ms, 5-7 / 6-8, no stalls.
   - Online play runs the PC / phone release cores (SYSTEM/retroarch/cores): it never writes the resume point or
     pictures (their states can't load in Brick OS's core), and a client plays on a copy of its save, as our own netplay.
 - **Rules:** same core name + version + game CRC on both sides (measured 2026-12-01: a different fceumm build

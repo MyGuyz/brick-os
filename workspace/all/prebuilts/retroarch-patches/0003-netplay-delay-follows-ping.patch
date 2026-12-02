@@ -9,7 +9,7 @@ diff -ru a/network/netplay/netplay_frontend.c b/network/netplay/netplay_frontend
     connection->ping_timer = cpu_features_get_time_usec();
  
     if (   !netplay_send(&connection->send_packet_buffer,
-@@ -5331,6 +5332,68 @@
+@@ -5331,6 +5332,63 @@
     }
  }
  
@@ -28,20 +28,15 @@ diff -ru a/network/netplay/netplay_frontend.c b/network/netplay/netplay_frontend
 +            || connection->mode != NETPLAY_CONNECTION_PLAYING)
 +         continue;
 +      n = connection->ping_seen_count < 5 ? connection->ping_seen_count : 5;
-+      if (!n)
-+      {
-+         p = connection->ping; /* from the handshake until the first ping */
-+      }
-+      else
-+      {
-+         memcpy(s, connection->ping_seen, sizeof(s));
-+         for (j = 1; j < n; j++)
-+            for (k = j; k && s[k - 1] > s[k]; k--)
-+            {
-+               int32_t t = s[k]; s[k] = s[k - 1]; s[k - 1] = t;
-+            }
-+         p = s[n / 2];
-+      }
++      if (!n) /* not the handshake's: it counts the state loading too (1229 ms measured) */
++         continue;
++      memcpy(s, connection->ping_seen, sizeof(s));
++      for (j = 1; j < n; j++)
++         for (k = j; k && s[k - 1] > s[k]; k--)
++         {
++            int32_t t = s[k]; s[k] = s[k - 1]; s[k - 1] = t;
++         }
++      p = s[n / 2];
 +      if (p > ping)
 +         ping = p;
 +   }
