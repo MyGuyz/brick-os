@@ -1,5 +1,5 @@
---- a/network/netplay/netplay_frontend.c	2026-12-02 13:20:20.741659530 +0000
-+++ b/network/netplay/netplay_frontend.c	2026-12-02 13:20:20.757351740 +0000
+--- a/network/netplay/netplay_frontend.c	2026-12-02 14:00:24.069217305 +0000
++++ b/network/netplay/netplay_frontend.c	2026-12-02 14:00:24.098558429 +0000
 @@ -4026,6 +4026,11 @@
           if (netplay->read_frame_count[client] > hi_frame_count)
              hi_frame_count = netplay->read_frame_count[client];
@@ -12,3 +12,22 @@
     }
     else
        lo_frame_count = hi_frame_count = netplay->server_frame_count;
+@@ -4034,7 +4039,7 @@
+    if (netplay->catch_up)
+    {
+       /* Are we caught up? */
+-      if (netplay->self_frame_count + 1 >= lo_frame_count)
++      if (netplay->self_frame_count >= lo_frame_count)
+       {
+          netplay->catch_up             = false;
+          input_state_get_ptr()->flags &= ~INP_FLAG_NONBLOCKING;
+@@ -4044,7 +4049,8 @@
+    }
+    else if (!stalled)
+    {
+-      if (netplay->self_frame_count + 3 < lo_frame_count)
++      /* Brick OS: 1, not 3: up to 3 frames behind the PC left it guessing our input for those frames */
++      if (netplay->self_frame_count + 1 < lo_frame_count)
+       {
+          retro_time_t cur_time = cpu_features_get_time_usec();
+          uint32_t cur_behind = lo_frame_count - netplay->self_frame_count;
