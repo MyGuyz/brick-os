@@ -849,8 +849,5 @@ int WizRA_run(const WizArgs* a, bool* back_to_role) {
 		}
 		UI_listViewRender(&lv, wiz_screen);
 		GFX_flip(wiz_screen);
-		static bool first = true;
-		if (first)
-			fprintf(stderr, "[T] first page %u\n", SDL_GetTicks()), first = false;
 	}
 }

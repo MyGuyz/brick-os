@@ -51,6 +51,7 @@ system_directory = "$SDCARD_PATH/Bios/$EMU_TAG"
 libretro_directory = "$(dirname "$CORE")"
 assets_directory = "$RA_DIR/assets"
 core_options_path = "$OPTS_FILE"
+global_core_options = "$([ -n "${RA_NETPLAY:-}" ] && echo true || echo false)"
 screenshot_directory = "$SDCARD_PATH/Screenshots"
 EOF
 # the auto-resume state is shared with Brick OS (same folder and name): RetroArch writes it when the game
@@ -135,7 +136,6 @@ NP_V=""
 if [ -n "${RA_NETPLAY:-}" ]; then
 	NP_PSAVE=$(iw dev wlan0 get power_save 2>/dev/null | sed -n 's/.*: //p')
 	iw dev wlan0 set power_save off 2>/dev/null
-	echo 'global_core_options = "true"' >> "$PATHS" # read OPTS_FILE, not each core's own .opt
 	echo 'netplay_input_latency_frames_min = "1"' >> "$PATHS"
 	echo 'netplay_input_latency_frames_range = "2"' >> "$PATHS"
 	# RetroArch saves the whole state every frame to be able to replay (PS1: ~4 MB) and a slow side makes the
