@@ -1282,6 +1282,11 @@ Pattern: YouTube on TVs / consoles for the player, Steam Deck / Switch for the k
   - Smooth online play (Metal Slug X, measured 2026-12-02): the launcher's 1.0 GHz cap lifted, a 1.8 GHz floor,
     Wi-Fi power saving off for the session, 1-3 frames of input delay; the PS1 release core built with lightrec as
     the PC's (with ari64 the two sides drifted and RetroArch re-sent the whole state every few seconds: the stalls).
+  - PS1 screens parting (Metal Slug X, 2026-12-02): loading a state moved pcsx_rearmed's timers a few cycles, and
+    netplay loads one on every rewind. Our core carries the fix (prebuilts/ra-cores-patches/pcsx_rearmed); the PC
+    release doesn't, so PS1 online uses 3-6 frames of input delay (nobody rewinds; the host hands its delay to
+    who joins: make the room on the Brick) and no sync check (a PS1 state's CRC never matches the PC's, and each
+    check re-sent 4 MB). Measured: Brick hosting, PC joined, same score / timer / positions after 3 minutes.
   - Online play runs the PC / phone release cores (SYSTEM/retroarch/cores): it never writes the resume point or
     pictures (their states can't load in Brick OS's core), and a client plays on a copy of its save, as our own netplay.
 - **Rules:** same core name + version + game CRC on both sides (measured 2026-12-01: a different fceumm build

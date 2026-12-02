@@ -136,8 +136,20 @@ NP_V=""
 if [ -n "${RA_NETPLAY:-}" ]; then
 	NP_PSAVE=$(iw dev wlan0 get power_save 2>/dev/null | sed -n 's/.*: //p')
 	iw dev wlan0 set power_save off 2>/dev/null
-	echo 'netplay_input_latency_frames_min = "1"' >> "$PATHS"
-	echo 'netplay_input_latency_frames_range = "2"' >> "$PATHS"
+	if [ "$CORE_NAME" = pcsx_rearmed ]; then
+		# PS1 (Metal Slug X, 2026-12-02): a rewind (a late input replayed) moved the PC release's timers a few
+		# cycles, so the screens parted. Ours is fixed (ra-cores-patches/pcsx_rearmed); the PC's isn't, so it must
+		# never rewind: 3-6 frames of input delay (50-100 ms) get each input there before it's needed (pings
+		# 16-80 ms). A host hands its delay to who joins, so hosting on the Brick covers both sides.
+		# No sync check: the PS1 state carries the build and a save count, its CRC never matches the PC's,
+		# and every check re-sent the 4 MB state (the stalls).
+		echo 'netplay_input_latency_frames_min = "3"' >> "$PATHS"
+		echo 'netplay_input_latency_frames_range = "3"' >> "$PATHS"
+		echo 'netplay_check_frames = "0"' >> "$PATHS"
+	else
+		echo 'netplay_input_latency_frames_min = "1"' >> "$PATHS"
+		echo 'netplay_input_latency_frames_range = "2"' >> "$PATHS"
+	fi
 	# RetroArch saves the whole state every frame to be able to replay (PS1: ~4 MB) and a slow side makes the
 	# other wait ("running fast" stall). Measured Metal Slug X hosting: ~75 % of a core, schedutil dipping to
 	# 1.6 GHz between the heavy frames, 49-55 C (trips at 58 / 63): the clock stays at 1.8 GHz or more

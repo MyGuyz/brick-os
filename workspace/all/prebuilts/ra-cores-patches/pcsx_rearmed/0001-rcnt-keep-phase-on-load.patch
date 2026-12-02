@@ -1,0 +1,22 @@
+Keep the root counters' tick phase across a state load.
+
+On load, counters 0-2 are rewritten from their tick count, dropping the part of a tick already run,
+so every load moved them a few cycles late. Netplay loads a state on each rollback, and the two
+sides drifted apart (Metal Slug X: a different game after a few minutes). With this, 857 rollbacks
+in 6000 frames give the same RAM as a straight run, and a straight run is unchanged.
+
+--- a/libpcsxcore/psxcounters.c	2026-12-02 11:24:35.870989487 +0700
++++ b/libpcsxcore/psxcounters.c	2026-12-02 11:24:35.871835519 +0700
+@@ -605,7 +605,12 @@
+             _psxRcntWmode( i, rcnts[i].mode );
+             count = (psxRegs.cycle - rcnts[i].cycleStart) / rcnts[i].rate;
+             if (count > 0x1000)
++            {
++                // keep the part of a tick already run, or the counter runs late after every load (netplay rollback)
++                u32 part = (psxRegs.cycle - rcnts[i].cycleStart) % rcnts[i].rate;
+                 _psxRcntWcount( i, count & 0xffff );
++                rcnts[i].cycleStart -= part;
++            }
+         }
+         scheduleRcntBase();
+         psxRcntSet();

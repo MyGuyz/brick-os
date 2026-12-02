@@ -58,6 +58,10 @@ echo "$CORES" | while IFS='|' read -r name repo commit dir cmd so; do
     git -C "$src" checkout -q -f "$commit"
     git -C "$src" submodule update -q --init --recursive
     git -C "$src" clean -qfdx
+    # our fixes on top of the release (ra-cores-patches/<core>/*.patch): emulation only, the version string stays
+    for p in "$PREBUILTS_DIR/ra-cores-patches/$name"/*.patch; do
+        [ -f "$p" ] && git -C "$src" apply "$p"
+    done
     echo "== $name @ $commit"
     (cd "$src/$dir" && $cmd -j"$(nproc)" > "$WORK/$name.log" 2>&1) || { grep -E "error" "$WORK/$name.log" | head -10; exit 1; }
     $H-strip -o "$OUT/$so" "$src/$dir/$so"
