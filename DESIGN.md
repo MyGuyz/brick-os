@@ -1300,6 +1300,14 @@ Pattern: YouTube on TVs / consoles for the player, Steam Deck / Switch for the k
     room; joining a PC / phone room keeps that host's delay.
     Not the join's ping (it counts the state loading: 1229 ms measured, 14-16 frames for 3 s). Measured: home
     stays 4-6 (PS1); through a relay adding 60 ms, 5-7 / 6-8, no stalls.
+  - Joining a PC / phone room (2026-12-03, PC with RetroArch's defaults: no delay, sync check 600): joins on PS1,
+    NES, GBA (mGBA). Two fixes on the Brick's side (retroarch-patches/0004): it keeps its own delay when the room's
+    is lower (PS1 4-6, others 2-4: its inputs get there in time, so the PC never rewinds PS1), and with its sync
+    check off it no longer asks for the whole state at each of the host's checks (PS1: 1.2 MB every 10 s, a
+    stall each time, since a PS1 state's CRC never matches the PC's). The host's own presses still come late
+    (the Brick replays them: may show a double move on the Brick). A room can't be joined when the PC plays a
+    core the Brick doesn't have (it has fceumm, snes9x, gambatte, gpsp, mgba, genesis_plus_gx, picodrive,
+    pcsx_rearmed, mednafen_pce_fast, all at RetroArch 1.22.2's versions) or another version of it.
   - Online play runs the PC / phone release cores (SYSTEM/retroarch/cores): it never writes the resume point or
     pictures (their states can't load in Brick OS's core), and a client plays on a copy of its save, as our own netplay.
 - **Rules:** same core name + version + game CRC on both sides (measured 2026-12-01: a different fceumm build

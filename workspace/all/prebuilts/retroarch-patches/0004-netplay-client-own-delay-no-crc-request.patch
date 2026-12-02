@@ -1,0 +1,38 @@
+diff -ru a/network/netplay/netplay_frontend.c b/network/netplay/netplay_frontend.c
+--- a/network/netplay/netplay_frontend.c	2026-12-03 01:13:44.548086694 +0700
++++ b/network/netplay/netplay_frontend.c	2026-12-03 01:13:44.549390280 +0700
+@@ -6050,8 +6050,9 @@
+                   local_crc       = netplay_delta_frame_crc(
+                         netplay, &netplay->buffer[tmp_ptr]);
+ 
+-               /* Problem! */
+-               if (buffer[1] != local_crc)
++               /* Problem! Only when checking (Brick OS): a PS1 state's CRC never matches the PC's, and with
++                  the check off this still asked the host for the whole state at each of its checks */
++               if (buffer[1] != local_crc && netplay->check_frames && netplay->crcs_valid)
+                   netplay_cmd_request_savestate(netplay);
+             }
+             /* We'll have to check it when we catch up */
+@@ -6636,6 +6637,22 @@
+                return false;
+             netplay->input_latency_frames_min = ntohl(frames[0]);
+             netplay->input_latency_frames_max = ntohl(frames[1]);
++            /* Not below our own (Brick OS): a PC / phone room has 0 by default, every Brick input late there,
++               and a PS1 rewind there parts the screens. Our delay only holds back our own input. */
++            {
++               settings_t *settings = config_get_ptr();
++               int32_t own_min      = (int32_t)settings->uints.netplay_input_latency_frames_min;
++               int32_t own_range    = (int32_t)settings->uints.netplay_input_latency_frames_range;
++               if (netplay->input_latency_frames_min < own_min)
++               {
++                  netplay->input_latency_frames_min = own_min;
++                  if (netplay->input_latency_frames_max < own_min + own_range)
++                     netplay->input_latency_frames_max = own_min + own_range;
++               }
++               RARCH_LOG("[Netplay] Input latency %d-%d frames (room %d-%d).\n",
++                  (int)netplay->input_latency_frames_min, (int)netplay->input_latency_frames_max,
++                  (int)ntohl(frames[0]), (int)ntohl(frames[1]));
++            }
+          }
+          break;
+ 
