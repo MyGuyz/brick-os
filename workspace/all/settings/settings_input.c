@@ -41,7 +41,7 @@ static int getButtonWidth(char* label) {
 	if (strlen(label) <= 2) {
 		w = SCALE1(BUTTON_SPRITE_SIZE);
 	} else {
-		SDL_Surface* text = GFX_renderText(font.tiny, label, COLOR_BUTTON_TEXT);
+		SDL_Surface* text = GFX_renderTextKey(font.tiny, label, COLOR_BUTTON_TEXT);
 		if (text) {
 			w = text->w + SCALE1(BUTTON_INSET) * 2;
 			SDL_FreeSurface(text);
@@ -56,12 +56,12 @@ static void blitButton(char* label, SDL_Surface* dst, int pressed, int x, int y,
 
 	int len = strlen(label);
 	if (len <= 2) {
-		text = GFX_renderText(len == 2 ? font.small : font.medium, label, COLOR_BUTTON_TEXT);
+		text = GFX_renderTextKey(len == 2 ? font.small : font.medium, label, COLOR_BUTTON_TEXT);
 		GFX_blitAsset(pressed ? ASSET_BUTTON : ASSET_HOLE, NULL, dst, &point);
 		if (text)
 			SDL_BlitSurface(text, NULL, dst, &(SDL_Rect){point.x + (SCALE1(BUTTON_SPRITE_SIZE) - text->w) / 2, point.y + (SCALE1(BUTTON_SPRITE_SIZE) - text->h) / 2});
 	} else {
-		text = GFX_renderText(font.tiny, label, COLOR_BUTTON_TEXT);
+		text = GFX_renderTextKey(font.tiny, label, COLOR_BUTTON_TEXT);
 		w = w ? w : (text ? text->w + SCALE1(BUTTON_INSET) * 2 : SCALE1(BUTTON_INSET) * 2);
 		GFX_blitPill(pressed ? ASSET_BUTTON : ASSET_HOLE, dst, &(SDL_Rect){point.x, point.y, w, SCALE1(BUTTON_SPRITE_SIZE)});
 		if (text)

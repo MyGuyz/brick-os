@@ -674,7 +674,7 @@ void OptionAchievements_updateDesc(void) {
 		uint32_t unlocked, total;
 		RA_getAchievementSummary(&unlocked, &total);
 		if (total > 0) {
-			snprintf(ach_desc_buffer, sizeof(ach_desc_buffer), "%u / %u unlocked", unlocked, total);
+			snprintf(ach_desc_buffer, sizeof(ach_desc_buffer), I18N_text("%u / %u unlocked"), unlocked, total);
 			options_menu.items[OPTIONS_RA_INDEX].desc = ach_desc_buffer;
 			return;
 		}
@@ -1469,7 +1469,7 @@ void Menu_saveState(void) {
 	if (CFG_getNotifyManualSave()) {
 		char msg[NOTIFICATION_MAX_MESSAGE];
 		// User-facing slots are 1-8 (internal 0-7)
-		snprintf(msg, sizeof(msg), success ? "State Saved - Slot %d" : "Save Failed - Slot %d", menu.slot + 1);
+		snprintf(msg, sizeof(msg), I18N_text(success ? "State Saved - Slot %d" : "Save Failed - Slot %d"), menu.slot + 1);
 		Notification_push(NOTIFICATION_SAVE_STATE, msg, NULL);
 	}
 }

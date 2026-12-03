@@ -189,8 +189,9 @@ static SDL_Surface* apply_text_alpha(SDL_Surface* surf, Uint8 a) {
 	return surf;
 }
 
-static SDL_Surface* render_text_internal(TTF_Font* primary, const char* text, SDL_Color color) {
-	text = I18N_text(text);
+static SDL_Surface* render_text_internal(TTF_Font* primary, const char* text, SDL_Color color, int tr) {
+	if (tr)
+		text = I18N_text(text);
 	if (!primary || !text || !text[0])
 		return NULL;
 	Uint8 alpha = color.a ? color.a : 255; // an alpha-less SDL_Color literal means opaque
@@ -210,7 +211,11 @@ static SDL_Surface* render_text_internal(TTF_Font* primary, const char* text, SD
 }
 
 SDL_Surface* GFX_renderText(TTF_Font* primary, const char* utf8, SDL_Color color) {
-	return render_text_internal(primary, utf8, color);
+	return render_text_internal(primary, utf8, color, 1);
+}
+
+SDL_Surface* GFX_renderTextKey(TTF_Font* primary, const char* utf8, SDL_Color color) {
+	return render_text_internal(primary, utf8, color, 0);
 }
 
 void GFX_measureText(TTF_Font* primary, const char* utf8, int* w, int* h) {
@@ -531,7 +536,7 @@ SDL_Surface* GFX_getCachedText(TTF_Font* font, const char* text, SDL_Color color
 			lru_slot = i;
 	}
 
-	SDL_Surface* surf = render_text_internal(font, text, color);
+	SDL_Surface* surf = render_text_internal(font, text, color, 1);
 	if (!surf)
 		return NULL;
 

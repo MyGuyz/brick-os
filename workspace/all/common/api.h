@@ -357,6 +357,8 @@ void GFX_setFontReloadHook(void (*hook)(void));
 // the Arabic font. GFX_renderText/GFX_renderTextWrapped return a NEW surface
 // (caller frees), like TTF_RenderUTF8_Blended[_Wrapped]. See text_shape.h.
 SDL_Surface* GFX_renderText(TTF_Font* primary, const char* utf8, SDL_Color color);
+// as GFX_renderText, never translated: a button's own name (SELECT, HOME) stays as printed on the device
+SDL_Surface* GFX_renderTextKey(TTF_Font* primary, const char* utf8, SDL_Color color);
 void GFX_measureText(TTF_Font* primary, const char* utf8, int* w, int* h);
 SDL_Surface* GFX_renderTextWrapped(TTF_Font* primary, const char* utf8, SDL_Color color, uint32_t wrap_w);
 

@@ -1,10 +1,12 @@
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 
 #include "settings_audio.h"
 #include "config.h"
 #include "audio_manager.h"
 #include "msettings.h"
+#include "i18n.h"
 
 #define AUDIO_IDX_OUTPUT 0
 #define AUDIO_IDX_VOLUME 1
@@ -56,7 +58,15 @@ static void audio_reset_btrate(void) {
 }
 
 static const char* audio_get_output(void) {
-	return AudioMgr_getSinkDescription();
+	static char buf[80];
+	const char* d = AudioMgr_getSinkDescription(); // "<sink> - <rate> Hz"
+	const char* sep = strstr(d, " - ");
+	if (!sep)
+		return d;
+	char name[32];
+	snprintf(name, sizeof(name), "%.*s", (int)(sep - d), d);
+	snprintf(buf, sizeof(buf), "%s · %s", I18N_text(name), sep + 3);
+	return buf;
 }
 
 static int audio_get_volume(void) {

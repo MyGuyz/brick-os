@@ -521,7 +521,7 @@ int OptionCheats_optionChanged(MenuList* list, int i) {
 
 	// Block enabling cheats in RetroAchievements hardcore mode
 	if (RA_isHardcoreModeActive() && item->value) {
-		Notification_push(NOTIFICATION_ACHIEVEMENT, "Cheats disabled in Hardcore mode", NULL);
+		Notification_push(NOTIFICATION_ACHIEVEMENT, I18N_text("Cheats disabled in Hardcore mode"), NULL);
 		item->value = 0; // Revert the toggle
 		return MENU_CALLBACK_NOP;
 	}

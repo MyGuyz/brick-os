@@ -1467,3 +1467,89 @@ R2 Button	ปุ่ม R2
 L3 Button	ปุ่ม L3
 R3 Button	ปุ่ม R3
 GPU plugin settings, speed hacks and debugging. Usually not needed.	ตั้งค่า GPU plugin, speed hack และ debug ปกติไม่ต้องเปลี่ยน
+CALIBRATE	ปรับเทียบ
+Content List	รายการเกม
+Light	เบา
+Strong	แรง
+Generic	ทั่วไป
+Retroarch (compressed)	Retroarch (บีบอัด)
+Retroarch (uncompressed)	Retroarch (ไม่บีบอัด)
+Retroarch-ish (compressed)	Retroarch-ish (บีบอัด)
+Retroarch-ish (uncompressed)	Retroarch-ish (ไม่บีบอัด)
+Rate negotiation	อัตราสุ่มเสียง
+Auto matches the output device's preferred sample rate	อัตโนมัติ: ใช้อัตราสุ่มที่อุปกรณ์เสียงต้องการ
+Force 48000 Hz	บังคับ 48000 Hz
+Bluetooth max sampling rate	อัตราสุ่มสูงสุดของ Bluetooth
+Cap the sample rate used for Bluetooth audio	จำกัดอัตราสุ่มที่ใช้กับเสียง Bluetooth
+Enable WiFi diagnostic logging	เก็บบันทึกไว้ตรวจปัญหา WiFi
+Enable Bluetooth diagnostic logging	เก็บบันทึกไว้ตรวจปัญหา Bluetooth
+Speaker	ลำโพง
+Unchanged	ไม่เปลี่ยน
+Layout letters	ตัวอักษรตามผัง
+Printed caps	ตามที่พิมพ์บนปุ่ม
+Unpairing...	กำลังเลิกจับคู่...
+Starting SSH...	กำลังเปิด SSH...
+Stopping SSH...	กำลังปิด SSH...
+Cleaning dot files...	กำลังลบไฟล์ที่ขึ้นต้นด้วยจุด...
+BusyBox version not found.	ไม่พบเวอร์ชัน BusyBox
+Done! Emulator list will refresh on next launch.	เสร็จแล้ว · รายการอีมูเลเตอร์จะรีเฟรชตอนเปิดครั้งถัดไป
+Restore stock files?	คืนไฟล์เดิมของเครื่อง?
+Returns the console's built-in OSD files and any NX boot patches to factory state.	คืนไฟล์ OSD เดิมของเครื่องและแพตช์บูต NX กลับเป็นแบบโรงงาน
+Done! Stock files restored.	เสร็จแล้ว · คืนไฟล์เดิมแล้ว
+Restore failed.	คืนไฟล์ไม่สำเร็จ
+Rotate stick in full circles	หมุนสติกให้ครบวง
+Leave stick at center	ปล่อยสติกไว้ตรงกลาง
+Opening joystick ports...	กำลังเปิดพอร์ตจอยสติก...
+Failed to open joystick serial ports	เปิดพอร์ตจอยสติกไม่ได้
+Left Stick - Rotate	สติกซ้าย · หมุน
+Left Stick - Stop	สติกซ้าย · ปล่อย
+Right Stick - Rotate	สติกขวา · หมุน
+Right Stick - Stop	สติกขวา · ปล่อย
+Calibration Complete!	ปรับเทียบเสร็จแล้ว
+Opening joystick...	กำลังเปิดจอยสติก...
+Failed to open joystick I2C bus	เปิด I2C ของจอยสติกไม่ได้
+Failed to read joystick ADC	อ่านค่า ADC ของจอยสติกไม่ได้
+Joystick I2C calibration is not supported on this platform	เครื่องนี้ปรับเทียบจอยสติกแบบ I2C ไม่ได้
+Play or mute audio when rewinding.	เปิดหรือปิดเสียงตอนย้อนเวลา
+1 (best ratio)	1 (บีบได้มากสุด)
+2 (default)	2 (ค่าเริ่มต้น)
+4 (fast)	4 (เร็ว)
+8 (faster)	8 (เร็วขึ้น)
+12 (fastest)	12 (เร็วสุด)
+LR	L R
+Optional Shaders Settings	ตั้งค่าเพิ่มเติมของเชดเดอร์
+If shaders have extra settings they will show up in this settings menu	ถ้าเชดเดอร์มีตั้งค่าเพิ่มเติม จะแสดงในหน้านี้
+Shader / Emulator Settings Preset	ชุดตั้งค่าสำเร็จรูป
+Load a premade shaders/emulators config.\nTo try out a preset, exit the game without saving settings!	โหลดชุดตั้งค่าเชดเดอร์และอีมูเลเตอร์ที่ทำไว้แล้ว\nอยากลองดูก่อน ให้ออกจากเกมโดยไม่บันทึกการตั้งค่า
+Number of Shaders	จำนวนเชดเดอร์
+Number of shaders 1 to 3	ใช้เชดเดอร์ได้ 1 ถึง 3 ตัว
+off	ปิด
+screen	เต็มจอ
+source	ต้นฉบับ
+relative	ต่อจากตัวก่อน
+Method of upscaling, NEAREST or LINEAR	วิธีขยายภาพ: NEAREST หรือ LINEAR
+This will choose resolution source to scale from	เลือกความละเอียดต้นทางที่ใช้ขยาย
+This will scale images x times,\nscreen scales to screens resolution (can hit performance)	ขยายภาพกี่เท่า\nเต็มจอ: ขยายเท่าความละเอียดจอ (อาจทำให้ช้าลง)
+%u / %u unlocked	ปลดล็อกแล้ว %u / %u
+Game not recognized	ไม่รู้จักเกมนี้
+State Saved - Slot %d	บันทึกแล้ว · ช่อง %d
+Save Failed - Slot %d	บันทึกไม่สำเร็จ · ช่อง %d
+Cheats disabled in Hardcore mode	ใช้สูตรโกงในโหมด Hardcore ไม่ได้
+Shader 1	เชดเดอร์ 1
+Shader 1 program to run	โปรแกรมของเชดเดอร์ 1
+Shader 1 Filter	ตัวกรองเชดเดอร์ 1
+Shader 1 Source type	ต้นทางเชดเดอร์ 1
+Shader 1 Texture Type	ชนิดเท็กซ์เจอร์เชดเดอร์ 1
+Shader 1 Scale	ขนาดเชดเดอร์ 1
+Shader 2	เชดเดอร์ 2
+Shader 2 program to run	โปรแกรมของเชดเดอร์ 2
+Shader 2 Filter	ตัวกรองเชดเดอร์ 2
+Shader 2 Source type	ต้นทางเชดเดอร์ 2
+Shader 2 Texture Type	ชนิดเท็กซ์เจอร์เชดเดอร์ 2
+Shader 2 Scale	ขนาดเชดเดอร์ 2
+Shader 3	เชดเดอร์ 3
+Shader 3 program to run	โปรแกรมของเชดเดอร์ 3
+Shader 3 Filter	ตัวกรองเชดเดอร์ 3
+Shader 3 Source type	ต้นทางเชดเดอร์ 3
+Shader 3 Texture Type	ชนิดเท็กซ์เจอร์เชดเดอร์ 3
+Shader 3 Scale	ขนาดเชดเดอร์ 3
