@@ -21,6 +21,41 @@ static I18nEntry* i18n_slots = NULL; // open addressing, power-of-two size
 static uint32_t i18n_cap = 0;
 static int i18n_state = 0; // 0 not loaded, 1 loaded (possibly empty)
 
+// Finding text with no translation (Thai + English complete, 2026-12-03): touch /tmp/i18n_miss_on, restart
+// the app, walk its pages; every string drawn without a Thai entry goes once to /tmp/i18n_miss.txt.
+#define I18N_MISS_ON "/tmp/i18n_miss_on"
+#define I18N_MISS_LOG "/tmp/i18n_miss.txt"
+static int i18n_miss = -1; // -1 not checked, 0 off, 1 on
+static uint32_t i18n_miss_seen[4096];
+
+static void i18n_note_miss(const char* s, uint32_t h) {
+	if (i18n_miss < 0) {
+		FILE* f = fopen(I18N_MISS_ON, "r");
+		i18n_miss = f != NULL;
+		if (f)
+			fclose(f);
+	}
+	if (!i18n_miss)
+		return;
+	const char* c = s; // only text with a word in it: not numbers, times, file sizes
+	int letters = 0;
+	for (; *c && letters < 2; c++)
+		letters = ((*c >= 'a' && *c <= 'z') || (*c >= 'A' && *c <= 'Z')) ? letters + 1 : 0;
+	if (letters < 2)
+		return;
+	uint32_t i = h & 4095;
+	while (i18n_miss_seen[i] && i18n_miss_seen[i] != h)
+		i = (i + 1) & 4095;
+	if (i18n_miss_seen[i])
+		return;
+	i18n_miss_seen[i] = h ? h : 1;
+	FILE* f = fopen(I18N_MISS_LOG, "a");
+	if (f) {
+		fprintf(f, "%s\n", s);
+		fclose(f);
+	}
+}
+
 static uint32_t i18n_hash(const char* s) {
 	uint32_t h = 2166136261u;
 	while (*s)
@@ -143,11 +178,13 @@ const char* I18N_text(const char* s) {
 #endif
 	if (!i18n_cap)
 		return s;
-	uint32_t i = i18n_hash(s) & (i18n_cap - 1);
+	uint32_t h = i18n_hash(s);
+	uint32_t i = h & (i18n_cap - 1);
 	while (i18n_slots[i].key) {
 		if (!strcmp(i18n_slots[i].key, s))
 			return i18n_slots[i].val;
 		i = (i + 1) & (i18n_cap - 1);
 	}
+	i18n_note_miss(s, h);
 	return s;
 }
