@@ -21,47 +21,10 @@
 
 #define MAX_CONSOLES 64
 
-// ---- the Thai table: "<key>", "<key>.desc", "<key>=<value>" -> Thai ----
-typedef struct {
-	char* k;
-	char* v;
-} Tr;
-static Tr* tr;
-static int ntr;
-static int trCmp(const void* a, const void* b) {
-	return strcmp(((const Tr*)a)->k, ((const Tr*)b)->k);
-}
-static void trLoad(void) {
-	if (tr)
-		return;
-	if (!strcmp(I18N_text("Settings"), "Settings")) // not Thai: the cores' own English
-		return;
-	FILE* f = fopen(RES_PATH "/lang/th-coreopts.txt", "r");
-	if (!f)
-		return;
-	int cap = 1024;
-	tr = malloc(sizeof(Tr) * cap);
-	char line[2048];
-	while (fgets(line, sizeof(line), f)) {
-		line[strcspn(line, "\r\n")] = 0;
-		char* t = strchr(line, '\t');
-		if (!t || line[0] == '#')
-			continue;
-		*t++ = 0;
-		if (ntr == cap)
-			tr = realloc(tr, sizeof(Tr) * (cap *= 2));
-		tr[ntr].k = strdup(line), tr[ntr].v = strdup(t), ntr++;
-	}
-	fclose(f);
-	qsort(tr, ntr, sizeof(Tr), trCmp);
-}
-static const char* trGet(const char* key) {
-	if (!ntr)
-		return NULL;
-	Tr q = {(char*)key, NULL};
-	Tr* r = bsearch(&q, tr, ntr, sizeof(Tr), trCmp);
-	return r ? r->v : NULL;
-}
+// ---- the Thai table (coreopt_th.h): "<key>", "<key>.desc", "<key>=<value>" -> Thai ----
+#include "coreopt_th.h"
+#define trLoad coreoptTh_load
+#define trGet coreoptTh_get
 
 // ---- consoles that have games and an options.sh ----
 typedef struct {

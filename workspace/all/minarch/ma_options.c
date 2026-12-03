@@ -1,6 +1,34 @@
 #include "ma_internal.h"
 #include "utils.h"
 #include "ma_options.h"
+#include "i18n.h"
+#include "coreopt_th.h"
+
+// Thai from th-coreopts.txt for a core option's name, description and value names (the same table as
+// Settings' per-console page). The in-game Options showed the cores' English (user, 2026-12-03).
+static void Option_th(Option* item) {
+	char k[256];
+	const char* t = coreoptTh_get(item->key);
+	if (t) {
+		free(item->name);
+		item->name = strdup(t);
+	}
+	snprintf(k, sizeof(k), "%s.desc", item->key);
+	if ((t = coreoptTh_get(k))) {
+		free(item->desc);
+		free(item->full);
+		item->desc = strdup(t);
+		item->full = strdup(t);
+	}
+	for (int j = 0; j < item->count; j++) {
+		snprintf(k, sizeof(k), "%s=%s", item->key, item->values[j]);
+		if ((t = coreoptTh_get(k))) {
+			if (item->labels[j] != item->values[j])
+				free(item->labels[j]);
+			item->labels[j] = strdup(t);
+		}
+	}
+}
 
 static void Option_setValue(Option* item, const char* value) {
 	// TODO: store previous value?
@@ -84,6 +112,7 @@ void OptionList_init(const struct retro_core_option_definition* defs) {
 
 			item->value = Option_getValueIndex(item, def->default_value);
 			item->default_value = item->value;
+			Option_th(item);
 		}
 	}
 }
@@ -158,6 +187,7 @@ void OptionList_v2_init(const struct retro_core_options_v2* opt_defs) {
 
 			item->value = Option_getValueIndex(item, def->default_value);
 			item->default_value = item->value;
+			Option_th(item);
 		}
 	}
 }
