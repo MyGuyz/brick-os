@@ -23,10 +23,12 @@ static int i18n_state = 0; // 0 not loaded, 1 loaded (possibly empty)
 
 // Finding text with no translation (Thai + English complete, 2026-12-03): touch /tmp/i18n_miss_on, restart
 // the app, walk its pages; every string drawn without a Thai entry goes once to /tmp/i18n_miss.txt.
+// Wrapped text is measured word by word, so a long line also leaves its growing starts: keep the longest.
 #define I18N_MISS_ON "/tmp/i18n_miss_on"
 #define I18N_MISS_LOG "/tmp/i18n_miss.txt"
 static int i18n_miss = -1; // -1 not checked, 0 off, 1 on
 static uint32_t i18n_miss_seen[4096];
+static int i18n_miss_count = 0; // stops at 3000: a full table would never end the search below
 
 static void i18n_note_miss(const char* s, uint32_t h) {
 	if (i18n_miss < 0) {
@@ -35,7 +37,7 @@ static void i18n_note_miss(const char* s, uint32_t h) {
 		if (f)
 			fclose(f);
 	}
-	if (!i18n_miss)
+	if (!i18n_miss || i18n_miss_count >= 3000)
 		return;
 	const char* c = s; // only text with a word in it: not numbers, times, file sizes
 	int letters = 0;
@@ -49,6 +51,7 @@ static void i18n_note_miss(const char* s, uint32_t h) {
 	if (i18n_miss_seen[i])
 		return;
 	i18n_miss_seen[i] = h ? h : 1;
+	i18n_miss_count++;
 	FILE* f = fopen(I18N_MISS_LOG, "a");
 	if (f) {
 		fprintf(f, "%s\n", s);
