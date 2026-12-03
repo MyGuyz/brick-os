@@ -23,6 +23,7 @@
 
 // ---- the Thai table (coreopt_th.h): "<key>", "<key>.desc", "<key>=<value>" -> Thai ----
 #include "coreopt_th.h"
+#include "coreopt_adv.h"
 #define trLoad coreoptTh_load
 #define trGet coreoptTh_get
 
@@ -183,6 +184,9 @@ typedef struct { // what a row edits
 	int n;
 } Row;
 static Row* rows;
+static bool* row_adv;	// a row of an advanced group (coreopt_adv.h): hidden until asked for
+static int nadv;		// how many
+static bool adv_shown;	// "Show advanced options" pressed (until the page closes)
 
 static void freeOptions(void) {
 	for (int r = 0; r < nopt; r++) {
@@ -197,6 +201,8 @@ static void freeOptions(void) {
 			free(rows[r].labels);
 	}
 	free(rows), rows = NULL;
+	free(row_adv), row_adv = NULL;
+	nadv = 0, adv_shown = false;
 	free(opt_items), opt_items = NULL;
 	nopt = 0;
 	if (loaded) {
@@ -261,6 +267,12 @@ static void rowValues(Row* r, const EmuOvlItem* item) {
 			snprintf(key, sizeof(key), "%s=%s", item->key, sv ? sv : "");
 			const char* th = trGet(key);
 			snprintf(buf, sizeof(buf), "%s", th ? th : item->labels[k][0] ? item->labels[k] : sv ? sv : "");
+			// a core's disabled/enabled pair is a switch (DESIGN 7.1a): the labels the switch knows
+			const char* s0 = item->svalues ? item->svalues[0] : NULL;
+			const char* s1 = item->svalues && n == 2 ? item->svalues[1] : NULL;
+			if (n == 2 && s0 && s1 &&
+				((!strcmp(s0, "disabled") && !strcmp(s1, "enabled")) || (!strcmp(s0, "enabled") && !strcmp(s1, "disabled"))))
+				snprintf(buf, sizeof(buf), "%s", !strcmp(sv, "enabled") ? "On" : "Off");
 		} else {
 			r->values[k] = item->staged_value;
 			emu_ovl_cfg_format_value(item, item->staged_value, buf, sizeof(buf));
@@ -312,7 +324,13 @@ static void emuShowRows(bool ra) {
 		return;
 	opt_items[1].visible = ra; // the "set in the game" note
 	for (int k = 2; k < 2 + nopt; k++)
-		opt_items[k].visible = !ra;
+		opt_items[k].visible = !ra && (!row_adv || !row_adv[k - 2] || adv_shown);
+	if (nadv) // "Show advanced options", after the rows
+		opt_items[2 + nopt].visible = !ra && !adv_shown;
+}
+static void showAdv(void) { // the advanced groups where the row was
+	adv_shown = true;
+	emuShowRows(false);
 }
 static void emuSet(int v) {
 	if (!cur)
@@ -338,8 +356,9 @@ static void openConsole(void) {
 		for (int s = 0; s < cfg.section_count; s++)
 			if (emu_ovl_cfg_section_visible(&cfg, s))
 				total += cfg.sections[s].item_count;
-	opt_items = calloc(total + 3, sizeof(SettingItem));
+	opt_items = calloc(total + 4, sizeof(SettingItem)); // + "Show advanced options"
 	rows = calloc(total + 1, sizeof(Row));
+	row_adv = calloc(total + 1, sizeof(bool));
 	snprintf(opt_sub, sizeof(opt_sub), "%s \xC2\xB7 %s", c->emu, I18N_text("Applies the next time a game starts"));
 	// rows 0 and 1: ตัวจำลอง and the RetroArch note (only for a console RetroArch can run)
 	int base = 2;
@@ -366,8 +385,10 @@ static void openConsole(void) {
 		settings_menu_push(&opt_page);
 		return;
 	}
+	// the groups as sections (DESIGN 7.1a): the advanced ones last, folded under "Show advanced options"
+	for (int pass = 0; pass < 2; pass++)
 	for (int s = 0; s < cfg.section_count; s++) {
-		if (!emu_ovl_cfg_section_visible(&cfg, s))
+		if (!emu_ovl_cfg_section_visible(&cfg, s) || coreoptAdvanced(cfg.sections[s].name) != pass)
 			continue;
 		bool first = true;
 		for (int i = 0; i < cfg.sections[s].item_count; i++) {
@@ -385,22 +406,37 @@ static void openConsole(void) {
 			it->user_data = r;
 			it->on_clear = optClear;
 			it->clear_label = "Restore default";
-			for (int k = 0; k < r->n; k++)
+			for (int k = 0; k < r->n; k++) {
 				if (r->values[k] == item->staged_value)
 					it->current_idx = k;
+				if (r->values[k] == item->default_value)
+					it->def_idx = k + 1;
+			}
+			row_adv[nopt] = pass == 1;
+			nadv += pass == 1;
 			if (first) // the first row carries the subtitle line (and the section name when there are several)
 				it->header = cfg.section_count > 1 ? cfg.sections[s].name : (nopt == 0 && !c->has_ra ? opt_sub : NULL);
 			first = false;
 			nopt++;
 		}
 	}
+	int extra = 0;
+	if (nadv) { // "Show advanced options" (DESIGN 7.1a), after the rows so optHide's rows stay 2 + r
+		SettingItem* it = &opt_items[base + nopt];
+		*it = (SettingItem)ITEM_BUTTON_INIT("Show advanced options",
+											"GPU plugin settings, speed hacks and debugging. Usually not needed.", showAdv);
+		it->header = "Advanced";
+		it->chevron = 1;
+		extra = 1;
+	}
 	emuShowRows(c->has_ra && emuGet());
 	memset(&opt_page, 0, sizeof(opt_page));
 	opt_page.title = opt_title;
 	opt_page.items = opt_items;
-	opt_page.item_count = base + nopt;
+	opt_page.item_count = base + nopt + extra;
 	opt_page.dynamic_start = -1;
 	opt_page.on_hide = optHide;
+	opt_page.sections = 1;
 	settings_menu_push(&opt_page);
 }
 

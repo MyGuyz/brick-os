@@ -52,6 +52,7 @@ typedef struct SettingItem {
 	void (*set_value)(int val); // sets value
 	int* values;				// maps idx -> actual value (NULL means idx=value)
 	int a_cycles;				// 1 = A also steps to the next value (a two-value flip row)
+	int def_idx;				// 1 + the default value's index: a changed value gets a dot (DESIGN 7.1a); 0 none
 	void (*on_clear)(void);		// X clears the value (e.g. unbind); NULL = X does nothing
 
 	// ITEM_BUTTON; on an ITEM_CYCLE, A calls it when set (e.g. capture a button)
@@ -120,6 +121,7 @@ typedef struct SettingsPage {
 	int selected;
 	int scroll;
 	int is_list; // 1=category list (shrink pills), 0=settings (full-width pills)
+	int sections; // the group headers are sections (DESIGN 7.1a): L1/R1 jump, the description under the rows
 	int led_preview; // ไฟ LED pages: the lights show the user's own settings while this page is open
 
 	// Lifecycle callbacks (for WiFi/BT pages)

@@ -408,6 +408,9 @@ static void itemRow(SDL_Surface* s, SettingItem* it, int x, int y, int w, int h,
 	}
 	float a = hot ? 1.0f : BOS_DIM;
 	uint32_t fg = hot ? BOS_theme()->onfocus : BOS_C_TEXT, sub = hot ? C_ON_SUB : BOS_C_TEXT2;
+	if (it->def_idx && it->current_idx != it->def_idx - 1) // changed: a dot in the gutter (DESIGN 7.1a)
+		BOS_rrect(s, x + BOS_px(9), y + h / 2 - BOS_px(6), BOS_px(12), BOS_px(12), BOS_px(6),
+				  hot ? BOS_theme()->onfocus : BOS_theme()->primary);
 	if (hot ? it->name_rgb_hot : it->name_rgb)
 		fg = hot ? it->name_rgb_hot : it->name_rgb;
 	int cy = y + h / 2, lx = x + BOS_px(28), right = x + w - BOS_px(24);
@@ -559,11 +562,14 @@ static void itemRow(SDL_Surface* s, SettingItem* it, int x, int y, int w, int h,
 		BOS_icon(s, "check", hot ? fg : BOS_theme()->primary, 1, lx + (nw < label_room ? nw : label_room) + gap,
 				 ly - ck / 2, ck);
 	}
+	int nfs = BOS_FS_BODY; // names are never cut (DESIGN 7.1a): smaller, down to 28, before anything else
+	while (nfs > 28 && BOS_textW(name, nfs, weight) > label_room)
+		nfs -= 2;
 	if (hot)
-		BOS_textMarquee(s, name, BOS_FS_BODY, weight, fg, a, lx, ly, label_room);
+		BOS_textMarquee(s, name, nfs, weight, fg, a, lx, ly, label_room);
 	else {
-		BOS_fit(name, BOS_FS_BODY, weight, label_room, label, sizeof(label));
-		BOS_textMid(s, label, BOS_FS_BODY, weight, fg, a, lx, ly);
+		BOS_fit(name, nfs, weight, label_room, label, sizeof(label));
+		BOS_textMid(s, label, nfs, weight, fg, a, lx, ly);
 	}
 	if (k == V_NONE)
 		return;
@@ -638,7 +644,7 @@ static void itemRow(SDL_Surface* s, SettingItem* it, int x, int y, int w, int h,
 
 // a page laid out in px: free blocks (custom_draw, outside any group) and groups of rows, each group may have a
 // small header; scrolled in px so the focused item stays in view. Returns the bottom of what was drawn.
-#define FREE_MAX 32
+#define FREE_MAX 256 // a console's options page has more than 32 rows
 static int freeColumn(SDL_Surface* s, SettingsPage* page, bool focused, int rx, int rw, int list_y, int view_bottom,
 					  SettingItem** hot_item) {
 	static SettingsPage* sc_page;
@@ -746,7 +752,13 @@ static void rightColumn(SDL_Surface* s, SettingsPage* page, SettingItem* cat, bo
 	}
 	if (free_layout) { // a page with free blocks and group headers (ธีมสี): laid out in px, scrolled in px
 		// no description line here: the page scrolls, and a line under the view sat on the rows (DESIGN §6.8)
-		freeColumn(s, page, focused, rx, rw, list_y, bottom, hot_item);
+		// a page of sections (DESIGN 7.1a) keeps the two lines for the focused row's description under the rows
+		int vb = page->sections ? bottom - foot_h : bottom;
+		freeColumn(s, page, focused, rx, rw, list_y, vb, hot_item);
+		SettingItem* fi = focused ? *hot_item : NULL;
+		if (page->sections && fi && fi->desc && fi->desc[0])
+			BOS_textWrap(s, I18N_text(fi->desc), 26, 400, BOS_C_TEXTOFF, 1, rx + BOS_px(28), vb + BOS_px(8),
+						 rw - BOS_px(28), 2);
 		BOS_text(s, head, BOS_FS_TITLE, 700, BOS_C_TEXT, 1, rx + BOS_px(8), top);
 		if (has_lock)
 			pthread_rwlock_unlock(&page->lock);
@@ -1447,9 +1459,12 @@ void SettingsBos_render(SDL_Surface* s, SettingsPage** stack, int depth) {
 	BOS_benchLap("status");
 
 	// hint bar: A opens (เปิด/ปิด on a toggle, เลือก on a value row), ← → changes a value, X clears, B back
-	BosHint r[4], l[1];
+	BosHint r[4], l[2];
 	int nr = 0, nl = 0;
 	SettingItem* it = right_focused ? hot : cat;
+	if (right_focused && page && page->sections) // L1 R1 first: the far left (user, 2026-12-03)
+		l[nl++] = (BosHint){"L1 R1", I18N_text("Sections")};
+	int nl0 = nl;
 	if (it && right_focused && it->lhint_keys)
 		l[nl++] = (BosHint){it->lhint_keys, I18N_text(it->lhint_label)};
 	if (it) {
@@ -1477,7 +1492,7 @@ void SettingsBos_render(SDL_Surface* s, SettingsPage** stack, int depth) {
 			r[nr++] = (BosHint){"A", I18N_text("Set")};
 		else if (SettingsBos_isPickable(it))
 			r[nr++] = (BosHint){"A", I18N_text("Choose")};
-		if (cyc && toggleState(it) < 0 && !it->keycaps && !nl)
+		if (cyc && toggleState(it) < 0 && !it->keycaps && nl == nl0)
 			l[nl++] = (BosHint){"\xE2\x86\x90 \xE2\x86\x92", I18N_text("Change")};
 	}
 	r[nr++] = (BosHint){"B", I18N_text(it && right_focused && it->b_label ? it->b_label : "Back")};

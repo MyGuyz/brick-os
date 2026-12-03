@@ -342,11 +342,43 @@ void settings_menu_handle_input(bool* quit, bool* dirty) {
 			changed = 1;
 	}
 
+	// L1 / R1 on a page of sections: the previous / next section (DESIGN 7.1a)
+	if (page->sections && (PAD_justPressed(BTN_L1) || PAD_justPressed(BTN_R1))) {
+		int cur = -1, t = -1;
+		for (int j = page->selected; j >= 0; j--) {
+			SettingItem* h = settings_page_visible_item(page, j);
+			if (h && h->header) {
+				cur = j;
+				break;
+			}
+		}
+		if (PAD_justPressed(BTN_R1)) {
+			for (int j = page->selected + 1; j < vis_count; j++) {
+				SettingItem* h = settings_page_visible_item(page, j);
+				if (h && h->header) {
+					t = j;
+					break;
+				}
+			}
+		} else if (cur > 0) {
+			t = 0;
+			for (int j = cur - 1; j >= 0; j--) {
+				SettingItem* h = settings_page_visible_item(page, j);
+				if (h && h->header) {
+					t = j;
+					break;
+				}
+			}
+		}
+		if (t >= 0 && t != page->selected)
+			page->selected = t, changed = 1;
+	}
+
 	// Value cycling (disabled when input_blocked)
 	if (!page->input_blocked && sel && (sel->type == ITEM_CYCLE || sel->type == ITEM_COLOR)) {
 		int idx_was = sel->current_idx;
-		int r1 = PAD_justRepeated(BTN_R1);
-		int l1 = PAD_justRepeated(BTN_L1);
+		int r1 = page->sections ? 0 : PAD_justRepeated(BTN_R1); // sections: L1/R1 jump instead
+		int l1 = page->sections ? 0 : PAD_justRepeated(BTN_L1);
 		int step = (r1 || l1) ? 10 : 1;
 
 		if (PAD_justRepeated(BTN_RIGHT) || r1) {

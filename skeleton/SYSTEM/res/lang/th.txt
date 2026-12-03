@@ -1434,7 +1434,6 @@ Gameplay	การเล่น
 Buttons	ปุ่ม
 Advanced	ขั้นสูง
 Show advanced options	แสดงตัวเลือกขั้นสูง
-GPU plugin settings and fixes for single games. Usually not needed.	ตั้งค่าเฉพาะของ GPU plugin และการแก้ปัญหาเฉพาะเกม ปกติไม่ต้องเปลี่ยน
 Picture effects from the Shaders folder, up to three at once.	เอฟเฟกต์ภาพจากโฟลเดอร์ Shaders ใช้พร้อมกันได้สูงสุด 3 อย่าง
 Screen size, effects, sharpness and the frame around the game.	ขนาดภาพ เอฟเฟกต์ ความคม และกรอบรอบภาพของเกม
 Rewind, fast forward, sound quality and CPU speed.	ย้อนเวลา เร่งความเร็ว คุณภาพเสียง และความเร็ว CPU
@@ -1454,8 +1453,6 @@ Set for this console/game. SELECT: use Settings' shortcut.	ตั้งไว้
 From Settings > Emulator Shortcuts.	ใช้ปุ่มลัดจากตั้งค่า › อีมูเลเตอร์
 Settings' button for it is used by another shortcut here.	ปุ่มที่ตั้งไว้ในตั้งค่าถูกปุ่มลัดอื่นในเกมนี้ใช้อยู่
 %s is used by %s here. Clear it first.	%s ใช้กับ “%s” อยู่แล้ว ล้างปุ่มนั้นก่อน
-GPU Plugin	ปลั๊กอินกราฟิก (GPU)
-GPU Plugin (Advanced)	ปลั๊กอินกราฟิก (GPU) ขั้นสูง
 Compatibility Fixes	แก้ปัญหาเฉพาะเกม
 Speed Hacks (Advanced)	เร่งความเร็ว (ขั้นสูง)
 Down	ลง
@@ -1469,7 +1466,4 @@ L2 Button	ปุ่ม L2
 R2 Button	ปุ่ม R2
 L3 Button	ปุ่ม L3
 R3 Button	ปุ่ม R3
-Cross	กากบาท ✕
-Circle	วงกลม ○
-Square	สี่เหลี่ยม □
-Triangle	สามเหลี่ยม △
+GPU plugin settings, speed hacks and debugging. Usually not needed.	ตั้งค่า GPU plugin, speed hack และ debug ปกติไม่ต้องเปลี่ยน

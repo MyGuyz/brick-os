@@ -1035,11 +1035,6 @@ int Menu_options(MenuList* list) {
 			pv_for = selected, pv_scroll = 0;
 			dirty = true;
 		}
-		if (scroll > 0 && scroll + layout.items_per_page > count) {
-			scroll = count - layout.items_per_page;
-			if (scroll < 0)
-				scroll = 0;
-		}
 
 		if (MenuBos_optMoving())
 			dirty = true;
@@ -1123,12 +1118,12 @@ int Menu_options(MenuList* list) {
 				r[nr++] = (BosHint){"A", I18N_text("Change")};
 			r[nr++] = (BosHint){"X", I18N_text("Save\xE2\x80\xA6")};
 			r[nr++] = (BosHint){"B", I18N_text("Back")};
+			if (heads && d > 0) // L1 R1 first: the far left (user, 2026-12-03)
+				l[nlh++] = (BosHint){"L1 R1", I18N_text("Sections")};
 			if (long_desc) // board v2-GameMenuCheat: Y takes the left
 				l[nlh++] = (BosHint){"Y", I18N_text("Read all")};
 			else if (hot && (hot->kind == MB_ROW_CYCLE || hot->kind == MB_ROW_SLIDER || hot->kind == MB_ROW_TOGGLE))
 				l[nlh++] = (BosHint){"\xE2\x86\x90 \xE2\x86\x92", I18N_text("Change")};
-			if (heads && d > 0)
-				l[nlh++] = (BosHint){"L1 R1", I18N_text("Sections")};
 			if (await_input && count > 0) { // binding: the sheet says it all
 				v.prompt = I18N_text(items[selected].name);
 				nr = nlh = 0;

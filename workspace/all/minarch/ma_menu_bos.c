@@ -332,42 +332,72 @@ static void optPage(SDL_Surface* s, const MenuBosOptView* v) {
 		BOS_hintBar(s, v->hints, v->nhints, v->left_hints, v->nleft_hints);
 		return;
 	}
-	int rows = (bottom - list_y - foot) / rh;
-	if (rows > v->nrows)
-		rows = v->nrows;
+	// laid out in px like Settings' groups (DESIGN 6.6, 7.1a): a header is a small title in the gap between two
+	// cards, not a row; the page scrolls in px so a row's header stays in view with it
+	int nr = v->nrows, hd = BOS_px(44), gap = BOS_px(22), ys[nr > 0 ? nr : 1], y = 0;
+	for (int i = 0; i < nr; i++) {
+		if (v->rows[i].kind == MB_ROW_HEAD)
+			y += (i ? gap : 0) + hd;
+		ys[i] = y;
+		if (v->rows[i].kind != MB_ROW_HEAD)
+			y += rh;
+	}
+	int total = y, view = bottom - foot - list_y;
+	if (view > total)
+		view = total;
 	int sc = v->scroll ? *v->scroll : 0; // sel -1 (the focus on the left): the rows as they are, no pill
-	if (v->sel >= 0 && v->sel < sc)
-		sc = v->sel;
-	if (v->sel >= 0 && v->sel >= sc + rows)
-		sc = v->sel - rows + 1;
+	if (v->sel >= 0 && v->sel < nr) {
+		int t = ys[v->sel] - (v->sel > 0 && v->rows[v->sel - 1].kind == MB_ROW_HEAD ? hd : 0) - BOS_px(8);
+		if (t < sc)
+			sc = t;
+		if (ys[v->sel] + rh + BOS_px(8) - sc > view)
+			sc = ys[v->sel] + rh + BOS_px(8) - view;
+	}
+	if (sc > total - view)
+		sc = total - view;
+	if (sc < 0)
+		sc = 0;
 	if (v->scroll)
 		*v->scroll = sc;
 	bool snap = o_page != (const void*)v->rows;
 	o_page = v->rows;
-	float fsc = BOS_glideTo(&o_scroll, (float)(sc * rh), 180, snap);
-	float fsel = BOS_glideTo(&o_pill, (float)((v->sel < 0 ? 0 : v->sel) * rh), 120, snap);
-	SDL_Rect box = {rx, list_y, rw, rows * rh};
-	BOS_rrect(s, rx, list_y, rw, rows * rh, BOS_px(24), th->surface);
+	int fsc = (int)BOS_glideTo(&o_scroll, (float)sc, 180, snap);
+	float fsel = BOS_glideTo(&o_pill, (float)(v->sel >= 0 && v->sel < nr ? ys[v->sel] : 0), 120, snap);
+	SDL_Rect box = {rx, list_y, rw, view};
 	int gw = (int)(rw * BOS_ROW_SCALE) - rw, gh = (int)(rh * BOS_ROW_SCALE) - rh;
-	SDL_Rect wide = {rx - gw, list_y - gh, rw + 2 * gw, rows * rh + 2 * gh};
-	SDL_SetClipRect(s, &wide);
-	if (v->sel >= 0)
-		BOS_rrect(s, rx - gw / 2, list_y + (int)fsel - (int)fsc - gh / 2, rw + gw, rh + gh, BOS_px(BOS_RADIUS_ROW),
-				  th->focus);
+	SDL_Rect wide = {rx - gw, list_y - gh, rw + 2 * gw, view + 2 * gh};
 	SDL_SetClipRect(s, &box);
-	for (int i = (int)fsc / rh; i < v->nrows; i++) {
-		int y = list_y + i * rh - (int)fsc;
-		if (y >= list_y + rows * rh)
-			break;
-		const MenuBosRow* r = &v->rows[i];
-		bool hot = i == v->sel;
-		int cy = y + rh / 2, nx = rx + BOS_px(28), right = rx + rw - BOS_px(24);
-		if (r->kind == MB_ROW_HEAD) { // a section header (DESIGN.md 7.1a): small, in text2, near the rows it heads
-			char t[160];
-			BOS_fit(r->name, 26, 500, rw - BOS_px(56), t, sizeof(t));
-			BOS_textMid(s, t, 26, 500, BOS_C_TEXT2, 1, nx, y + rh * 64 / 100);
+	for (int i = 0; i < nr;) { // the cards: runs of rows between headers
+		if (v->rows[i].kind == MB_ROW_HEAD) {
+			i++;
 			continue;
 		}
+		int j = i;
+		while (j + 1 < nr && v->rows[j + 1].kind != MB_ROW_HEAD)
+			j++;
+		BOS_rrect(s, rx, list_y + ys[i] - fsc, rw, ys[j] + rh - ys[i], BOS_px(24), th->surface);
+		i = j + 1;
+	}
+	SDL_SetClipRect(s, &wide);
+	if (v->sel >= 0)
+		BOS_rrect(s, rx - gw / 2, list_y + (int)fsel - fsc - gh / 2, rw + gw, rh + gh, BOS_px(BOS_RADIUS_ROW),
+				  th->focus);
+	SDL_SetClipRect(s, &box);
+	for (int i = 0; i < nr; i++) {
+		const MenuBosRow* r = &v->rows[i];
+		int y = list_y + ys[i] - fsc;
+		bool hot = i == v->sel;
+		int cy = y + rh / 2, nx = rx + BOS_px(28), right = rx + rw - BOS_px(24);
+		if (r->kind == MB_ROW_HEAD) { // as Settings' group header: 26/600 text2, centred in its band
+			if (y < list_y - hd || y > list_y + view + hd)
+				continue;
+			char t[160];
+			BOS_fit(r->name, 26, 600, rw - BOS_px(56), t, sizeof(t));
+			BOS_textMid(s, t, 26, 600, BOS_C_TEXT2, 1, nx, y - hd / 2);
+			continue;
+		}
+		if (y + rh <= list_y || y >= list_y + view)
+			continue;
 		uint32_t fg = hot ? th->onfocus : BOS_C_TEXT, sub = hot ? th->onfocus : BOS_C_TEXT2;
 		if (hot)
 			SDL_SetClipRect(s, &wide);
@@ -443,16 +473,16 @@ static void optPage(SDL_Surface* s, const MenuBosOptView* v) {
 			BOS_rrect(s, rx + BOS_px(9), cy - BOS_px(6), BOS_px(12), BOS_px(12), BOS_px(6), hot ? th->onfocus : th->primary);
 		if (hot)
 			SDL_SetClipRect(s, &box);
-		else if (i + 1 != v->sel && i + 1 < v->nrows && v->rows[i + 1].kind != MB_ROW_HEAD && y + rh < list_y + rows * rh)
+		else if (i + 1 != v->sel && i + 1 < nr && v->rows[i + 1].kind != MB_ROW_HEAD)
 			SDL_FillRect(s, &(SDL_Rect){nx, y + rh - 1, rx + rw - nx, 1}, BOS_map(s, C_SEP));
 	}
 	SDL_SetClipRect(s, NULL);
-	if (v->nrows > rows && rows > 0) { // the scroll mark
-		int tall = rows * rh, mh = tall * rows / v->nrows, my = list_y + (tall - mh) * sc / (v->nrows - rows);
+	if (total > view && view > 0) { // the scroll mark
+		int mh = view * view / total, my = list_y + (view - mh) * sc / (total - view);
 		BOS_rrect(s, s->w - BOS_px(14), my, BOS_px(6), mh, BOS_px(3), BOS_C_TEXTOFF);
 	}
 	if (v->desc && v->desc[0])
-		BOS_textWrap(s, v->desc, 26, 400, BOS_C_TEXTOFF, 1, rx + BOS_px(28), list_y + rows * rh + BOS_px(12),
+		BOS_textWrap(s, v->desc, 26, 400, BOS_C_TEXTOFF, 1, rx + BOS_px(28), list_y + view + BOS_px(12),
 					 rw - BOS_px(28), 2);
 	BOS_hintBar(s, v->hints, v->nhints, v->left_hints, v->nleft_hints);
 }

@@ -765,6 +765,13 @@ User request: "like the theme colour page, with colour choice and a colour code"
     `res/lang/th-coreopts.txt` keyed by option key (`<key>`, `<key>.desc`, `<key>=<value>`), written per core.
   - Common values are shared: enabled เปิด, disabled ปิด, auto อัตโนมัติ, On เปิด, Off ปิด.
   - Anything missing from the table shows the core's English.
+- **Same as the in-game Options (§7.1a, user 2026-12-03: the same in every place):**
+  - Section headers are group titles between cards; L1 / R1 jump between them, with L1 R1 หัวข้อ at the far left
+    of the hints.
+  - The focused option's description sits under the rows, above the hint bar.
+  - Advanced groups (same rule as §7.1a) are folded under a header ขั้นสูง and one row "แสดงตัวเลือกขั้นสูง ›".
+  - disabled/enabled options are switches; a changed value gets the 12 `primary` dot at the row's left edge.
+  - Names shrink in steps of 2 down to 28 before they would be cut.
 - The game's own options (per game) stay in ตัวเลือกเกม (§6.10) for now.
 
 ### 6.10 ตัวเลือกเกม (MENU on a game; board v2-GameOptions)
@@ -936,23 +943,30 @@ The user (2026-12-03): the in-game Options were hard to use, many levels deep an
 - **In the rows:** the left keeps the categories, the open one in `surface2`. ← (on a row that has no value to change)
   or B goes back to the left. A on a value row moves it to the next value (a switch flips); ← → as before.
   L1 / R1 jump to the previous / next section header. Y อ่านทั้งหมด for a description longer than two lines.
-- **Section header:** a row of its own, 26 `text2`, not focusable (↑↓ skip it).
+- **Section header (user, 2026-12-03: must read as a header):** as Settings' groups (§6.6): the rows between two headers
+  are one `surface` card (radius 24); the header is a title 26/600 `text2` in the gap above its card (band 44, plus 22
+  between cards), not a row, not focusable (↑↓ skip it). The page scrolls in px and keeps the focused row's header in
+  view, so the top header comes back when scrolling up.
 - **Names are never cut:** 40/500 on one line, smaller in steps of 2 down to 28 when it does not fit (Thai has no
   spaces to wrap at), only then two lines at 28 in the same row.
 - **Changed:** a 12 `primary` dot at the row's left edge (in the gutter before the name) when the value differs
   from the core's / OS's default.
 - **Switches:** Off/On and the cores' disabled/enabled pairs are switches.
-- **ขั้นสูง:** the core's groups for compatibility and speed hacks, per-GPU-plugin settings and debug (group key
-  contains `hack`, `debug`, `advanced` or starts `gpu_`) are not listed; at the page's end a header ขั้นสูง and one
+- **ขั้นสูง:** the core's groups for compatibility and speed hacks, per-GPU-plugin settings and debug (the group's
+  English name contains `advanced`, `hack`, `debug` or `gpu plugin`, any case; one rule shared with §6.7c,
+  `common/coreopt_adv.h`) are not listed; at the page's end a header ขั้นสูง and one
   row "แสดงตัวเลือกขั้นสูง" with "<n> อย่าง ›". A shows them under it until Options closes.
 - **X บันทึก… on every page** (also on ปุ่ม, where clearing a button moves to SELECT ล้าง): the page under a 62 % veil,
   a `surface` card 600 wide, radius 28: "บันทึกการเปลี่ยนแปลง" 38/700; "ตอนนี้ใช้<ค่าของเครื่อง/ค่าของเกม/ค่าเริ่มต้น> ·
   ถ้าไม่บันทึก ใช้แค่รอบเล่นนี้" 26 `text2`; a `surface2` group of three rows with a sub line: ใช้กับเกมนี้เท่านั้น (the
   game) · ใช้กับทุกเกมของเครื่องนี้ (the console) · คืนค่าเริ่มต้น (ล้างค่าที่บันทึกไว้). A บันทึก · B ยกเลิก; then the
   toast (§7.1 Done).
-- **Hints:** left: ←→ เปลี่ยน (on a value row) or Y อ่านทั้งหมด; L1 R1 หัวข้อ on a page with headers. Right: X บันทึก… ·
+- **Hints:** left, in this order: L1 R1 หัวข้อ on a page with headers (always the far left, user 2026-12-03), then
+  ←→ เปลี่ยน (on a value row) or Y อ่านทั้งหมด. Right: X บันทึก… ·
   B กลับ · A เปิด / เปลี่ยน / เปิด-ปิด / ตั้ง (ปุ่ม: SELECT ล้าง).
-- Settings › ในเกม › ตั้งค่าแยกเครื่อง (§6.7c) keeps its own page for now; it follows this layout in a later pass.
+- **Special terms stay English** (user, 2026-12-03): GPU plugin, speed hack, debug, shader, Cross / Circle / Square /
+  Triangle and the like are not translated.
+- Settings › ในเกม › ตั้งค่าแยกเครื่อง (§6.7c) follows the same rules (2026-12-03).
 
 ### 7.2 เพลง (Music app; boards `design/round2/v2-Music*`, approved 2026-11-14)
 Every screen the app has today, redrawn with §5; nothing dropped. Status bar title = the part of the app (เพลง, ไฟล์เพลง, เพลย์ลิสต์,

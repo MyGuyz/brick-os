@@ -15,6 +15,7 @@
 #include "bos_ui.h"
 #include "i18n.h"
 #include "ma_menu_bos.h"
+#include "coreopt_adv.h"
 
 // Brick OS (DESIGN.md 7.1, board v2-GameMenuMessage): a card over the screen as it was, dimmed; A or B closes it
 static int Menu_dialog(const char* icon, uint32_t icon_bg, const char* title, const char* body, char** pairs) {
@@ -178,8 +179,8 @@ static int OptionEmulator_visible(Option* option) {
 
 // ขั้นสูง (DESIGN.md 7.1a): hacks, per-GPU-plugin settings and debug stay folded until asked for
 static int emu_adv_shown;
-static int Emu_isAdv(const char* cat) {
-	return cat && (strstr(cat, "hack") || strstr(cat, "debug") || strstr(cat, "advanced") || !strncmp(cat, "gpu_", 4));
+static int Emu_isAdv(OptionCategory* c) { // the same rule as Settings (coreopt_adv.h)
+	return c && coreoptAdvanced(c->desc ? c->desc : c->key);
 }
 static OptionCategory* Emu_cat(Option* o) {
 	if (!o->category || !config.core.categories)
@@ -237,23 +238,23 @@ static int Emu_fill(MenuItem* items) {
 			Emu_add(items, &k, o);
 	}
 	for (OptionCategory* c = config.core.categories; c && c->key; c++)
-		if (!Emu_isAdv(c->key))
+		if (!Emu_isAdv(c))
 			Emu_group(items, &k, c);
 	for (int i = 0; i < config.core.count; i++) {
 		Option* o = &config.core.options[i];
 		OptionCategory* c = Emu_cat(o);
-		if (OptionEmulator_visible(o) && c && Emu_isAdv(c->key))
+		if (OptionEmulator_visible(o) && c && Emu_isAdv(c))
 			adv++;
 	}
 	if (adv && !emu_adv_shown) {
 		Emu_head(items, &k, "Advanced");
 		MenuItem* item = &items[k++];
 		item->name = "Show advanced options";
-		item->desc = "GPU plugin settings and fixes for single games. Usually not needed.";
+		item->desc = "GPU plugin settings, speed hacks and debugging. Usually not needed.";
 		item->on_confirm = OptionEmulator_showAdv;
 	} else if (adv) {
 		for (OptionCategory* c = config.core.categories; c && c->key; c++)
-			if (Emu_isAdv(c->key))
+			if (Emu_isAdv(c))
 				Emu_group(items, &k, c);
 	}
 	return k;
