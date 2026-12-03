@@ -91,6 +91,7 @@ typedef struct {
 	const char* bos_sub;		// under it
 	const char* bos_footer;		// under the group
 	const char* bos_empty_icon; // the empty state's icon (kit name)
+	const char* bos_empty_btn;	// a focused button under the empty state's text (A does it: the caller acts)
 	int bos_row_h;				// mockup px, 0 = 96
 	const BosHint* bos_hints;	// the hint bar (hint_pairs is not used)
 	int bos_nhints;

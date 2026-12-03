@@ -300,8 +300,8 @@ enum { R_HOST, R_LOBBY, R_ADDR, R_NEAR };
 static int startRows[4], nStart;
 static void startRow(void* ctx, int i, bool hot, ListViewRow* r) {
 	(void)ctx, (void)hot;
-	static const char* label[4] = {"Create a room", "Find an online room", "Enter a room address", "With a Brick nearby"};
-	static const char* sub[4] = {"Friends join from a PC, a phone or another device", "Rooms playing this game now",
+	static const char* label[4] = {"Create a room", "Find a room", "Enter a room address", "With a Brick nearby"};
+	static const char* sub[4] = {"Friends join from a PC, a phone or another device", "On this Wi-Fi and online",
 								 "The IP or code a friend sent", "USB-C cable / hotspot (as before)"};
 	static const char* icon[4] = {"plus", "globe", "link", "users"};
 	static const uint32_t col[4] = {BOS_C_PRIMARY, BOS_C_OK, 0xBF5AF2, 0xFF9F0A};
@@ -392,17 +392,49 @@ static int roomInfo(void) { // 1 start, 0 back
 
 // ---- 4. หาห้องออนไลน์ ----
 typedef struct {
-	char user[48], country[8], frontend[48], ip[48], mitm_ip[48], mitm_session[48], game[96];
+	char user[48], country[8], frontend[48], ip[48], mitm_ip[48], mitm_session[48], game[96], core[48];
 	int port, mitm_port, host_method;
 	bool password, connectable, ok, lan; // lan: answered on this Wi-Fi, joined at its own address
-	const char* why; // the reason it can't be joined (translated)
+	enum { WHY_NONE, WHY_GAME, WHY_CORE, WHY_FILE, WHY_CORE_VER, WHY_CLOSED } why; // why it can't be joined
 	const char* sub;
-	char subbuf[160];
+	char subbuf[400];
 } Room;
 static Room rooms[RA_MAX_ROOMS];
 static int nrooms, nok;
-static int lobbyMap[RA_MAX_ROOMS + 2], nlobby; // list rows -> rooms (-1: a header "can join", -2: "can't")
-static bool allGames;
+static int lobbyMap[RA_MAX_ROOMS + 2], nlobby; // list rows -> rooms (-1: the header "Same Wi-Fi", -2: "Online")
+
+// The emulators of one console as RetroArch names them: a room on another one of ours is listed (it can't be
+// joined, and says which emulator it needs), so a friend's room never just goes missing (DESIGN.md 7.10 หาห้อง)
+static const char* const consoles[][9] = {
+	{"PCSX-ReARMed", "Beetle PSX", "Beetle PSX HW", "SwanStation", "DuckStation", "Mednafen PSX", "Mednafen PSX HW"},
+	{"FCEUmm", "Nestopia", "Nestopia UE", "Mesen", "QuickNES", "bnes"},
+	{"Snes9x", "Snes9x 2010", "Snes9x 2005", "Snes9x 2005 Plus", "Snes9x 2002", "bsnes", "bsnes-hd beta", "Mesen-S",
+	 "Beetle Supafaust"},
+	{"gpSP", "mGBA", "VBA-M", "VBA Next", "Beetle GBA", "Meteor"},
+	{"Gambatte", "SameBoy", "mGBA", "Gearboy", "TGB Dual", "VBA-M", "Emux GB"},
+	{"Genesis Plus GX", "Genesis Plus GX Wide", "PicoDrive", "BlastEm", "ClownMDEmu"},
+	{"Beetle PCE Fast", "Beetle PCE", "Beetle SuperGrafx", "Geargrafx"},
+	{"FinalBurn Neo", "FB Alpha", "MAME 2003-Plus", "MAME 2003", "MAME 2010", "MAME"},
+	{"Stella", "Stella 2014"},
+	{"Gearsystem", "SMS Plus GX", "Genesis Plus GX", "PicoDrive"},
+	{"Beetle NeoPop", "RACE"},
+	{"Beetle WonderSwan", "Beetle Cygne"},
+	{"Handy", "Beetle Lynx"},
+};
+static bool sameConsole(const char* core) {
+	if (!strcasecmp(core, ra_core_name))
+		return true;
+	for (size_t g = 0; g < sizeof(consoles) / sizeof(consoles[0]); g++) {
+		bool ours = false, theirs = false;
+		for (int k = 0; k < 9 && consoles[g][k]; k++) {
+			ours |= !strcasecmp(consoles[g][k], ra_core_name);
+			theirs |= !strcasecmp(consoles[g][k], core);
+		}
+		if (ours && theirs)
+			return true;
+	}
+	return false;
+}
 
 // RetroArch's "frontend": "win32 x64", "android ARMv8", "darwin ARMv8" (iPhone / iPad, and Apple-chip Macs: the
 // same name), "darwin x64" (Mac), "unix ARMv8" (Linux handhelds)...
@@ -458,24 +490,35 @@ static void showBusy(const char* text) {
 
 // Can it be joined, and the row's second line
 static void roomVerdict(Room* r, uint32_t crc, const char* core_ver) {
-	bool same_game = ra_crc && crc ? crc == ra_crc : sameName(r->game);
+	bool same_crc = ra_crc && crc ? crc == ra_crc : sameName(r->game);
 	bool relay = r->host_method == 3 && r->mitm_ip[0];
-	r->ok = true;
-	r->why = NULL;
-	if (!same_game)
-		r->why = T("A different game"), r->ok = false;
-	else if (strcmp(core_ver, ra_core_ver))
-		r->why = T("A different core version"), r->ok = false;
-	else if (!r->connectable && !relay && !r->lan)
-		r->why = T("Your friend's network is closed"), r->ok = false;
+	r->why = !same_crc && !sameName(r->game)		   ? WHY_GAME
+			 : strcasecmp(r->core, ra_core_name)		   ? WHY_CORE
+			 : !same_crc								   ? WHY_FILE // the name matches, the file is another dump
+			 : strcmp(core_ver, ra_core_ver)			   ? WHY_CORE_VER
+			 : !r->connectable && !relay && !r->lan ? WHY_CLOSED
+													   : WHY_NONE;
+	r->ok = r->why == WHY_NONE;
 	r->sub = r->subbuf;
-	if (r->ok)
-		snprintf(r->subbuf, sizeof(r->subbuf), "%s · %s%s%s", devWord(r->frontend), r->lan ? T("Same Wi-Fi") : r->country,
-				 r->password ? " · " : "", r->password ? T("Password") : "");
-	else if (!same_game)
-		snprintf(r->subbuf, sizeof(r->subbuf), "%s · %s", r->why, r->game);
+	if (r->ok) { // the Wi-Fi's rooms sit under their own heading: the device only
+		if (r->lan)
+			snprintf(r->subbuf, sizeof(r->subbuf), "%s%s%s", devWord(r->frontend), r->password ? " · " : "",
+					 r->password ? T("Password") : "");
+		else
+			snprintf(r->subbuf, sizeof(r->subbuf), "%s · %s%s%s", devWord(r->frontend), r->country,
+					 r->password ? " · " : "", r->password ? T("Password") : "");
+		return;
+	}
+	char why[320];
+	if (r->why == WHY_GAME)
+		snprintf(why, sizeof(why), T("Playing %s"), r->game);
+	else if (r->why == WHY_CORE)
+		snprintf(why, sizeof(why), T("Uses %s (the Brick uses %s)"), r->core, ra_core_name);
 	else
-		snprintf(r->subbuf, sizeof(r->subbuf), "%s · %s", r->why, r->lan ? T("Same Wi-Fi") : r->country);
+		snprintf(why, sizeof(why), "%s", T(r->why == WHY_FILE		  ? "A different game file"
+										 : r->why == WHY_CORE_VER ? "A different core version"
+																  : "Your friend's network is closed"));
+	snprintf(r->subbuf, sizeof(r->subbuf), "%s: %s", T("Can't join"), why);
 }
 
 // Rooms on this Wi-Fi: RetroArch answers a broadcast "RANQ" on its port with an ad (netplay_frontend.c
@@ -524,7 +567,7 @@ static void lanDiscover(void) {
 		int port = (int)rd32(b + 8);
 		snprintf(core, sizeof(core), "%.32s", (char*)b + 80);
 		snprintf(ver, sizeof(ver), "%.32s", (char*)b + 112);
-		if (strcasecmp(core, ra_core_name)) // another console's core: not listed
+		if (!sameConsole(core)) // another console: not listed
 			continue;
 		bool dup = false; // the same room answering both broadcasts
 		for (int k = 0; k < nrooms; k++)
@@ -538,6 +581,7 @@ static void lanDiscover(void) {
 		snprintf(r->frontend, sizeof(r->frontend), "%.32s", (char*)b + 48);
 		snprintf(r->game, sizeof(r->game), "%.95s", (char*)b + 176);
 		snprintf(r->ip, sizeof(r->ip), "%s", ip);
+		snprintf(r->core, sizeof(r->core), "%s", core);
 		r->port = port > 0 ? port : RA_PORT_DEFAULT;
 		r->password = rd32(b + 12) != 0;
 		roomVerdict(r, rd32(b + 4), ver);
@@ -552,7 +596,7 @@ static bool lanHas(const char* user, const char* game) { // a list room that is 
 }
 
 static bool lobbyFetch(void) {
-	showBusy(T("Loading rooms…"));
+	showBusy(T("Finding rooms…"));
 	nrooms = 0;
 	lanDiscover();
 	int lan = nrooms;
@@ -588,7 +632,10 @@ static bool lobbyFetch(void) {
 		cJSON* f2 = cJSON_GetObjectItemCaseSensitive(it, "fields");
 		if (!f2 || nrooms >= RA_MAX_ROOMS)
 			continue;
-		if (strcasecmp(jstr(f2, "core_name"), ra_core_name)) // another console's core: not listed
+		if (!sameConsole(jstr(f2, "core_name"))) // another console: not listed
+			continue;
+		uint32_t crc = (uint32_t)strtoul(jstr(f2, "game_crc"), NULL, 16);
+		if (!(ra_crc && crc == ra_crc) && !sameName(jstr(f2, "game_name"))) // online: this game's rooms only
 			continue;
 		if (lanHas(jstr(f2, "username"), jstr(f2, "game_name"))) // already listed at its home address
 			continue;
@@ -603,33 +650,31 @@ static bool lobbyFetch(void) {
 		snprintf(r->mitm_ip, sizeof(r->mitm_ip), "%s", jstr(f2, "mitm_ip"));
 		snprintf(r->mitm_session, sizeof(r->mitm_session), "%s", jstr(f2, "mitm_session"));
 		snprintf(r->game, sizeof(r->game), "%s", jstr(f2, "game_name"));
+		snprintf(r->core, sizeof(r->core), "%s", jstr(f2, "core_name"));
 		r->port = jnum(f2, "port");
 		r->mitm_port = jnum(f2, "mitm_port");
 		r->host_method = jnum(f2, "host_method");
 		r->password = jbool(f2, "has_password");
 		r->connectable = jbool(f2, "connectable");
-		roomVerdict(r, (uint32_t)strtoul(jstr(f2, "game_crc"), NULL, 16), jstr(f2, "core_version"));
+		roomVerdict(r, crc, jstr(f2, "core_version"));
 	}
 	cJSON_Delete(root);
 	return true;
 }
-static void lobbyBuild(void) { // the rows shown: this game only, or every game of this core (L1 / R1)
+static void lobbyBuild(void) { // Same Wi-Fi, then Online; in each the rooms that can be joined first
 	nlobby = nok = 0;
-	for (int pass = 0; pass < 2; pass++) {
+	for (int group = 0; group < 2; group++) {
 		int added = 0;
-		for (int i = 0; i < nrooms; i++) {
-			Room* r = &rooms[i];
-			bool same_game = !r->why || strcmp(r->why, T("A different game"));
-			if (!allGames && !same_game)
-				continue;
-			if ((pass == 0) != r->ok)
-				continue;
-			if (!added++)
-				lobbyMap[nlobby++] = pass == 0 ? -1 : -2;
-			lobbyMap[nlobby++] = i;
-			if (r->ok)
-				nok++;
-		}
+		for (int pass = 0; pass < 2; pass++)
+			for (int i = 0; i < nrooms; i++) {
+				Room* r = &rooms[i];
+				if (r->lan != (group == 0) || r->ok != (pass == 0))
+					continue;
+				if (!added++)
+					lobbyMap[nlobby++] = group == 0 ? -1 : -2;
+				lobbyMap[nlobby++] = i;
+				nok += r->ok;
+			}
 	}
 }
 static void lobbyReset(void) { // the focus on the first room, not on a group's heading
@@ -640,16 +685,17 @@ static void lobbyRow(void* ctx, int i, bool hot, ListViewRow* r) {
 	(void)ctx, (void)hot;
 	int k = lobbyMap[i];
 	if (k < 0) {
-		r->label = T(k == -1 ? "Can join" : "Can't join");
+		r->label = T(k == -1 ? "Same Wi-Fi" : "Online");
 		r->is_header = true;
 		return;
 	}
 	Room* m = &rooms[k];
 	r->label = m->user[0] ? m->user : "?";
 	r->sub = m->sub;
-	r->sq_icon = devIcon(m->frontend);
-	r->sq_color = BOS_C_SURFACE2;
+	r->sq_icon = m->ok ? devIcon(m->frontend) : "lock";
+	r->sq_color = m->ok ? BOS_C_PRIMARY : BOS_C_SURFACE2;
 	r->sq_raw = true;
+	r->sq_icon_colour = m->ok ? 0 : BOS_C_TEXT2;
 }
 
 // ---- 5. ใส่ที่อยู่ห้อง: the number pad (the user's choice for this page) ----
@@ -802,7 +848,6 @@ int WizRA_run(const WizArgs* a, bool* back_to_role) {
 						askCard("warn", BOS_C_WARN, T("Can't load the rooms"), T("Check the Wi-Fi, then try again"),
 								T("Back"), NULL);
 					} else {
-						allGames = false;
 						lobbyBuild();
 						page = P_LOBBY;
 						lobbyReset();
@@ -862,25 +907,33 @@ int WizRA_run(const WizArgs* a, bool* back_to_role) {
 				lobbyBuild();
 				lobbyReset();
 				dirty = true;
-			} else if (PAD_justPressed(BTN_L1) || PAD_justPressed(BTN_R1)) { // this game / every game
-				allGames = !allGames;
-				lobbyBuild();
-				lobbyReset();
+			} else if (nlobby == 0 && PAD_justPressed(BTN_A)) { // no rooms: สร้างห้องเอง
+				page = P_HOST;
+				UI_listViewReset(&lv, 4, &page);
 				dirty = true;
 			} else if (act.type == LISTVIEW_ACTIVATED && act.index >= 0 && lobbyMap[act.index] >= 0) {
 				Room* r = &rooms[lobbyMap[act.index]];
 				bool go = r->ok;
 				if (!r->ok) {
-					char body[256];
-					if (!strcmp(r->why, T("A different core version")))
+					char body[300];
+					const char* title = T("Can't join");
+					if (r->why == WHY_CORE_VER)
+						title = T("A different core version"),
 						snprintf(body, sizeof(body), T("If you play on, the two games drift apart.\nAsk your friend to update the %s core in RetroArch\n(Online Updater › Update Installed Cores)"), ra_core_name);
-					else if (!strcmp(r->why, T("A different game")))
+					else if (r->why == WHY_GAME)
 						snprintf(body, sizeof(body), "%s\n%s", T("Your friend is playing:"), r->game);
+					else if (r->why == WHY_CORE)
+						title = T("A different emulator"),
+						snprintf(body, sizeof(body), T("Your friend's room uses %s.\nAsk them to load the game with the %s core in RetroArch\n(Load Core), then open the room again"), r->core, ra_core_name);
+					else if (r->why == WHY_FILE)
+						title = T("A different game file"),
+						snprintf(body, sizeof(body), "%s", T("Your friend's file of this game is another version.\nBoth of you need the same file"));
 					else
+						title = T("Your friend's network is closed"),
 						snprintf(body, sizeof(body), "%s", T("Your friend's room can't be reached from the internet.\nAsk them to turn on the relay, or play on the same Wi-Fi"));
-					bool other_game = !strcmp(r->why, T("A different game")); // trying can't work: only back
-					go = askCard("warn", BOS_C_WARN, r->why, body, T("Back to the rooms"),
-								 other_game ? NULL : T("Try to join anyway")) == 1;
+					bool can_try = r->why == WHY_CORE_VER || r->why == WHY_CLOSED; // the others can't work: only back
+					go = askCard("warn", BOS_C_WARN, title, body, T("Back to the rooms"),
+								 can_try ? T("Try to join anyway") : NULL) == 1;
 				}
 				if (go) { // a room with a password: RetroArch asks for it as it joins
 					bool relay = r->host_method == 3 && r->mitm_ip[0];
@@ -904,10 +957,14 @@ int WizRA_run(const WizArgs* a, bool* back_to_role) {
 		lv.title = "Play together";
 		lv.font = font.large;
 		lv.no_lr_paging = page == P_HOST;
-		static char lobby_sub[160];
+		static char lobby_sub[400];
 		static char* start_hints[] = {"B", "CANCEL", "A", "SELECT", NULL};
 		static char* host_hints[] = {"B", "BACK", "A", "SELECT", NULL};
-		static char* lobby_hints[] = {"Y", "REFRESH", "B", "BACK", "A", "JOIN", NULL};
+		static char* lobby_hints[] = {"Y", "SEARCH AGAIN", "B", "BACK", "A", "JOIN", NULL};
+		static char* lobby_empty_hints[] = {"Y", "SEARCH AGAIN", "B", "BACK", "A", "CREATE ROOM", NULL};
+		static char lobby_empty_sub[640];
+		lv.bos_empty_btn = NULL;
+		lv.empty_btn_pairs = NULL;
 		if (page == P_START) {
 			lv.bos_title = T("Play with friends");
 			lv.bos_sub = sub;
@@ -925,13 +982,19 @@ int WizRA_run(const WizArgs* a, bool* back_to_role) {
 			lv.list_id = &page;
 			lv.hint_pairs = host_hints;
 		} else {
-			snprintf(lobby_sub, sizeof(lobby_sub), T("%d rooms · L1/R1: %s"), nok, // the game is on the page before
-					 T(allGames ? "every game" : "this game"));
-			lv.bos_title = T("Find an online room");
+			if (nok)
+				snprintf(lobby_sub, sizeof(lobby_sub), T("%s · %d rooms you can join"), ra_game, nok);
+			else
+				snprintf(lobby_sub, sizeof(lobby_sub), T(nlobby ? "%s · No room you can join" : "%s · No rooms yet"), ra_game);
+			snprintf(lobby_empty_sub, sizeof(lobby_empty_sub), T("Searched this Wi-Fi and online.\nAsk your friend to open a room in RetroArch with the %s core,\nor create a room and send your friend its name"), ra_core_name);
+			lv.bos_title = T("Find a room");
 			lv.bos_sub = lobby_sub;
 			lv.bos_footer = NULL;
-			lv.empty_title = T("No rooms for this game now");
-			lv.empty_subtitle = T("Y refreshes · L1/R1 shows every game");
+			lv.empty_title = T("No one has opened a room for this game");
+			lv.empty_subtitle = lobby_empty_sub;
+			lv.bos_empty_icon = "users";
+			lv.bos_empty_btn = T("Create a room yourself");
+			lv.empty_btn_pairs = lobby_empty_hints;
 			lv.count = nlobby;
 			lv.get_row = lobbyRow;
 			lv.list_id = rooms;

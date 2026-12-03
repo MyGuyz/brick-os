@@ -265,7 +265,8 @@ static void emptyState(SDL_Surface* s, ListView* v, int top, int bottom) {
 	int card = BOS_px(140), ic = BOS_px(76), cx = s->w / 2;
 	const char* es = tr(v->empty_subtitle);
 	int th = BOS_lineH(44), sh = es ? BOS_textLines(es, 30, 400, s->w - BOS_px(160), 3) * BOS_lineH(30) : 0;
-	int h = card + BOS_px(28) + th + (sh ? BOS_px(12) + sh : 0), y = top + (bottom - top - h) / 2 - BOS_px(20);
+	int bh = v->bos_empty_btn ? BOS_px(80) : 0, bgap = bh ? BOS_px(32) : 0;
+	int h = card + BOS_px(28) + th + (sh ? BOS_px(12) + sh : 0) + bgap + bh, y = top + (bottom - top - h) / 2 - BOS_px(20);
 	BOS_rrect(s, cx - card / 2, y, card, card, BOS_px(36), BOS_theme()->surface);
 	BOS_icon(s, v->bos_empty_icon ? v->bos_empty_icon : "info", BOS_C_TEXT2, 1, cx - ic / 2, y + (card - ic) / 2, ic);
 	y += card + BOS_px(28);
@@ -273,6 +274,12 @@ static void emptyState(SDL_Surface* s, ListView* v, int top, int bottom) {
 	BOS_text(s, t, 44, 700, BOS_C_TEXT, 1, cx - BOS_textW(t, 44, 700) / 2, y);
 	if (sh)
 		BOS_textWrapCentre(s, es, 30, 400, BOS_C_TEXT2, 1, BOS_px(80), y + th + BOS_px(12), s->w - BOS_px(160), 3);
+	if (bh) { // the focus look (DESIGN.md 5.3): the button A presses
+		const char* b = v->bos_empty_btn;
+		int bw = BOS_textW(b, 36, 600) + BOS_px(120), by = y + th + (sh ? BOS_px(12) + sh : 0) + bgap;
+		BOS_rrect(s, cx - bw / 2, by, bw, bh, BOS_px(24), BOS_theme()->focus);
+		BOS_textMid(s, b, 36, 600, BOS_theme()->onfocus, 1, cx - BOS_textW(b, 36, 600) / 2, by + bh / 2);
+	}
 }
 
 void BOS_listViewRender(ListView* v, SDL_Surface* s) {

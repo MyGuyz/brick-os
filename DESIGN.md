@@ -1232,7 +1232,7 @@ Pattern: YouTube on TVs / consoles for the player, Steam Deck / Switch for the k
   | Row | Icon colour | Sub line |
   |---|---|---|
   | สร้างห้อง | `primary` (+) | เพื่อนเข้าได้จาก PC มือถือ หรือเครื่องอื่น |
-  | หาห้องออนไลน์ | `ok` (globe), value "<n> ห้อง" | ห้องที่เล่นเกมนี้อยู่ตอนนี้ |
+  | หาห้อง | `ok` (globe) | ใน Wi-Fi นี้และออนไลน์ |
   | ใส่ที่อยู่ห้อง | `#BF5AF2` (#) | IP หรือรหัสที่เพื่อนส่งมา |
   | กับ Brick ใกล้ ๆ | `#FF9F0A` (two devices) | สาย USB-C / ฮอตสปอต (แบบเดิม) → today's setup (§7.9) |
   Consoles that can't stay in sync across chips (N64, PSP, DS, and any core not on the cross list) show only
@@ -1282,6 +1282,22 @@ Pattern: YouTube on TVs / consoles for the player, Steam Deck / Switch for the k
     first as "Windows · Wi-Fi เดียวกัน" and joins them at their home address; the same room from the public list
     is left out. With no internet, the Wi-Fi's rooms still show. Measured: PC room without the relay, joined at
     192.168.1.45. The device word: "darwin ARM" is iOS (an Apple-chip Mac says the same), "darwin x64" Mac.
+- **หาห้อง (v2, the user approved the mockup 2026-12-03; replaces หาห้องออนไลน์ and its L1/R1):** the user found
+  nothing and could not read the page. Most PC players use another emulator of the console (Beetle PSX,
+  SwanStation...), and those rooms were hidden, so the list looked empty.
+  - Large title หาห้อง + "<game> · เข้าได้ <n> ห้อง" (none: "<game> · ยังไม่มีห้อง"; only rooms that can't be joined: "<game> · ยังไม่มีห้องที่เข้าได้").
+  - Two groups, each with the rooms that can be joined first: **Wi-Fi เดียวกัน** (every room of this console on the
+    Wi-Fi, any game) and **ออนไลน์** (this game's rooms, by CRC or by name, of any emulator of this console). Other
+    consoles' rooms are not listed.
+  - A room that can be joined: the name, sub "<device> · <country> [· มีรหัส]" (the Wi-Fi's: "<device>"), the
+    device squircle in `primary`. One that can't: a `lock` squircle in `surface2`, sub "เข้าไม่ได้: <reason>":
+    ใช้ตัวจำลอง <theirs> (Brick ใช้ <ours>) · กำลังเล่น <game> · ไฟล์เกมคนละเวอร์ชัน · คอร์คนละเวอร์ชัน ·
+    เครือข่ายของเพื่อนปิดอยู่. A opens the เข้าไม่ได้ card with the fix; only a closed network and a core version
+    offer "ลองเข้าอยู่ดี".
+  - No rooms: icon `users`, "ยังไม่มีใครเปิดห้องเกมนี้", then "หาทั้งใน Wi-Fi นี้และออนไลน์แล้ว / ให้เพื่อนเปิดห้องใน
+    RetroArch ด้วยตัวจำลอง <ours> / หรือสร้างห้องเองแล้วส่งชื่อห้องให้เพื่อน" 30 `text2`, and a focused button
+    "+ สร้างห้องเอง". A opens สร้างห้อง.
+  - Hints: **Y** หาใหม่ · **B** กลับ · **A** เข้าห้อง (no rooms: **A** สร้างห้อง).
   - ใส่ที่อยู่ห้อง says that a room made through the relay (RetroArch's default) has no address to type (such a PC
     listens on no port: measured), so those rooms are joined from หาห้องออนไลน์.
   - Smooth online play (Metal Slug X, measured 2026-12-02): the launcher's 1.0 GHz cap lifted, a 1.8 GHz floor,

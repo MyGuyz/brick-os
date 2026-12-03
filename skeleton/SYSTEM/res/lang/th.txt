@@ -1391,6 +1391,24 @@ Your friend's network is closed	เครือข่ายของเพื่
 Can join	เข้าได้
 Can't join	เข้าไม่ได้
 Same Wi-Fi	Wi-Fi เดียวกัน
+Find a room	หาห้อง
+On this Wi-Fi and online	ใน Wi-Fi นี้และออนไลน์
+Online	ออนไลน์
+Finding rooms…	กำลังหาห้อง…
+Playing %s	กำลังเล่น %s
+Uses %s (the Brick uses %s)	ใช้ตัวจำลอง %s (Brick ใช้ %s)
+A different game file	ไฟล์เกมคนละเวอร์ชัน
+A different emulator	คนละตัวจำลอง
+Your friend's room uses %s.\nAsk them to load the game with the %s core in RetroArch\n(Load Core), then open the room again	ห้องของเพื่อนใช้ตัวจำลอง %s\nให้เพื่อนเปิดเกมด้วยคอร์ %s ใน RetroArch\n(Load Core) แล้วเปิดห้องใหม่
+Your friend's file of this game is another version.\nBoth of you need the same file	ไฟล์เกมของเพื่อนเป็นคนละเวอร์ชัน\nต้องใช้ไฟล์เดียวกันทั้งสองเครื่อง
+%s · %d rooms you can join	%s · เข้าได้ %d ห้อง
+%s · No rooms yet	%s · ยังไม่มีห้อง
+%s · No room you can join	%s · ยังไม่มีห้องที่เข้าได้
+Searched this Wi-Fi and online.\nAsk your friend to open a room in RetroArch with the %s core,\nor create a room and send your friend its name	หาทั้งใน Wi-Fi นี้และออนไลน์แล้ว\nให้เพื่อนเปิดห้องใน RetroArch ด้วยตัวจำลอง %s\nหรือสร้างห้องเองแล้วส่งชื่อห้องให้เพื่อน
+No one has opened a room for this game	ยังไม่มีใครเปิดห้องเกมนี้
+Create a room yourself	+ สร้างห้องเอง
+SEARCH AGAIN	หาใหม่
+CREATE ROOM	สร้างห้อง
 Loading rooms…	กำลังโหลดห้อง…
 Can't load the rooms	โหลดรายการห้องไม่ได้
 Check the Wi-Fi, then try again	ตรวจ WiFi แล้วลองใหม่
@@ -1410,4 +1428,4 @@ Your friend's room can't be reached from the internet.\nAsk them to turn on the 
 Back to the rooms	กลับไปหาห้องอื่น
 Try to join anyway	ลองเข้าอยู่ดี
 Play with friends	เล่นกับเพื่อน
-A room made through the relay (RetroArch's default) has no address: find it in Find an online room	ห้องที่เปิดผ่านเซิร์ฟเวอร์กลาง (ค่าเริ่มต้นของ RetroArch) ไม่มีที่อยู่ ให้หาใน หาห้องออนไลน์
+A room made through the relay (RetroArch's default) has no address: find it in Find an online room	ห้องที่เปิดผ่านเซิร์ฟเวอร์กลาง (ค่าเริ่มต้นของ RetroArch) ไม่มีที่อยู่ ให้หาใน หาห้อง
