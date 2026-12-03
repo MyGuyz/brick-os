@@ -34,7 +34,11 @@ struct MenuItem {
 	MenuList* submenu;
 	MenuList_callback_t on_confirm;
 	MenuList_callback_t on_change;
+	int def;			// the default value (has_def): a changed one gets a dot (DESIGN.md 7.1a)
+	signed char has_def;
 };
+// a section header row (DESIGN.md 7.1a): id MENU_HEAD_ID and no values; not focusable
+#define MENU_HEAD_ID (-77)
 
 enum {
 	MENU_LIST,	// eg. save and main menu
@@ -58,10 +62,15 @@ int Menu_message(char* message, char** pairs);
 int Menu_textDialog(const char* title, const char* text); // a text to read (translated), B closes
 char* getSaveDesc(void);
 
-int OptionFrontend_openMenu(MenuList* list, int i);
+// the categories of Options (DESIGN.md 7.1a)
+int OptionPicture_openMenu(MenuList* list, int i);
+int OptionPlay_openMenu(MenuList* list, int i);
 int OptionEmulator_openMenu(MenuList* list, int i);
-int OptionShaders_openMenu(MenuList* list, int i);
+int OptionButtons_openMenu(MenuList* list, int i);
 int OptionCheats_openMenu(MenuList* list, int i);
-int OptionControls_openMenu(MenuList* list, int i);
-int OptionShortcuts_openMenu(MenuList* list, int i);
-int OptionSaveChanges_openMenu(MenuList* list, int i);
+int OptionShaders_openMenu(MenuList* list, int i);
+// the page a category opens, filled with the current values, for the right side while the focus is on the left
+// (NULL: it has no rows, e.g. no cheat file); open is the category's on_confirm
+MenuList* Options_preview(MenuList_callback_t open);
+void Options_closed(void);	 // Options closed: ขั้นสูง folds again
+void Options_save(int which); // 0 this console, 1 this game, 2 restore defaults; then the toast

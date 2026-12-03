@@ -1,0 +1,184 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ตัวเลือกในเกม v3</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Thai:wght@400;500;600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE: a device design board, calm and exact, Thai first.
+   IDEA: the Brick's own 1024x768 screen, drawn pixel for pixel from DESIGN tokens, before vs after.
+   PICTURE: four Brick screens of the new Options, each with a short note of what changed.
+   COLOUR and TYPE: the OS tokens (black, surface greys, the user's green focus), IBM Plex Sans Thai + Inter.
+   LAYOUT: a path strip (5 levels -> 3), then screens two per row, notes under each. */
+:root{color-scheme:light dark;--bg:light-dark(#f4f4f6,#0c0c0e);--ink:light-dark(#111,#eee);--mute:light-dark(#555,#a9a9b0);--line:light-dark(#dcdce2,#26262b)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "IBM Plex Sans Thai","Inter",sans-serif;overflow-x:clip}
+.band{padding:clamp(24px,4vw,56px) max(4vw,16px);max-width:1320px;margin:0 auto}
+h1{font-size:clamp(30px,4vw,44px);line-height:1.1;margin:0 0 8px;text-wrap:balance}
+.lead{color:var(--mute);max-width:70ch;margin:0 0 22px}
+.path{display:grid;gap:10px;margin:0 0 8px}
+.pathrow{display:flex;flex-wrap:wrap;align-items:center;gap:6px;font-size:15px}
+.pathrow b{width:76px;flex:none}
+.step{padding:4px 12px;border-radius:999px;background:light-dark(#e6e6ea,#1c1c1f)}
+.step.new{background:#5edc8a;color:#10233f;font-weight:600}
+.arrow{color:var(--mute)}
+.count{margin-left:6px;font-weight:700}
+.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:28px 24px;margin-top:28px}
+@media(max-width:860px){.grid{grid-template-columns:minmax(0,1fr)}}
+figure{margin:0}
+figcaption{margin-top:10px;font-size:15px}
+figcaption h3{margin:0 0 4px;font-size:18px}
+figcaption ul{margin:0;padding-left:18px;color:var(--mute)}
+/* the Brick screen, 1024x768, scaled to its box */
+.dev{position:relative;aspect-ratio:4/3;border-radius:14px;overflow:hidden;background:#000;box-shadow:0 0 0 6px light-dark(#222,#2a2a2e)}
+.scr{position:absolute;left:0;top:0;width:1024px;height:768px;transform-origin:0 0;color:#fff;font-family:"IBM Plex Sans Thai","Inter",sans-serif;
+  background:radial-gradient(ellipse at 70% 40%,#26304a 0,#0b0d14 60%,#000 100%)}
+.scr::before{content:"";position:absolute;inset:0;background:rgba(0,0,0,.72)}
+.sb{position:absolute;left:0;right:0;top:0;height:64px;display:flex;align-items:center;justify-content:space-between;padding:0 32px;font-size:30px;font-weight:600}
+.sb .r{display:flex;gap:22px;align-items:center}.sb .bat{color:#30d158}
+.hb{position:absolute;left:0;right:0;bottom:0;height:64px;display:flex;align-items:center;justify-content:space-between;padding:0 32px;font-size:30px}
+.hb .g{display:flex;gap:30px;align-items:center}
+.k{display:inline-grid;place-items:center;min-width:40px;height:40px;border-radius:20px;background:#7ff0ff;color:#06202a;font:700 24px Inter;margin-right:10px;padding:0 8px}
+.k.box{border-radius:10px;font-size:20px}
+.left{position:absolute;left:24px;top:76px;width:360px;background:#1c1c1f;border-radius:24px;padding:4px 0}
+.lrow{height:84px;display:flex;align-items:center;gap:22px;padding:0 20px;font-size:34px;font-weight:500;border-radius:20px;position:relative}
+.lrow+.lrow::after{content:"";position:absolute;left:98px;right:0;top:0;height:1px;background:#34343a}
+.ico{width:56px;height:56px;border-radius:16px;display:grid;place-items:center;flex:none}
+.ico svg{width:32px;height:32px;stroke:#fff;fill:none;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
+.lrow.open{background:#2c2c30}
+.lrow.foc{background:#5edc8a;color:#10233f;transform:scale(1.04);z-index:2}
+.lrow.foc::after,.lrow.foc+.lrow::after{display:none}
+.right{position:absolute;left:424px;right:24px;top:70px}
+.ttl{font-size:52px;font-weight:700;line-height:1.1;margin:0 0 14px 8px;display:flex;align-items:baseline;gap:18px}
+.ttl small{font-size:28px;font-weight:400;color:#b4b4ba}
+.grp{background:#1c1c1f;border-radius:24px;overflow:visible}
+.sec{font-size:26px;color:#b4b4ba;margin:14px 0 6px 24px;display:flex;justify-content:space-between;padding-right:24px}
+.sec:first-child{margin-top:0}
+.row{min-height:88px;display:flex;align-items:center;justify-content:space-between;gap:16px;padding:10px 24px;font-size:34px;position:relative;border-radius:20px}
+.row+.row::before{content:"";position:absolute;left:24px;right:0;top:0;height:1px;background:#34343a}
+.row .v{color:#b4b4ba;font-size:30px;white-space:nowrap;display:flex;align-items:center;gap:10px}
+.row .n{line-height:1.2}
+.row .sub{display:block;font-size:26px;color:#b4b4ba;margin-top:2px}
+.row.foc{background:#5edc8a;color:#10233f;transform:scale(1.03);z-index:2}
+.row.foc .v,.row.foc .sub{color:#10233f}
+.row.foc::before,.row.foc+.row::before{display:none}
+.dot{width:12px;height:12px;border-radius:6px;background:#4a9bff;display:inline-block;margin-left:12px;vertical-align:middle}
+.sw{width:80px;height:46px;border-radius:23px;background:#3a3a3f;position:relative}.sw::after{content:"";position:absolute;left:4px;top:4px;width:38px;height:38px;border-radius:19px;background:#fff}
+.sw.on{background:#30d158}.sw.on::after{left:38px}
+.desc{font-size:26px;color:#8e8e93;margin:12px 8px 0;line-height:1.35}
+.more{color:#4a9bff}
+.veil{position:absolute;inset:0;background:rgba(0,0,0,.62);z-index:5}
+.sheet{position:absolute;left:212px;width:600px;top:150px;background:#1c1c1f;border-radius:28px;padding:28px;z-index:6}
+.sheet h4{margin:0 0 4px;font-size:38px}
+.sheet p{margin:0 0 18px;font-size:26px;color:#b4b4ba}
+.note{position:absolute;z-index:8;background:#ffd60a;color:#111;font:600 22px "IBM Plex Sans Thai";padding:6px 14px;border-radius:12px;white-space:nowrap}
+.cmp{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:24px;margin-top:36px}
+@media(max-width:700px){.cmp{grid-template-columns:minmax(0,1fr)}}
+.card{border:1px solid var(--line);border-radius:14px;padding:16px 18px}
+.card h3{margin:0 0 6px;font-size:18px}
+.card ul{margin:0;padding-left:18px}
+.small{font-size:14px;color:var(--mute);margin-top:22px}
+</style>
+</head>
+<body>
+<main class="band">
+<h1>ตัวเลือกในเกม แบบใหม่: กดน้อยลง อ่านครบ เป็นไทย</h1>
+<p class="lead">ตอนนี้กว่าจะเปลี่ยนค่าหนึ่งอย่างต้องกดลึก 5 ชั้น ฝั่งขวาว่างจนกว่าจะกด A และในกลุ่มย่อยรายการขึ้นซ้ำสองฝั่ง แบบใหม่เหลือ 3 ชั้น และเห็นค่าทันทีที่เลื่อนไปแต่ละหมวด</p>
+
+<div class="path">
+  <div class="pathrow"><b>ตอนนี้</b><span class="step">เมนูเกม</span><span class="arrow">›</span><span class="step">ตัวเลือก</span><span class="arrow">›</span><span class="step">ตัวเลือกคอร์</span><span class="arrow">›</span><span class="step">ระบบ</span><span class="arrow">›</span><span class="step">โซน</span><span class="count">5 ชั้น</span></div>
+  <div class="pathrow"><b>ใหม่</b><span class="step">เมนูเกม</span><span class="arrow">›</span><span class="step new">ตัวเลือก › ตัวจำลอง</span><span class="arrow">›</span><span class="step new">โซน</span><span class="count">3 ชั้น</span></div>
+</div>
+
+<div class="grid" id="grid"></div>
+
+<div class="cmp">
+  <div class="card"><h3>หมวดใหม่ (ไม่มีอะไรหายไป)</h3><ul>
+    <li><b>ภาพ</b>: การขยายภาพ · เอฟเฟกต์หน้าจอ (รวมเชดเดอร์เข้ามา) · กรอบภาพ · ไฟตามภาพ</li>
+    <li><b>การเล่น</b>: ย้อนเวลา · เร่งความเร็ว · เสียงตอนเร่ง · คุณภาพเสียง</li>
+    <li><b>ตัวจำลอง</b>: ตัวเลือกคอร์ทั้งหมดในหน้าเดียว แบ่งเป็นหัวข้อ</li>
+    <li><b>ปุ่ม</b>: การควบคุม + ปุ่มลัด รวมเป็นหน้าเดียว</li>
+    <li><b>สูตรโกง</b>: เหมือนเดิม</li>
+    <li>"บันทึกการเปลี่ยนแปลง" ไม่เป็นหมวดแล้ว: กด <b>X</b> ได้จากทุกหน้า</li>
+  </ul></div>
+  <div class="card"><h3>กฎที่ใช้ทุกหน้า</h3><ul>
+    <li>เลื่อนขึ้นลงที่หมวดซ้าย ฝั่งขวาโชว์รายการของหมวดนั้นทันที ไม่ต้องกด A</li>
+    <li>→ หรือ A เข้าไปในรายการ · ← หรือ B กลับมาที่หมวด</li>
+    <li>ชื่อยาวขึ้นบรรทัดสอง ไม่ตัดเป็น "…"</li>
+    <li>ค่าที่ต่างจากค่าเริ่มต้นมีจุดสีฟ้า</li>
+    <li>L1 / R1 ข้ามหัวข้อในหน้ายาว</li>
+    <li>ตั้งค่า › ในเกม › ตั้งค่าแยกเครื่อง ใช้หน้าตัวจำลองหน้าเดียวกันนี้</li>
+  </ul></div>
+</div>
+<p class="small">Mockup ภาพจอ 1024×768 ของ Brick ค่าในภาพเป็นตัวอย่างจาก Metal Slug X (PS1)</p>
+</main>
+
+<script>
+{
+const I = {
+  img:'<rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="10" r="2"/><path d="M21 16l-5-5-8 8"/>',
+  play:'<path d="M7 4l12 8-12 8z"/>',
+  chip:'<rect x="6" y="6" width="12" height="12" rx="2"/><path d="M9 2v4M15 2v4M9 18v4M15 18v4M2 9h4M2 15h4M18 9h4M18 15h4"/>',
+  pad:'<rect x="2" y="7" width="20" height="10" rx="5"/><path d="M7 10v4M5 12h4"/><circle cx="16" cy="11" r="1"/><circle cx="18" cy="13" r="1"/>',
+  pen:'<path d="M4 20l4-1 11-11-3-3L5 16z"/>'
+};
+const cats = [['ภาพ','#5e5ce6','img'],['การเล่น','#30d158','play'],['ตัวจำลอง','#0a84ff','chip'],['ปุ่ม','#8e8e93','pad'],['สูตรโกง','#ff9f0a','pen']];
+const left = (foc, open) => '<div class="left">' + cats.map((c,i)=>
+  `<div class="lrow ${i===foc?'foc':''} ${i===open?'open':''}"><span class="ico" style="background:${c[1]}"><svg viewBox="0 0 24 24">${I[c[2]]}</svg></span>${c[0]}</div>`).join('') + '</div>';
+const sb = t => `<div class="sb"><span>${t}</span><span class="r"><span>23:12</span><span class="bat">⚡ 81%</span></span></div>`;
+const hb = (l, r) => `<div class="hb"><span class="g">${l}</span><span class="g">${r}</span></div>`;
+const k = (key, txt, box) => `<span><span class="k ${box?'box':''}">${key}</span>${txt}</span>`;
+const row = (n, v, o={}) => `<div class="row ${o.foc?'foc':''}"><span class="n">${n}${o.dot?'<span class="dot"></span>':''}${o.sub?`<span class="sub">${o.sub}</span>`:''}</span><span class="v">${v}</span></div>`;
+const sw = on => `<span class="sw ${on?'on':''}"></span>`;
+const cyc = (v, f) => f ? `‹ ${v} ›` : v;
+
+const screens = [
+ { t:'1 · เปิดตัวเลือก: เห็นค่าทันที',
+   n:['เปิดมาอยู่ที่หมวดซ้าย ฝั่งขวาโชว์รายการของหมวด "ภาพ" เลย ไม่ว่างแบบตอนนี้','เลื่อนลงไปหมวดอื่น ฝั่งขวาเปลี่ยนตามทันที','→ หรือ A เพื่อเข้าไปแก้ค่า'],
+   html: sb('ตัวเลือก') + left(0) +
+    `<div class="right"><div class="ttl">ภาพ</div><div class="grp">
+     ${row('การขยายภาพ','ตามสัดส่วน')}${row('เอฟเฟกต์หน้าจอ','ไม่มี',{sub:'เส้นสแกน, LCD, เชดเดอร์'})}${row('กรอบภาพ','ไม่มี')}${row('ไฟตามภาพ',sw(false))}</div>
+     <div class="desc">ขนาดภาพ สีสันหน้าจอ และกรอบรอบภาพของเกมนี้</div></div>` +
+    hb(k('X','บันทึก…'), k('B','กลับ')+k('A','เปิด')) },
+ { t:'2 · ตัวจำลอง: ทุกอย่างอยู่หน้าเดียว',
+   n:['ไม่มีกลุ่มย่อย ระบบ / วิดีโอ / เสียง กลายเป็นหัวข้อในหน้าเดียว (L1 / R1 ข้ามหัวข้อ)','ไม่มีรายการซ้ำสองฝั่งแล้ว ซ้ายยังเป็นหมวดเดิม','ค่าที่เปลี่ยนจากเดิมมีจุดสีฟ้า'],
+   html: sb('ตัวเลือก') + left(-1,2) +
+    `<div class="right"><div class="ttl">ตัวจำลอง <small>PCSX-ReARMed</small></div><div class="grp">
+     <div class="sec"><span>ระบบ</span><span>1 / 5</span></div>
+     ${row('โซน',cyc('อัตโนมัติ',1),{foc:1})}${row('BIOS','อัตโนมัติ')}${row('เมมการ์ดใบที่ 2 (ใช้ร่วม)',sw(false))}${row('อ่านแผ่นล่วงหน้า','12',{dot:1})}</div>
+     <div class="desc">โซนของเครื่อง · NTSC = 60 Hz, PAL = 50 Hz · อัตโนมัติดูจากเกม</div></div>` +
+    hb(k('L1',' ',1)+k('R1','หัวข้อ',1), k('X','บันทึก…')+k('B','กลับ')+k('A','เปลี่ยน')) },
+ { t:'3 · ชื่อยาวไม่ถูกตัด และตัวเลือกขั้นสูงเก็บไว้ท้ายหน้า',
+   n:['ชื่อยาวขึ้นบรรทัดสอง ไม่มี "หน่วยความ…" อีก','ตัวเลือกที่คนทั่วไปไม่ต้องแตะ (เช่น GPU Plugin) อยู่ใต้หัวข้อ "ขั้นสูง" ท้ายหน้า ปิดไว้ก่อน','A ที่แถว "ขั้นสูง" กางออก'],
+   html: sb('ตัวเลือก') + left(-1,2) +
+    `<div class="right"><div class="ttl">ตัวจำลอง <small>PCSX-ReARMed</small></div><div class="grp">
+     <div class="sec"><span>ความเร็ว</span><span>4 / 5</span></div>
+     ${row('ตัวแปลโค้ดเร็ว (Dynarec)',sw(true))}${row('หน่วยความจำย้อนเวลา (MB)','128')}
+     <div class="sec"><span>ขั้นสูง</span><span>5 / 5</span></div>
+     ${row('แสดงตัวเลือกขั้นสูง','12 อย่าง  ›',{foc:1,sub:'GPU Plugin, การแก้บั๊กเฉพาะเกม'})}</div>
+     <div class="desc">สำหรับแก้ปัญหาเฉพาะเกม ปกติไม่ต้องเปลี่ยน</div></div>` +
+    hb('', k('X','บันทึก…')+k('B','กลับ')+k('A','กางออก')) },
+ { t:'4 · X บันทึก… ได้จากทุกหน้า',
+   n:['แทนหมวด "บันทึกการเปลี่ยนแปลง" เดิม','บอกชัดว่าเปลี่ยนไปกี่อย่าง และจะใช้กับอะไร','ถ้าไม่กดบันทึก ค่าที่เปลี่ยนใช้แค่รอบเล่นนี้ (บอกไว้ใต้หัว)'],
+   html: sb('ตัวเลือก') + left(-1,2) +
+    `<div class="right"><div class="ttl">ตัวจำลอง</div></div><div class="veil"></div>
+     <div class="sheet"><h4>บันทึกการเปลี่ยนแปลง</h4><p>เปลี่ยนไป 2 อย่าง · ถ้าไม่บันทึก ใช้แค่รอบเล่นนี้</p><div class="grp" style="background:#2c2c30">
+     ${row('ใช้กับเกมนี้เท่านั้น','',{foc:1,sub:'Metal Slug X'})}${row('ใช้กับทุกเกม PS','',{sub:'Sony PlayStation'})}${row('คืนค่าเริ่มต้น','',{sub:'ล้างค่าที่บันทึกไว้ของเกมนี้'})}</div></div>` +
+    hb('', k('B','ยกเลิก')+k('A','บันทึก')) }
+];
+
+const grid = document.getElementById('grid');
+grid.innerHTML = screens.map(s => `<figure><div class="dev"><div class="scr">${s.html}</div></div>
+  <figcaption><h3>${s.t}</h3><ul>${s.n.map(x=>`<li>${x}</li>`).join('')}</ul></figcaption></figure>`).join('');
+
+const fit = () => document.querySelectorAll('.dev').forEach(d => { d.firstElementChild.style.transform = `scale(${d.clientWidth/1024})`; });
+const ro = new ResizeObserver(fit);
+document.querySelectorAll('.dev').forEach(d => ro.observe(d));
+fit();
+}
+</script>
+</body>
+</html>

@@ -40,13 +40,14 @@ bool MenuBos_moving(void); // the focus is still gliding: draw again
 
 
 // ---- the options pages (DESIGN.md 7.1, board v2-GameMenuOptions): Settings' two columns over the paused game ----
-enum { MB_ROW_NONE, MB_ROW_TEXT, MB_ROW_CYCLE, MB_ROW_TOGGLE, MB_ROW_SLIDER, MB_ROW_NAV, MB_ROW_BIND };
+enum { MB_ROW_NONE, MB_ROW_TEXT, MB_ROW_CYCLE, MB_ROW_TOGGLE, MB_ROW_SLIDER, MB_ROW_NAV, MB_ROW_BIND, MB_ROW_HEAD };
 typedef struct {
 	const char* name;  // translated
 	const char* value; // translated value text (or the number for a slider)
 	int kind;
 	bool on;		   // a toggle's state
 	float frac;		   // a slider's place, 0..1
+	bool changed;	   // not the default: a dot (DESIGN.md 7.1a)
 } MenuBosRow;
 
 typedef struct {
@@ -72,6 +73,10 @@ typedef struct {
 void MenuBos_renderOptions(SDL_Surface* s, const MenuBosOptView* v);
 bool MenuBos_optMoving(void); // a glide, a scrolling name or a toast: draw again
 bool MenuBos_optDescLong(const char* desc); // more than the two lines under the rows: Y reads it all
+
+// ---- X บันทึก… (DESIGN.md 7.1a): a card of rows with a sub line over `under`, dimmed ----
+void MenuBos_renderSheet(SDL_Surface* s, SDL_Surface* under, const char* title, const char* sub, const char* const* names,
+						 const char* const* subs, int n, int sel, const BosHint* hints, int nhints);
 
 // ---- "done" (board v2-GameMenuToast): a pill over the options page for 1.8 s, no button ----
 void MenuBos_toast(const char* text);

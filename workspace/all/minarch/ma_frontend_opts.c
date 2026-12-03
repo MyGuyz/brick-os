@@ -75,51 +75,68 @@ int OptionFrontend_optionChanged(MenuList* list, int i) {
 	Config_syncFrontend(item->key, item->value);
 	return MENU_CALLBACK_NOP;
 }
-static MenuList OptionFrontend_menu = {
-	.type = MENU_VAR,
-	.title = "Frontend",
-	.on_change = OptionFrontend_optionChanged,
-	.items = NULL,
-};
-int OptionFrontend_openMenu(MenuList* list, int i) {
-	if (OptionFrontend_menu.items == NULL) {
-		// TODO: where do I free this? I guess I don't :sweat_smile:
-		if (!config.frontend.enabled_count) {
-			int enabled_count = 0;
-			for (int i = 0; i < config.frontend.count; i++) {
-				if (!config.frontend.options[i].lock)
-					enabled_count += 1;
-			}
-			config.frontend.enabled_count = enabled_count;
-			config.frontend.enabled_options = calloc(enabled_count + 1, sizeof(Option*));
-			int j = 0;
-			for (int i = 0; i < config.frontend.count; i++) {
-				Option* item = &config.frontend.options[i];
-				if (item->lock)
-					continue;
-				config.frontend.enabled_options[j] = item;
-				j += 1;
-			}
-		}
-		OptionFrontend_menu.items = calloc(config.frontend.enabled_count + 1, sizeof(MenuItem));
-		for (int j = 0; j < config.frontend.enabled_count; j++) {
-			Option* option = config.frontend.enabled_options[j];
-			MenuItem* item = &OptionFrontend_menu.items[j];
-			item->key = option->key;
-			item->name = option->name;
-			item->desc = option->desc;
-			item->value = option->value;
-			item->values = option->labels;
-		}
-	} else {
-		// update values
-		for (int j = 0; j < config.frontend.enabled_count; j++) {
-			Option* option = config.frontend.enabled_options[j];
-			MenuItem* item = &OptionFrontend_menu.items[j];
-			item->value = option->value;
-		}
+
+// ภาพ and การเล่น (DESIGN.md 7.1a): the OS's own options, split by key; the rest of them are ภาพ
+static int Frontend_isPlay(const char* key) {
+	static const char* play[] = {"minarch_rewind_",		 "minarch_max_ff_speed",   "minarch__ff_audio",
+								 "minarch__resampling_quality", "minarch_cpu_speed", "minarch_sync_reference",
+								 "minarch_debug_hud",	 NULL};
+	for (int i = 0; play[i]; i++)
+		if (!strncmp(key, play[i], strlen(play[i])))
+			return 1;
+	return 0;
+}
+static MenuList OptionPicture_menu = {.type = MENU_VAR, .title = "Picture", .on_change = OptionFrontend_optionChanged};
+static MenuList OptionPlay_menu = {.type = MENU_VAR, .title = "Gameplay", .on_change = OptionFrontend_optionChanged};
+
+static void Frontend_fill(MenuList* m, int play) {
+	if (!config.frontend.enabled_count) {
+		int enabled_count = 0;
+		for (int i = 0; i < config.frontend.count; i++)
+			if (!config.frontend.options[i].lock)
+				enabled_count += 1;
+		config.frontend.enabled_count = enabled_count;
+		config.frontend.enabled_options = calloc(enabled_count + 1, sizeof(Option*));
+		int j = 0;
+		for (int i = 0; config.frontend.enabled_options && i < config.frontend.count; i++)
+			if (!config.frontend.options[i].lock)
+				config.frontend.enabled_options[j++] = &config.frontend.options[i];
 	}
-	Menu_options(&OptionFrontend_menu);
+	if (!m->items) // kept for the session: + เชดเดอร์ on ภาพ
+		m->items = calloc(config.frontend.enabled_count + 2, sizeof(MenuItem));
+	if (!m->items || !config.frontend.enabled_options)
+		return;
+	int k = 0;
+	for (int j = 0; j < config.frontend.enabled_count; j++) {
+		Option* option = config.frontend.enabled_options[j];
+		if (Frontend_isPlay(option->key) != play)
+			continue;
+		MenuItem* item = &m->items[k++];
+		item->key = option->key;
+		item->name = option->name;
+		item->desc = option->desc;
+		item->value = option->value;
+		item->values = option->labels;
+		item->def = option->default_value;
+		item->has_def = 1;
+	}
+	if (!play) {
+		MenuItem* item = &m->items[k++];
+		item->name = "Shaders";
+		item->desc = "Picture effects from the Shaders folder, up to three at once.";
+		item->on_confirm = OptionShaders_openMenu;
+	}
+}
+int OptionPicture_openMenu(MenuList* list, int i) {
+	Frontend_fill(&OptionPicture_menu, 0);
+	if (OptionPicture_menu.items)
+		Menu_options(&OptionPicture_menu);
+	return MENU_CALLBACK_NOP;
+}
+int OptionPlay_openMenu(MenuList* list, int i) {
+	Frontend_fill(&OptionPlay_menu, 1);
+	if (OptionPlay_menu.items && OptionPlay_menu.items[0].name)
+		Menu_options(&OptionPlay_menu);
 	return MENU_CALLBACK_NOP;
 }
 
@@ -148,148 +165,127 @@ static int OptionEmulator_optionChanged(MenuList* list, int i) {
 	return MENU_CALLBACK_NOP;
 }
 
-static int OptionEmulator_optionDetail(MenuList* list, int i);
-
 static MenuList OptionEmulator_menu = {
 	.type = MENU_FIXED,
-	.title = "Core Options",
-	.on_confirm = OptionEmulator_optionDetail, // TODO: this needs pagination to be truly useful
+	.title = "Emulator",
 	.on_change = OptionEmulator_optionChanged,
 	.items = NULL,
 };
-
-static int OptionEmulator_optionDetail(MenuList* list, int i) {
-	MenuItem* item = &list->items[i];
-
-	if (item->values == NULL) {
-		// This is a category item
-		// Display the corresponding submenu
-		list->category = item->key;
-
-		int prev_enabled_count = config.core.enabled_count;
-		Option** prev_enabled = config.core.enabled_options;
-		MenuItem* prev_items = OptionEmulator_menu.items;
-		char* prev_title = OptionEmulator_menu.title;
-		OptionEmulator_menu.title = item->name; // category display name
-
-		OptionEmulator_openMenu(list, 0);
-		list->category = NULL;
-
-		config.core.enabled_count = prev_enabled_count;
-		config.core.enabled_options = prev_enabled;
-		OptionEmulator_menu.items = prev_items;
-		OptionEmulator_menu.title = prev_title;
-		return MENU_CALLBACK_NOP;
-	} else {
-		Option* option = OptionList_getOption(&config.core, item->key);
-		if (option->full)
-			return Menu_textDialog(I18N_text(option->name), I18N_text(option->full));
-		else
-			return MENU_CALLBACK_NOP;
-	}
-}
 
 static int OptionEmulator_visible(Option* option) {
 	return !option->lock && !option->hidden && !Option_requiresRestart(option);
 }
 
-int OptionEmulator_openMenu(MenuList* list, int index) {
-	if (list->category == NULL) {
-		if (core.update_visibility_callback) {
-			core.update_visibility_callback();
-		}
+// ขั้นสูง (DESIGN.md 7.1a): hacks, per-GPU-plugin settings and debug stay folded until asked for
+static int emu_adv_shown;
+static int Emu_isAdv(const char* cat) {
+	return cat && (strstr(cat, "hack") || strstr(cat, "debug") || strstr(cat, "advanced") || !strncmp(cat, "gpu_", 4));
+}
+static OptionCategory* Emu_cat(Option* o) {
+	if (!o->category || !config.core.categories)
+		return NULL;
+	for (OptionCategory* c = config.core.categories; c->key; c++)
+		if (!strcmp(c->key, o->category))
+			return c;
+	return NULL;
+}
+static void Emu_add(MenuItem* items, int* k, Option* option) {
+	MenuItem* item = &items[(*k)++];
+	item->key = option->key;
+	item->name = option->name;
+	item->desc = option->full ? option->full : option->desc; // under the rows; Y reads it all
+	item->value = option->value;
+	item->values = option->labels;
+	// a core's disabled/enabled pair is a switch (its labels may already be Thai)
+	static char* off_on[] = {"Off", "On", NULL};
+	static char* on_off[] = {"On", "Off", NULL};
+	if (option->count == 2 && option->values) {
+		if (!strcmp(option->values[0], "disabled") && !strcmp(option->values[1], "enabled"))
+			item->values = off_on;
+		else if (!strcmp(option->values[0], "enabled") && !strcmp(option->values[1], "disabled"))
+			item->values = on_off;
 	}
-
-	OptionList_wrapTexts(&config.core); // before the restart filter reads desc/full
-	int enabled_count = 0;
-	config.core.enabled_options = calloc(config.core.count + 1, sizeof(Option*));
-	if (!config.core.enabled_options) {
-		Menu_message("Out of memory.", (char*[]){"B", "BACK", NULL});
-		return MENU_CALLBACK_NOP;
-	}
+	item->def = option->default_value;
+	item->has_def = 1;
+}
+static void Emu_head(MenuItem* items, int* k, char* name) {
+	MenuItem* item = &items[(*k)++];
+	item->name = name;
+	item->id = MENU_HEAD_ID;
+}
+static int Emu_group(MenuItem* items, int* k, OptionCategory* c) { // a group under its header
+	int first = 1;
 	for (int i = 0; i < config.core.count; i++) {
-		Option* item = &config.core.options[i];
-
-		if (!OptionEmulator_visible(item)) {
+		Option* o = &config.core.options[i];
+		if (!OptionEmulator_visible(o) || Emu_cat(o) != c)
 			continue;
-		}
-		// Restrict to the current category
-		if (list->category == NULL && item->category) {
-			continue;
-		}
-		if (list->category && (item->category == NULL || strcmp(item->category, list->category))) {
-			continue;
-		}
-
-		config.core.enabled_options[enabled_count++] = item;
+		if (first)
+			Emu_head(items, k, c->desc ? c->desc : c->key), first = 0;
+		Emu_add(items, k, o);
 	}
-	config.core.enabled_count = enabled_count;
-
-	// If we are at the top level, add the categories — but only those with at
-	// least one visible option, since the restart filter can empty one out
-	int cat_count = 0;
-	OptionCategory** cats = NULL;
-
-	if (list->category == NULL && config.core.categories) {
-		int total = 0;
-		while (config.core.categories[total].key)
-			total++;
-		cats = calloc(total + 1, sizeof(OptionCategory*));
-		for (int c = 0; cats && c < total; c++) {
-			OptionCategory* cat = &config.core.categories[c];
-			for (int i = 0; i < config.core.count; i++) {
-				Option* item = &config.core.options[i];
-				if (OptionEmulator_visible(item) && item->category && !strcmp(item->category, cat->key)) {
-					cats[cat_count++] = cat;
-					break;
-				}
-			}
-		}
+	return !first;
+}
+static int OptionEmulator_showAdv(MenuList* list, int i);
+static int emu_cap;
+// the options with no group first, then each group under its header, ขั้นสูง last
+static int Emu_fill(MenuItem* items) {
+	memset(items, 0, emu_cap * sizeof(MenuItem));
+	int k = 0, adv = 0;
+	for (int i = 0; i < config.core.count; i++) {
+		Option* o = &config.core.options[i];
+		if (OptionEmulator_visible(o) && !Emu_cat(o))
+			Emu_add(items, &k, o);
 	}
-
-	OptionEmulator_menu.items = calloc(cat_count + config.core.enabled_count + 1, sizeof(MenuItem));
-	if (!OptionEmulator_menu.items) {
-		cat_count = 0;
-		config.core.enabled_count = 0;
+	for (OptionCategory* c = config.core.categories; c && c->key; c++)
+		if (!Emu_isAdv(c->key))
+			Emu_group(items, &k, c);
+	for (int i = 0; i < config.core.count; i++) {
+		Option* o = &config.core.options[i];
+		OptionCategory* c = Emu_cat(o);
+		if (OptionEmulator_visible(o) && c && Emu_isAdv(c->key))
+			adv++;
 	}
-
-	for (int i = 0; i < cat_count; i++) {
-		OptionCategory* cat = cats[i];
-		MenuItem* item = &OptionEmulator_menu.items[i];
-		item->key = cat->key;
-		item->name = cat->desc;
-		item->desc = cat->info;
+	if (adv && !emu_adv_shown) {
+		Emu_head(items, &k, "Advanced");
+		MenuItem* item = &items[k++];
+		item->name = "Show advanced options";
+		item->desc = "GPU plugin settings and fixes for single games. Usually not needed.";
+		item->on_confirm = OptionEmulator_showAdv;
+	} else if (adv) {
+		for (OptionCategory* c = config.core.categories; c && c->key; c++)
+			if (Emu_isAdv(c->key))
+				Emu_group(items, &k, c);
 	}
-
-	for (int i = 0; i < config.core.enabled_count; i++) {
-		Option* option = config.core.enabled_options[i];
-		MenuItem* item = &OptionEmulator_menu.items[cat_count + i];
-		item->key = option->key;
-		item->name = option->name;
-		item->desc = option->desc;
-		item->value = option->value;
-		item->values = option->labels;
-	}
-
-	if (cat_count || config.core.enabled_count) {
-		Menu_options(&OptionEmulator_menu);
-	} else if (!OptionEmulator_menu.items) {
-		Menu_message("Out of memory.", (char*[]){"B", "BACK", NULL});
-	} else {
-		if (list->category) {
-			Menu_message("This category has no options.", (char*[]){"B", "BACK", NULL});
-		} else {
-			Menu_message("This core has no options that\ncan be changed while running.", (char*[]){"B", "BACK", NULL});
-		}
-	}
-
-	free(cats);
+	return k;
+}
+static int OptionEmulator_showAdv(MenuList* list, int i) {
+	emu_adv_shown = 1;
+	Emu_fill(list->items); // the same rows, the advanced ones in place of the row
+	return MENU_CALLBACK_NOP;
+}
+// (re)builds the page with the current values; 0: no option can change while playing
+static int Emu_build(void) {
+	if (core.update_visibility_callback)
+		core.update_visibility_callback();
+	OptionList_wrapTexts(&config.core); // before the restart filter reads desc/full
+	int ncat = 0;
+	while (config.core.categories && config.core.categories[ncat].key)
+		ncat++;
 	free(OptionEmulator_menu.items);
-	free(config.core.enabled_options);
-	OptionEmulator_menu.items = NULL;
-	config.core.enabled_count = 0;
-	config.core.enabled_options = NULL;
+	emu_cap = config.core.count + ncat + 3;
+	OptionEmulator_menu.items = calloc(emu_cap, sizeof(MenuItem));
+	if (!OptionEmulator_menu.items)
+		return 0;
+	return Emu_fill(OptionEmulator_menu.items);
+}
 
+int OptionEmulator_openMenu(MenuList* list, int index) {
+	if (Emu_build())
+		Menu_options(&OptionEmulator_menu);
+	else if (!OptionEmulator_menu.items)
+		Menu_message("Out of memory.", (char*[]){"B", "BACK", NULL});
+	else
+		Menu_message("This core has no options that\ncan be changed while running.", (char*[]){"B", "BACK", NULL});
 	return MENU_CALLBACK_NOP;
 }
 
@@ -359,68 +355,6 @@ int OptionControls_optionChanged(MenuList* list, int i) {
 	}
 	return MENU_CALLBACK_NOP;
 }
-static MenuList OptionControls_menu = {
-	.type = MENU_INPUT,
-	.title = "Controls",
-	.desc = "Press A to set and X to clear."
-			"\nSupports single button and MENU+button.",
-	.on_confirm = OptionControls_bind,
-	.on_change = OptionControls_unbind,
-	.items = NULL};
-
-int OptionControls_openMenu(MenuList* list, int i) {
-	if (OptionControls_menu.items == NULL) {
-		// TODO: where do I free this?
-		OptionControls_menu.items = calloc(RETRO_BUTTON_COUNT + 1 + has_custom_controllers, sizeof(MenuItem));
-		int k = 0;
-
-		if (has_custom_controllers) {
-			MenuItem* item = &OptionControls_menu.items[k++];
-			item->name = "Controller";
-			item->desc = "Select the type of controller.";
-			item->value = gamepad_type;
-			item->values = gamepad_labels;
-			item->on_change = OptionControls_optionChanged;
-		}
-
-		for (int j = 0; config.controls[j].name; j++) {
-			ButtonMapping* button = &config.controls[j];
-			if (button->ignore)
-				continue;
-
-			MenuItem* item = &OptionControls_menu.items[k++];
-			item->id = j;
-			item->name = button->name;
-			item->desc = NULL;
-			item->value = button->local + 1;
-			if (button->mod)
-				item->value += LOCAL_BUTTON_COUNT;
-			item->values = button_labels;
-		}
-	} else {
-		// update values
-		int k = 0;
-
-		if (has_custom_controllers) {
-			MenuItem* item = &OptionControls_menu.items[k++];
-			item->value = gamepad_type;
-		}
-
-		for (int j = 0; config.controls[j].name; j++) {
-			ButtonMapping* button = &config.controls[j];
-			if (button->ignore)
-				continue;
-
-			MenuItem* item = &OptionControls_menu.items[k++];
-			item->value = button->local + 1;
-			if (button->mod)
-				item->value += LOCAL_BUTTON_COUNT;
-		}
-	}
-	Menu_options(&OptionControls_menu);
-	return MENU_CALLBACK_NOP;
-}
-
 // Shortcuts set here are this console's or game's own (Save Changes keeps
 // them) and win over Settings > Emulator Shortcuts; cleared ones follow the
 // global binding again (Config_applyShortcuts).
@@ -432,7 +366,7 @@ static void OptionShortcuts_refresh(void) {
 		int id = item->id;
 		item->value = labels[id];
 		if (shortcut_override[id] > 0)
-			item->desc = "Set for this console/game. X: use Settings' shortcut.";
+			item->desc = "Set for this console/game. SELECT: use Settings' shortcut.";
 		else if (labels[id] > 0)
 			item->desc = "From Settings > Emulator Shortcuts.";
 		else if (shortcut_global[id] > 0)
@@ -459,8 +393,8 @@ int OptionShortcuts_bind(MenuList* list, int i) {
 	OptionShortcuts_refresh();
 	if (owner >= 0) {
 		static char refused[128];
-		snprintf(refused, sizeof(refused), "%s is used by %s here. Clear it first.",
-				 button_labels[label], shortcut_names[owner]);
+		snprintf(refused, sizeof(refused), I18N_text("%s is used by %s here. Clear it first."),
+				 button_labels[label], I18N_text(shortcut_names[owner]));
 		item->desc = refused;
 		return MENU_CALLBACK_NOP; // stay on the row so the reason shows
 	}
@@ -472,33 +406,77 @@ int OptionShortcuts_unbind(MenuList* list, int i) {
 	OptionShortcuts_refresh();
 	return MENU_CALLBACK_NOP;
 }
-static MenuList OptionShortcuts_menu = {
+static MenuList OptionShortcuts_menu; // its items: the ปุ่มลัด rows of the ปุ่ม page
+
+// ปุ่ม (DESIGN.md 7.1a): the controller type and the game's buttons, a header, the shortcuts; SELECT clears
+static int btn_head; // the ปุ่มลัด header's row
+static int OptionButtons_bind(MenuList* list, int i) {
+	if (i > btn_head)
+		return OptionShortcuts_bind(&OptionShortcuts_menu, i - btn_head - 1);
+	return OptionControls_bind(list, i);
+}
+static int OptionButtons_unbind(MenuList* list, int i) {
+	if (i > btn_head)
+		return OptionShortcuts_unbind(&OptionShortcuts_menu, i - btn_head - 1);
+	return OptionControls_unbind(list, i);
+}
+static MenuList OptionButtons_menu = {
 	.type = MENU_INPUT,
-	.title = "Shortcuts",
-	.desc = "Press A to set and X to clear."
-			"\nOverrides Settings > Emulator Shortcuts.",
-	.on_confirm = OptionShortcuts_bind,
-	.on_change = OptionShortcuts_unbind,
+	.title = "Buttons",
+	.on_confirm = OptionButtons_bind,
+	.on_change = OptionButtons_unbind,
 	.items = NULL};
-int OptionShortcuts_openMenu(MenuList* list, int i) {
-	if (OptionShortcuts_menu.items == NULL) {
-		OptionShortcuts_menu.items = calloc(SHORTCUT_COUNT + 1, sizeof(MenuItem));
-		int k = 0;
-		for (int j = 0; j < SHORTCUT_COUNT; j++) {
-			if (j >= SHORTCUT_TOGGLE_TURBO_A && j <= SHORTCUT_TOGGLE_TURBO_R2 && !PLAT_canTurbo())
-				continue;
-			if (j == SHORTCUT_TOGGLE_DPAD_JOYSTICK && !PLAT_canDpadJoystick())
-				continue;
-			MenuItem* item = &OptionShortcuts_menu.items[k++];
-			item->id = j;
-			item->name = (char*)shortcut_names[j];
-			item->values = button_labels;
-		}
+static void Buttons_fill(void) {
+	if (!OptionButtons_menu.items) // kept for the session
+		OptionButtons_menu.items = calloc(RETRO_BUTTON_COUNT + SHORTCUT_COUNT + 4, sizeof(MenuItem));
+	MenuItem* items = OptionButtons_menu.items;
+	if (!items)
+		return;
+	int k = 0;
+	if (has_custom_controllers) {
+		MenuItem* item = &items[k++];
+		item->name = "Controller";
+		item->desc = "Select the type of controller.";
+		item->value = gamepad_type;
+		item->values = gamepad_labels;
+		item->on_change = OptionControls_optionChanged;
 	}
+	for (int j = 0; config.controls[j].name && k < RETRO_BUTTON_COUNT + 1; j++) {
+		ButtonMapping* button = &config.controls[j];
+		if (button->ignore)
+			continue;
+		MenuItem* item = &items[k++];
+		item->id = j;
+		item->name = button->name;
+		item->desc = "Press A, then the button to use. SELECT clears it.";
+		item->value = button->local + 1;
+		if (button->mod)
+			item->value += LOCAL_BUTTON_COUNT;
+		item->values = button_labels;
+	}
+	btn_head = k;
+	items[k].name = "Shortcuts";
+	items[k++].id = MENU_HEAD_ID;
+	for (int j = 0; j < SHORTCUT_COUNT; j++) {
+		if (j >= SHORTCUT_TOGGLE_TURBO_A && j <= SHORTCUT_TOGGLE_TURBO_R2 && !PLAT_canTurbo())
+			continue;
+		if (j == SHORTCUT_TOGGLE_DPAD_JOYSTICK && !PLAT_canDpadJoystick())
+			continue;
+		MenuItem* item = &items[k++];
+		item->id = j;
+		item->name = (char*)shortcut_names[j];
+		item->values = button_labels;
+	}
+	OptionShortcuts_menu.items = &items[btn_head + 1];
 	OptionShortcuts_refresh();
-	Menu_options(&OptionShortcuts_menu);
+}
+int OptionButtons_openMenu(MenuList* list, int i) {
+	Buttons_fill();
+	if (OptionButtons_menu.items)
+		Menu_options(&OptionButtons_menu);
 	return MENU_CALLBACK_NOP;
 }
+
 char* getSaveDesc(void) {
 	switch (config.loaded) {
 	case CONFIG_NONE:
@@ -511,9 +489,9 @@ char* getSaveDesc(void) {
 	return NULL;
 }
 
-int OptionSaveChanges_onConfirm(MenuList* list, int i) {
+void Options_save(int which) {
 	char* message;
-	switch (i) {
+	switch (which) {
 	case 0: {
 		Config_write(CONFIG_WRITE_ALL);
 		message = "Saved for console.";
@@ -534,24 +512,6 @@ int OptionSaveChanges_onConfirm(MenuList* list, int i) {
 	}
 	}
 	MenuBos_toast(I18N_text(message)); // "done": a toast, no button (board v2-GameMenuToast)
-	OptionSaveChanges_updateDesc();
-	return MENU_CALLBACK_EXIT;
-}
-static MenuList OptionSaveChanges_menu = {
-	.type = MENU_LIST,
-	.title = "Save Changes",
-	.on_confirm = OptionSaveChanges_onConfirm,
-	.items = (MenuItem[]){
-		{"Save for console"},
-		{"Save for game"},
-		{"Restore defaults"},
-		{NULL},
-	}};
-int OptionSaveChanges_openMenu(MenuList* list, int i) {
-	OptionSaveChanges_updateDesc();
-	OptionSaveChanges_menu.desc = getSaveDesc();
-	Menu_options(&OptionSaveChanges_menu);
-	return MENU_CALLBACK_NOP;
 }
 
 int OptionCheats_optionChanged(MenuList* list, int i) {
@@ -577,14 +537,13 @@ static MenuList OptionCheats_menu = {
 	.on_change = OptionCheats_optionChanged,
 	.items = NULL,
 };
-int OptionCheats_openMenu(MenuList* list, int i) {
+// 1: there are cheats to show; -1: out of memory
+static int Cheats_fill(void) {
 	if (OptionCheats_menu.items == NULL) {
 		// populate
 		OptionCheats_menu.items = calloc(cheatcodes.count + 1, sizeof(MenuItem));
-		if (!OptionCheats_menu.items) {
-			Menu_message("Out of memory.", (char*[]){"B", "BACK", NULL});
-			return MENU_CALLBACK_NOP;
-		}
+		if (!OptionCheats_menu.items)
+			return -1;
 		for (int i = 0; i < cheatcodes.count; i++) {
 			struct Cheat* cheat = &cheatcodes.cheats[i];
 			MenuItem* item = &OptionCheats_menu.items[i];
@@ -613,8 +572,13 @@ int OptionCheats_openMenu(MenuList* list, int i) {
 			item->value = cheat->enabled;
 		}
 	}
-
-	if (OptionCheats_menu.items[0].name) {
+	return OptionCheats_menu.items[0].name ? 1 : 0;
+}
+int OptionCheats_openMenu(MenuList* list, int i) {
+	int have = Cheats_fill();
+	if (have < 0) {
+		Menu_message("Out of memory.", (char*[]){"B", "BACK", NULL});
+	} else if (have) {
 		Menu_options(&OptionCheats_menu);
 	} else {
 		// we expect at most CHEAT_MAX_PATHS paths with MAX_PATH length, just hardcode it here
@@ -827,4 +791,22 @@ int OptionShaders_openMenu(MenuList* list, int i) {
 	ShaderOptions_menu.items = NULL;
 
 	return MENU_CALLBACK_NOP;
+}
+
+// ---- the right side while the focus is on a category (DESIGN.md 7.1a) ----
+MenuList* Options_preview(MenuList_callback_t open) {
+	if (open == OptionPicture_openMenu)
+		return Frontend_fill(&OptionPicture_menu, 0), OptionPicture_menu.items ? &OptionPicture_menu : NULL;
+	if (open == OptionPlay_openMenu)
+		return Frontend_fill(&OptionPlay_menu, 1), OptionPlay_menu.items ? &OptionPlay_menu : NULL;
+	if (open == OptionEmulator_openMenu)
+		return Emu_build() ? &OptionEmulator_menu : NULL;
+	if (open == OptionButtons_openMenu)
+		return Buttons_fill(), OptionButtons_menu.items ? &OptionButtons_menu : NULL;
+	if (open == OptionCheats_openMenu)
+		return Cheats_fill() > 0 ? &OptionCheats_menu : NULL;
+	return NULL;
+}
+void Options_closed(void) {
+	emu_adv_shown = 0;
 }

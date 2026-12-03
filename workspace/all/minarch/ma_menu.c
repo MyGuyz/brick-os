@@ -109,10 +109,8 @@ static void Menu_syncDiscIndex(void) {
 		menu.disc = idx;
 }
 
-static void initFrontendVersionDesc(void);
 
 void Menu_init(void) {
-	initFrontendVersionDesc();
 	// A crash during bind capture can leave the OSD suppress flag behind;
 	// /tmp survives until reboot, so clear it on every launch
 	unlink(OSD_SUPPRESS_PATH);
@@ -644,78 +642,26 @@ static int OptionAchievements_openMenu(MenuList* list, int i) {
 	return MENU_CALLBACK_NOP;
 }
 
-// Frontend hint: the release tag ("NX Redux (v1.8.0)") when version.txt has
-// one, otherwise the compiled-in date+hash that identifies dev builds.
-static char frontend_version_desc[64] = BRAND_NAME " (" BUILD_DATE " " BUILD_HASH ")";
-static void initFrontendVersionDesc(void) {
-	char version_path[MAX_PATH];
-	snprintf(version_path, sizeof(version_path), "%sversion.txt", ROOT_SYSTEM_PATH);
-	FILE* f = fopen(version_path, "r");
-	if (!f)
-		return;
-	char line[64];
-	char tag[64] = {0};
-	int line_num = 0;
-	while (fgets(line, sizeof(line), f) && line_num < 3) {
-		line_num++;
-		if (line_num == 3) {
-			int len = (int)strlen(line);
-			while (len > 0 && (line[len - 1] == '\n' || line[len - 1] == '\r'))
-				line[--len] = '\0';
-			strncpy(tag, line, sizeof(tag) - 1);
-		}
-	}
-	fclose(f);
-	if (tag[0] && strcmp(tag, "untagged") != 0)
-		snprintf(frontend_version_desc, sizeof(frontend_version_desc), BRAND_NAME " (%s)", tag);
-}
-
-// options_menu index of Achievements (Save Changes follows it, or takes its
-// place while RA is off)
-#define OPTIONS_RA_INDEX 6
+// The categories of Options (DESIGN.md 7.1a, board v3-GameOptions): 3 levels, no Save Changes page (X saves).
+// Achievements is the last row, shown only while RetroAchievements is on.
+#define OPTIONS_RA_INDEX 5
 static MenuList options_menu = {
 	.type = MENU_LIST,
 	.title = "Options",
 	.items = (MenuItem[]){
-		{"Frontend", frontend_version_desc, .on_confirm = OptionFrontend_openMenu},
-		// Core options that apply without a core restart; the full set (incl.
-		// restart-only options) lives in the pre-launch editor (options.elf)
-		{"Core Options", (char*)core.version, .on_confirm = OptionEmulator_openMenu},
-		{"Shaders", .on_confirm = OptionShaders_openMenu},
-		{"Cheats", .on_confirm = OptionCheats_openMenu},
-		{"Controls", .on_confirm = OptionControls_openMenu},
-		{"Shortcuts", .on_confirm = OptionShortcuts_openMenu},
+		{"Picture", "Screen size, effects, sharpness and the frame around the game.", .on_confirm = OptionPicture_openMenu},
+		{"Gameplay", "Rewind, fast forward, sound quality and CPU speed.", .on_confirm = OptionPlay_openMenu},
+		// options that apply without a core restart; the full set lives in Settings (options.elf)
+		{"Emulator", "The emulator's own settings for this console.", .on_confirm = OptionEmulator_openMenu},
+		{"Buttons", "The game's buttons and the shortcuts.", .on_confirm = OptionButtons_openMenu},
+		{"Cheats", "Turn cheats on and off for this game.", .on_confirm = OptionCheats_openMenu},
 		{"Achievements", .on_confirm = OptionAchievements_openMenu},
-		{"Save Changes", .on_confirm = OptionSaveChanges_openMenu},
-		{NULL},
 		{NULL},
 	}};
 
-// Track the index of Save Changes menu item (changes based on RA visibility)
-static int save_changes_index = OPTIONS_RA_INDEX + 1;
-
 // Update options menu visibility based on RA enable state
 void Options_updateVisibility(void) {
-	if (CFG_getRAEnable()) {
-		// RA enabled: Achievements, then Save Changes
-		options_menu.items[OPTIONS_RA_INDEX].name = "Achievements";
-		options_menu.items[OPTIONS_RA_INDEX].on_confirm = OptionAchievements_openMenu;
-		options_menu.items[OPTIONS_RA_INDEX + 1].name = "Save Changes";
-		options_menu.items[OPTIONS_RA_INDEX + 1].on_confirm = OptionSaveChanges_openMenu;
-		save_changes_index = OPTIONS_RA_INDEX + 1;
-	} else {
-		// RA disabled: hide Achievements, move Save Changes up
-		options_menu.items[OPTIONS_RA_INDEX].name = "Save Changes";
-		options_menu.items[OPTIONS_RA_INDEX].desc = NULL;
-		options_menu.items[OPTIONS_RA_INDEX].on_confirm = OptionSaveChanges_openMenu;
-		options_menu.items[OPTIONS_RA_INDEX + 1].name = NULL;
-		options_menu.items[OPTIONS_RA_INDEX + 1].on_confirm = NULL;
-		save_changes_index = OPTIONS_RA_INDEX;
-	}
-}
-
-void OptionSaveChanges_updateDesc(void) {
-	options_menu.items[save_changes_index].desc = getSaveDesc();
+	options_menu.items[OPTIONS_RA_INDEX].name = CFG_getRAEnable() ? "Achievements" : NULL;
 }
 
 // Update the Achievements menu item to show count (only when RA enabled)
@@ -769,8 +715,11 @@ static void getArcadeTitle(const char* path, char* name) {
 // The rows of an options page for the kit (DESIGN.md 7.1): an Off/On pair is a switch, a run of numbers a slider
 // with its number, other values cycle, a binding shows its buttons, a row that opens something has a chevron.
 static bool optIsToggle(char** values, int n) {
+	// Off/On, and the cores' disabled/enabled (DESIGN.md 7.1a: a switch)
 	return n == 2 && ((!strcmp(values[0], "Off") && !strcmp(values[1], "On")) ||
-					  (!strcmp(values[0], "On") && !strcmp(values[1], "Off")));
+					  (!strcmp(values[0], "On") && !strcmp(values[1], "Off")) ||
+					  (!strcmp(values[0], "disabled") && !strcmp(values[1], "enabled")) ||
+					  (!strcmp(values[0], "enabled") && !strcmp(values[1], "disabled")));
 }
 static bool optIsNumeric(char** values, int n) {
 	if (n < 5)
@@ -787,6 +736,11 @@ static bool optIsNumeric(char** values, int n) {
 }
 static void optRow(MenuList* list, MenuItem* mi, bool waiting, MenuBosRow* r) {
 	*r = (MenuBosRow){.name = I18N_text(mi->name), .kind = MB_ROW_NONE};
+	if (mi->id == MENU_HEAD_ID && !mi->values) {
+		r->kind = MB_ROW_HEAD;
+		return;
+	}
+	r->changed = mi->has_def && mi->values && mi->values != button_labels && mi->value != mi->def;
 	if (waiting) {
 		r->kind = MB_ROW_TEXT, r->value = I18N_text("Waiting…");
 	} else if (mi->values && mi->values != button_labels) {
@@ -795,7 +749,7 @@ static void optRow(MenuList* list, MenuItem* mi, bool waiting, MenuBosRow* r) {
 			n++;
 		const char* cur = mi->value >= 0 && mi->value < n ? mi->values[mi->value] : "";
 		if (optIsToggle(mi->values, n))
-			r->kind = MB_ROW_TOGGLE, r->on = !strcmp(cur, "On");
+			r->kind = MB_ROW_TOGGLE, r->on = !strcmp(cur, "On") || !strcmp(cur, "enabled");
 		else if (optIsNumeric(mi->values, n))
 			r->kind = MB_ROW_SLIDER, r->value = cur, r->frac = n > 1 ? (float)mi->value / (n - 1) : 0;
 		else
@@ -806,8 +760,63 @@ static void optRow(MenuList* list, MenuItem* mi, bool waiting, MenuBosRow* r) {
 			n++;
 		r->kind = MB_ROW_BIND;
 		r->value = mi->value >= 0 && mi->value < n ? PAD_buttonLabel(mi->values[mi->value]) : "";
+		if (!strcmp(r->value, "NONE")) // no button set
+			r->value = I18N_text("None");
 	} else if (mi->submenu || mi->on_confirm || list->on_confirm)
 		r->kind = MB_ROW_NAV;
+}
+
+// a section header row (DESIGN.md 7.1a) is not focusable
+static bool optHead(const MenuItem* it) {
+	return it->id == MENU_HEAD_ID && !it->values;
+}
+// the next focusable row from sel in dir, wrapping (every list wraps)
+static int optStep(MenuItem* items, int count, int sel, int dir) {
+	for (int n = 0; n < count; n++) {
+		sel = (sel + dir + count) % count;
+		if (!optHead(&items[sel]))
+			return sel;
+	}
+	return sel;
+}
+
+// X บันทึก… (DESIGN.md 7.1a): this game / every game of this console / restore, over the page
+static char opt_game[MAX_PATH], opt_console[MAX_PATH];
+static void Options_saveSheet(void) {
+	SDL_Surface* under = SDL_ConvertSurface(screen, screen->format, 0);
+	const char* names[3] = {I18N_text("This game only"), I18N_text("Every game on this console"),
+							I18N_text("Restore defaults")};
+	const char* subs[3] = {opt_game, opt_console, I18N_text("Clears what was saved for this game")};
+	char sub[320];
+	snprintf(sub, sizeof(sub), "%s \xC2\xB7 %s", I18N_text(getSaveDesc()), I18N_text("Not saved: only for this time playing"));
+	BosHint h[2] = {{"A", I18N_text("Save")}, {"B", I18N_text("Cancel")}};
+	int sel = 0, which = -1;
+	bool dirty = true;
+	while (1) {
+		GFX_startFrame();
+		PAD_poll();
+		if (PAD_justRepeated(BTN_UP))
+			sel = (sel + 2) % 3, dirty = true;
+		else if (PAD_justRepeated(BTN_DOWN))
+			sel = (sel + 1) % 3, dirty = true;
+		else if (PAD_justPressed(BTN_A)) {
+			which = sel;
+			break;
+		} else if (PAD_justPressed(BTN_B) || PAD_justPressed(BTN_X))
+			break;
+		PWR_update(&dirty, NULL, Menu_beforeSleep, Menu_afterSleep);
+		if (dirty) {
+			MenuBos_renderSheet(screen, under, I18N_text("Save changes"), sub, names, subs, 3, sel, h, 2);
+			GFX_flip(screen);
+			dirty = false;
+		} else
+			GFX_delay();
+		hdmimon();
+	}
+	if (under)
+		SDL_FreeSurface(under);
+	if (which >= 0)
+		Options_save(which == 0 ? 1 : which == 1 ? 0 : 2); // Options_save: 0 console, 1 game, 2 restore
 }
 
 // the pages open now, so a page's left column shows the one it was opened from
@@ -827,13 +836,18 @@ int Menu_options(MenuList* list) {
 	int count;
 	for (count = 0; items[count].name; count++)
 		;
-	int selected = 0;
+	int selected = count ? optStep(items, count, count - 1, 1) : 0; // the first row that is not a header
+	bool root = list == &options_menu;
+	MenuList* pv = NULL; // root: the focused category's page, for the right side (DESIGN.md 7.1a)
+	int pv_for = -1, pv_scroll = 0;
+	bool heads = false;
+	for (int j = 0; j < count; j++)
+		heads |= optHead(&items[j]);
 	ListLayout layout = UI_calcListLayout(screen);
 	// an untitled options page keeps the pill list's top gutter (LIST-LAYOUT §10.2)
 	layout.titled = (list->title && list->title[0]) || (list->desc && list->desc[0]);
 	int scroll = 0;
 
-	OptionSaveChanges_updateDesc();
 	OptionAchievements_updateDesc();
 
 	int defer_menu = false;
@@ -847,9 +861,7 @@ int Menu_options(MenuList* list) {
 			defer_menu = true;
 			list->on_confirm(list, selected);
 
-			selected += 1;
-			if (selected >= count)
-				selected = 0;
+			selected = optStep(items, count, selected, 1);
 			dirty = true;
 			await_input = false;
 		}
@@ -857,18 +869,48 @@ int Menu_options(MenuList* list) {
 		GFX_startFrame();
 		PAD_poll();
 		if (PAD_justRepeated(BTN_UP)) {
-			selected -= 1;
-			if (selected < 0)
-				selected = count - 1;
+			selected = optStep(items, count, selected, -1);
 			dirty = true;
 		} else if (PAD_justRepeated(BTN_DOWN)) {
-			selected += 1;
-			if (selected >= count)
-				selected = 0;
+			selected = optStep(items, count, selected, 1);
 			dirty = true;
+		} else if (heads && (PAD_justPressed(BTN_L1) || PAD_justPressed(BTN_R1))) {
+			// L1 / R1: the previous / next section (DESIGN.md 7.1a)
+			int cur = -1, t = -1;
+			for (int j = selected; j >= 0; j--)
+				if (optHead(&items[j])) {
+					cur = j;
+					break;
+				}
+			if (PAD_justPressed(BTN_R1)) {
+				for (int j = selected + 1; j < count; j++)
+					if (optHead(&items[j])) {
+						t = j;
+						break;
+					}
+			} else if (cur >= 0) {
+				t = count - 1; // no header before it: the rows before the first header (or the first row)
+				for (int j = cur - 1; j >= 0; j--)
+					if (optHead(&items[j])) {
+						t = j;
+						break;
+					}
+			}
+			if (t >= 0) {
+				selected = optStep(items, count, t, 1);
+				dirty = true;
+			}
 		} else {
 			MenuItem* item = &items[selected];
-			if (item->values && item->values != button_labels) { // not an input binding
+			if (root && count > 0 && PAD_justPressed(BTN_RIGHT) && item->on_confirm) {
+				item->on_confirm(list, selected); // → goes into the rows, as A
+				pv_for = -1;
+				dirty = true;
+				continue; // the page's last press (its B) must not close Options too
+			} else if (!root && opt_depth > 1 && PAD_justPressed(BTN_LEFT) &&
+					   !(item->values && item->values != button_labels)) {
+				show_options = 0; // ← on a row with no value: back to the categories
+			} else if (item->values && item->values != button_labels) { // not an input binding
 				if (PAD_justRepeated(BTN_LEFT)) {
 					if (item->value > 0)
 						item->value -= 1;
@@ -917,8 +959,9 @@ int Menu_options(MenuList* list) {
 			int nv = 0;
 			while (item->values && item->values != button_labels && item->values[nv])
 				nv++;
-			if (!item->on_confirm && !item->submenu && !list->on_confirm && optIsToggle(item->values, nv)) {
-				item->value = !item->value; // a switch: A flips it (DESIGN.md 6.6)
+			if (!item->on_confirm && !item->submenu && nv > 0) {
+				// a switch flips, a value moves to the next one (DESIGN.md 6.6, 7.1a)
+				item->value = optIsToggle(item->values, nv) ? !item->value : (item->value + 1) % nv;
 				if (item->on_change)
 					item->on_change(list, selected);
 				else if (list->on_change)
@@ -938,19 +981,21 @@ int Menu_options(MenuList* list) {
 			if (result == MENU_CALLBACK_EXIT)
 				show_options = 0;
 			else {
-				if (result == MENU_CALLBACK_NEXT_ITEM) {
-					selected += 1;
-					if (selected >= count)
-						selected = 0;
-				}
+				if (result == MENU_CALLBACK_NEXT_ITEM)
+					selected = optStep(items, count, selected, 1);
+				pv_for = -1; // back from a page: its values may have changed
 				dirty = true;
 			}
 		} else if (PAD_justPressed(BTN_Y) && opt_depth > 1 && count > 0 && items[selected].desc &&
 				   MenuBos_optDescLong(I18N_text(items[selected].desc))) {
 			Menu_textDialog(I18N_text(items[selected].name), I18N_text(items[selected].desc));
 			dirty = true;
-		} else if (type == MENU_INPUT) {
-			if (PAD_justPressed(BTN_X)) {
+		} else if (PAD_justPressed(BTN_X)) { // X บันทึก… on every page (DESIGN.md 7.1a)
+			Options_saveSheet();
+			pv_for = -1;
+			dirty = true;
+		} else if (type == MENU_INPUT && count > 0) {
+			if (PAD_justPressed(BTN_SELECT)) { // SELECT clears a button (X saves)
 				MenuItem* item = &items[selected];
 				item->value = 0;
 
@@ -959,9 +1004,7 @@ int Menu_options(MenuList* list) {
 				else if (list->on_change)
 					list->on_change(list, selected);
 
-				selected += 1;
-				if (selected >= count)
-					selected = 0;
+				selected = optStep(items, count, selected, 1);
 				dirty = true;
 			}
 		}
@@ -987,6 +1030,11 @@ int Menu_options(MenuList* list) {
 			selected = count - 1;
 		if (selected < 0)
 			selected = 0;
+		if (root && count > 0 && pv_for != selected) { // the right side follows the focus
+			pv = Options_preview(items[selected].on_confirm);
+			pv_for = selected, pv_scroll = 0;
+			dirty = true;
+		}
 		if (scroll > 0 && scroll + layout.items_per_page > count) {
 			scroll = count - layout.items_per_page;
 			if (scroll < 0)
@@ -1002,43 +1050,25 @@ int Menu_options(MenuList* list) {
 				optRow(list, &items[i], await_input && i == selected, &rows[i]);
 			MenuBosOptView v = {0};
 			int d = opt_depth - 1;
-			static const char* root_icons[] = {"display", "cpu", "spark", "pencil", "pad", "keyboard", "trophy", "save", NULL, NULL};
-			static const uint32_t root_colors[] = {0x5E5CE6, 0x0A84FF, 0xBF5AF2, 0xFF9F0A, 0x8E8E93, 0x30B0C7, 0xFFD60A, 0x30D158, 0, 0};
+			// the categories' icons and squircle colours (DESIGN.md 7.1a)
+			static const char* cat_names[] = {"Picture", "Gameplay", "Emulator", "Buttons", "Cheats", "Achievements", NULL};
+			static const char* cat_icons[] = {"display", "play", "cpu", "pad", "pencil", "trophy"};
+			static const uint32_t cat_colors[] = {0x5E5CE6, 0x30D158, 0x0A84FF, 0x8E8E93, 0xFF9F0A, 0xFFD60A};
 			MenuList* left = d == 0 || d > 8 ? list : opt_stack[d - 1];
 			int nl = 0;
 			while (left->items[nl].name)
 				nl++;
 			const char* lnames[nl > 0 ? nl : 1];
 			const char* licons[nl > 0 ? nl : 1];
+			uint32_t lcolors[nl > 0 ? nl : 1];
 			for (int i = 0; i < nl; i++) {
 				lnames[i] = I18N_text(left->items[i].name);
 				licons[i] = NULL;
-				if (left == &options_menu) {
-					const char* nm = left->items[i].name;
-					licons[i] = !strcmp(nm, "Frontend")		  ? "display"
-								: !strcmp(nm, "Core Options") ? "cpu"
-								: !strcmp(nm, "Shaders")	  ? "spark"
-								: !strcmp(nm, "Cheats")		  ? "pencil"
-								: !strcmp(nm, "Controls")	  ? "pad"
-								: !strcmp(nm, "Shortcuts")	  ? "keyboard"
-								: !strcmp(nm, "Achievements") ? "trophy"
-															  : "save";
-				}
+				lcolors[i] = 0x2C2C30;
+				for (int c = 0; left == &options_menu && cat_names[c]; c++)
+					if (!strcmp(left->items[i].name, cat_names[c]))
+						licons[i] = cat_icons[c], lcolors[i] = cat_colors[c];
 			}
-			uint32_t lcolors[nl > 0 ? nl : 1];
-			for (int i = 0; i < nl; i++) {
-				const char* ic = licons[i];
-				lcolors[i] = !ic ? 0x2C2C30
-							 : !strcmp(ic, "display")  ? root_colors[0]
-							 : !strcmp(ic, "cpu")	   ? root_colors[1]
-							 : !strcmp(ic, "spark")	   ? root_colors[2]
-							 : !strcmp(ic, "pencil")   ? root_colors[3]
-							 : !strcmp(ic, "pad")	   ? root_colors[4]
-							 : !strcmp(ic, "keyboard") ? root_colors[5]
-							 : !strcmp(ic, "trophy")   ? root_colors[6]
-													   : root_colors[7];
-			}
-			(void)root_icons;
 			v.left = lnames, v.nleft = nl;
 			v.left_icons = left == &options_menu ? licons : NULL;
 			v.left_colors = lcolors;
@@ -1054,6 +1084,18 @@ int Menu_options(MenuList* list) {
 							*c = ' ';
 				}
 				v.head_desc = head_desc;
+				v.desc = head_desc; // under the preview's rows
+				if (pv) { // the category's rows as they are, no focus (DESIGN.md 7.1a)
+					int pn = 0;
+					while (pv->items[pn].name)
+						pn++;
+					static MenuBosRow prow[256];
+					if (pn > 256)
+						pn = 256;
+					for (int i = 0; i < pn; i++)
+						optRow(pv, &pv->items[i], false, &prow[i]);
+					v.rows = prow, v.nrows = pn, v.sel = -1, v.scroll = &pv_scroll;
+				}
 			} else {
 				v.left_sel = d - 1 < 8 ? *opt_sel[d - 1] : 0;
 				v.head = I18N_text(list->title ? list->title : (list->desc ? list->desc : ""));
@@ -1066,22 +1108,27 @@ int Menu_options(MenuList* list) {
 						*c = ' ';
 				v.desc = flat;
 			}
-			BosHint r[3], l[1];
+			BosHint r[4], l[2];
 			int nr = 0, nlh = 0;
 			bool long_desc = d > 0 && count > 0 && items[selected].desc && MenuBos_optDescLong(I18N_text(items[selected].desc));
 			MenuBosRow* hot = d > 0 && count > 0 ? &rows[selected] : NULL;
-			if (type == MENU_INPUT) {
+			if (type == MENU_INPUT && hot && hot->kind == MB_ROW_BIND) {
 				r[nr++] = (BosHint){"A", I18N_text("Set")};
-				r[nr++] = (BosHint){"X", I18N_text("Clear")};
+				r[nr++] = (BosHint){"SELECT", I18N_text("Clear")};
 			} else if (d == 0 || (hot && hot->kind == MB_ROW_NAV))
 				r[nr++] = (BosHint){"A", I18N_text("Open")};
 			else if (hot && hot->kind == MB_ROW_TOGGLE)
 				r[nr++] = (BosHint){"A", I18N_text("On/Off")};
-			if (hot && (hot->kind == MB_ROW_CYCLE || hot->kind == MB_ROW_SLIDER || hot->kind == MB_ROW_TOGGLE))
-				l[nlh++] = (BosHint){"\xE2\x86\x90 \xE2\x86\x92", I18N_text("Change")};
+			else if (hot && hot->kind == MB_ROW_CYCLE)
+				r[nr++] = (BosHint){"A", I18N_text("Change")};
+			r[nr++] = (BosHint){"X", I18N_text("Save\xE2\x80\xA6")};
 			r[nr++] = (BosHint){"B", I18N_text("Back")};
 			if (long_desc) // board v2-GameMenuCheat: Y takes the left
-				nlh = 0, l[nlh++] = (BosHint){"Y", I18N_text("Read all")};
+				l[nlh++] = (BosHint){"Y", I18N_text("Read all")};
+			else if (hot && (hot->kind == MB_ROW_CYCLE || hot->kind == MB_ROW_SLIDER || hot->kind == MB_ROW_TOGGLE))
+				l[nlh++] = (BosHint){"\xE2\x86\x90 \xE2\x86\x92", I18N_text("Change")};
+			if (heads && d > 0)
+				l[nlh++] = (BosHint){"L1 R1", I18N_text("Sections")};
 			if (await_input && count > 0) { // binding: the sheet says it all
 				v.prompt = I18N_text(items[selected].name);
 				nr = nlh = 0;
@@ -1098,6 +1145,8 @@ int Menu_options(MenuList* list) {
 	}
 
 	opt_depth--;
+	if (root)
+		Options_closed();
 	return 0;
 }
 
@@ -1776,6 +1825,8 @@ void Menu_loop(void) {
 				} else {
 					int old_scaling = screen_scaling;
 					Options_updateVisibility();
+					snprintf(opt_game, sizeof(opt_game), "%s", rom_name);
+					snprintf(opt_console, sizeof(opt_console), "%s", console_name);
 					Menu_options(&options_menu);
 					if (screen_scaling != old_scaling) {
 						selectScaler(renderer.true_w, renderer.true_h, renderer.src_p);

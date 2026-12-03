@@ -890,7 +890,7 @@ YouTube, the keyboard, Music and Video keep their v1 spec (`builds/DESIGN-v1.md`
     the chosen one in the focus colour, a slot with a save `surface2`, an empty one an outline. ← → choose.
 - **Hints:** A เลือก · B เล่นต่อ. On a slot: ←→ เลือกช่อง · A บันทึกช่อง N / โหลดช่อง N · X ยกเลิกการโหลด (after a load) · B กลับ.
   On ออกจากเกม with auto-resume: A บันทึกแล้วออก · X ออกไม่บันทึก · B เล่นต่อ.
-- **ตัวเลือก:** Settings' two columns (§6.6) over the same backdrop. Left: the page it was opened from (at the Options
+- **ตัวเลือก:** (laid out again in §7.1a, 2026-12-03) Settings' two columns (§6.6) over the same backdrop. Left: the page it was opened from (at the Options
   page itself the focus is there and the right side shows the row's title and what it holds); its open row in `surface2`.
   Right: the page's large title and its rows as in Settings: an Off/On value is a switch (A flips it too), a run of
   numbers a slider with its number, other values ‹ value › on focus, a binding its buttons, a page a chevron; the focused
@@ -917,6 +917,42 @@ YouTube, the keyboard, Music and Video keep their v1 spec (`builds/DESIGN-v1.md`
   high (`surface2`, a green tick circle 48, the text 32/600) above the hint bar, centred on the right column, for 1.8 s.
 
 Still with no mockup at all: PortMaster, Xtras, ภาพปก (ex-Artwork Manager), ตั้งค่าแยกเครื่อง (ex-Emulator Settings), the YouTube player, boot and sleep screens.
+
+### 7.1a ตัวเลือก แบบใหม่ (board `design/round2/v3-GameOptions.html`, approved 2026-12-03)
+The user (2026-12-03): the in-game Options were hard to use, many levels deep and mostly English. Now 3 levels:
+เมนูเกม › ตัวเลือก › the row. Nothing was dropped; rows moved.
+- **Left, the categories** (icons as §7.1, squircle colours):
+  - ภาพ (`display`, `#5E5CE6`): การขยายภาพ · เอฟเฟกต์หน้าจอ · ความคมของภาพ · กรอบภาพ · เลื่อนภาพ X / Y · ไฟตามภาพ ·
+    เชดเดอร์ › (the Shaders page, as before).
+  - การเล่น (`play`, `#30D158`): ย้อนเวลา and its settings · เร่งความเร็วสูงสุด · เสียงตอนเร่ง · คุณภาพเสียง · ความเร็ว CPU ·
+    การซิงค์ · แสดงข้อมูลดีบัก.
+  - ตัวจำลอง (`cpu`, `#0A84FF`): every option that can change while playing on one page; the core's groups (ระบบ, วิดีโอ, เสียง…) are section headers, not pages.
+  - ปุ่ม (`pad`, `#8E8E93`): the controller type, the game's buttons, then a header ปุ่มลัด and the shortcuts.
+  - สูตรโกง (`pencil`, `#FF9F0A`) as before. ความสำเร็จ (`trophy`, `#FFD60A`) only with RetroAchievements on.
+  - There is no บันทึกการเปลี่ยนแปลง category any more (X, below).
+- **Focus on the left:** the right side already shows the category's title and its rows (values, switches, no focus
+  pill) and under them one line on what the category holds. ↑↓ change category and the right follows at once.
+  → or A goes into the rows; B closes Options.
+- **In the rows:** the left keeps the categories, the open one in `surface2`. ← (on a row that has no value to change)
+  or B goes back to the left. A on a value row moves it to the next value (a switch flips); ← → as before.
+  L1 / R1 jump to the previous / next section header. Y อ่านทั้งหมด for a description longer than two lines.
+- **Section header:** a row of its own, 26 `text2`, not focusable (↑↓ skip it).
+- **Names are never cut:** 40/500 on one line, smaller in steps of 2 down to 28 when it does not fit (Thai has no
+  spaces to wrap at), only then two lines at 28 in the same row.
+- **Changed:** a 12 `primary` dot at the row's left edge (in the gutter before the name) when the value differs
+  from the core's / OS's default.
+- **Switches:** Off/On and the cores' disabled/enabled pairs are switches.
+- **ขั้นสูง:** the core's groups for compatibility and speed hacks, per-GPU-plugin settings and debug (group key
+  contains `hack`, `debug`, `advanced` or starts `gpu_`) are not listed; at the page's end a header ขั้นสูง and one
+  row "แสดงตัวเลือกขั้นสูง" with "<n> อย่าง ›". A shows them under it until Options closes.
+- **X บันทึก… on every page** (also on ปุ่ม, where clearing a button moves to SELECT ล้าง): the page under a 62 % veil,
+  a `surface` card 600 wide, radius 28: "บันทึกการเปลี่ยนแปลง" 38/700; "ตอนนี้ใช้<ค่าของเครื่อง/ค่าของเกม/ค่าเริ่มต้น> ·
+  ถ้าไม่บันทึก ใช้แค่รอบเล่นนี้" 26 `text2`; a `surface2` group of three rows with a sub line: ใช้กับเกมนี้เท่านั้น (the
+  game) · ใช้กับทุกเกมของเครื่องนี้ (the console) · คืนค่าเริ่มต้น (ล้างค่าที่บันทึกไว้). A บันทึก · B ยกเลิก; then the
+  toast (§7.1 Done).
+- **Hints:** left: ←→ เปลี่ยน (on a value row) or Y อ่านทั้งหมด; L1 R1 หัวข้อ on a page with headers. Right: X บันทึก… ·
+  B กลับ · A เปิด / เปลี่ยน / เปิด-ปิด / ตั้ง (ปุ่ม: SELECT ล้าง).
+- Settings › ในเกม › ตั้งค่าแยกเครื่อง (§6.7c) keeps its own page for now; it follows this layout in a later pass.
 
 ### 7.2 เพลง (Music app; boards `design/round2/v2-Music*`, approved 2026-11-14)
 Every screen the app has today, redrawn with §5; nothing dropped. Status bar title = the part of the app (เพลง, ไฟล์เพลง, เพลย์ลิสต์,

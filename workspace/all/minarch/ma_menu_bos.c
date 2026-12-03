@@ -326,7 +326,7 @@ static void optPage(SDL_Surface* s, const MenuBosOptView* v) {
 	BOS_fit(v->head ? v->head : "", BOS_FS_TITLE, 700, rw - BOS_px(8), head, sizeof(head));
 	BOS_text(s, head, BOS_FS_TITLE, 700, BOS_C_TEXT, 1, rx + BOS_px(8), top);
 	int list_y = top + BOS_px(80), rh = BOS_px(BOS_ROW_H), foot = BOS_px(8) + 2 * BOS_lineH(26);
-	if (v->left_focused || v->nrows <= 0) {
+	if (v->nrows <= 0) { // nothing to list: what the category holds
 		if (v->head_desc && v->head_desc[0])
 			BOS_textWrap(s, v->head_desc, BOS_FS_SMALL, 400, BOS_C_TEXT2, 1, rx + BOS_px(8), list_y, rw - BOS_px(16), 4);
 		BOS_hintBar(s, v->hints, v->nhints, v->left_hints, v->nleft_hints);
@@ -335,23 +335,25 @@ static void optPage(SDL_Surface* s, const MenuBosOptView* v) {
 	int rows = (bottom - list_y - foot) / rh;
 	if (rows > v->nrows)
 		rows = v->nrows;
-	int sc = v->scroll ? *v->scroll : 0;
-	if (v->sel < sc)
+	int sc = v->scroll ? *v->scroll : 0; // sel -1 (the focus on the left): the rows as they are, no pill
+	if (v->sel >= 0 && v->sel < sc)
 		sc = v->sel;
-	if (v->sel >= sc + rows)
+	if (v->sel >= 0 && v->sel >= sc + rows)
 		sc = v->sel - rows + 1;
 	if (v->scroll)
 		*v->scroll = sc;
 	bool snap = o_page != (const void*)v->rows;
 	o_page = v->rows;
 	float fsc = BOS_glideTo(&o_scroll, (float)(sc * rh), 180, snap);
-	float fsel = BOS_glideTo(&o_pill, (float)(v->sel * rh), 120, snap);
+	float fsel = BOS_glideTo(&o_pill, (float)((v->sel < 0 ? 0 : v->sel) * rh), 120, snap);
 	SDL_Rect box = {rx, list_y, rw, rows * rh};
 	BOS_rrect(s, rx, list_y, rw, rows * rh, BOS_px(24), th->surface);
 	int gw = (int)(rw * BOS_ROW_SCALE) - rw, gh = (int)(rh * BOS_ROW_SCALE) - rh;
 	SDL_Rect wide = {rx - gw, list_y - gh, rw + 2 * gw, rows * rh + 2 * gh};
 	SDL_SetClipRect(s, &wide);
-	BOS_rrect(s, rx - gw / 2, list_y + (int)fsel - (int)fsc - gh / 2, rw + gw, rh + gh, BOS_px(BOS_RADIUS_ROW), th->focus);
+	if (v->sel >= 0)
+		BOS_rrect(s, rx - gw / 2, list_y + (int)fsel - (int)fsc - gh / 2, rw + gw, rh + gh, BOS_px(BOS_RADIUS_ROW),
+				  th->focus);
 	SDL_SetClipRect(s, &box);
 	for (int i = (int)fsc / rh; i < v->nrows; i++) {
 		int y = list_y + i * rh - (int)fsc;
@@ -360,6 +362,12 @@ static void optPage(SDL_Surface* s, const MenuBosOptView* v) {
 		const MenuBosRow* r = &v->rows[i];
 		bool hot = i == v->sel;
 		int cy = y + rh / 2, nx = rx + BOS_px(28), right = rx + rw - BOS_px(24);
+		if (r->kind == MB_ROW_HEAD) { // a section header (DESIGN.md 7.1a): small, in text2, near the rows it heads
+			char t[160];
+			BOS_fit(r->name, 26, 500, rw - BOS_px(56), t, sizeof(t));
+			BOS_textMid(s, t, 26, 500, BOS_C_TEXT2, 1, nx, y + rh * 64 / 100);
+			continue;
+		}
 		uint32_t fg = hot ? th->onfocus : BOS_C_TEXT, sub = hot ? th->onfocus : BOS_C_TEXT2;
 		if (hot)
 			SDL_SetClipRect(s, &wide);
@@ -422,17 +430,20 @@ static void optPage(SDL_Surface* s, const MenuBosOptView* v) {
 			break;
 		}
 		}
-		char name[160];
-		int room = right - nx - vw - BOS_px(16);
-		if (hot)
-			BOS_textMarquee(s, r->name, 40, 600, fg, 1, nx, cy, room);
-		else {
-			BOS_fit(r->name, 40, 500, room, name, sizeof(name));
-			BOS_textMid(s, name, 40, 500, fg, 1, nx, cy);
-		}
+		// names are never cut (DESIGN.md 7.1a): one line at 40, smaller down to 28 (Thai has no spaces to wrap
+		// at), only then two lines at 28 in the same row
+		int room = right - nx - vw - BOS_px(16), wt = hot ? 600 : 500, fs = 40;
+		while (fs > 28 && BOS_textW(r->name, fs, wt) > room)
+			fs -= 2;
+		if (BOS_textW(r->name, fs, wt) <= room)
+			BOS_textMid(s, r->name, fs, wt, fg, 1, nx, cy);
+		else
+			BOS_textWrap(s, r->name, 28, wt, fg, 1, nx, cy - BOS_lineH(28), room, 2);
+		if (r->changed)
+			BOS_rrect(s, rx + BOS_px(9), cy - BOS_px(6), BOS_px(12), BOS_px(12), BOS_px(6), hot ? th->onfocus : th->primary);
 		if (hot)
 			SDL_SetClipRect(s, &box);
-		else if (i + 1 != v->sel && i + 1 < v->nrows && y + rh < list_y + rows * rh)
+		else if (i + 1 != v->sel && i + 1 < v->nrows && v->rows[i + 1].kind != MB_ROW_HEAD && y + rh < list_y + rows * rh)
 			SDL_FillRect(s, &(SDL_Rect){nx, y + rh - 1, rx + rw - nx, 1}, BOS_map(s, C_SEP));
 	}
 	SDL_SetClipRect(s, NULL);
@@ -553,6 +564,50 @@ bool MenuBos_optDescLong(const char* desc) {
 	int lx = BOS_px(24), lw = BOS_px(380), rx = lx + lw + BOS_px(28);
 	int rw = BOS_px(1024) - BOS_px(32) - rx;
 	return desc && desc[0] && BOS_textLines(desc, 26, 400, rw - BOS_px(28), 3) > 2;
+}
+
+// ---- X บันทึก… (DESIGN.md 7.1a): a card of rows over the page, dimmed ----
+void MenuBos_renderSheet(SDL_Surface* s, SDL_Surface* under, const char* title, const char* sub, const char* const* names,
+						 const char* const* subs, int n, int sel, const BosHint* hints, int nhints) {
+	const BosTheme* th = BOS_theme();
+	int top = BOS_px(BOS_BAR_H), bottom = s->h - BOS_px(BOS_BAR_H);
+	if (under)
+		SDL_BlitSurface(under, NULL, s, NULL);
+	else if (bg)
+		SDL_BlitSurface(bg, NULL, s, NULL);
+	else
+		SDL_FillRect(s, NULL, BOS_map(s, BOS_C_BG));
+	veil(s, (SDL_Rect){0, top, s->w, bottom - top}, 158);
+	int w = BOS_px(600), pad = BOS_px(28), inner = w - 2 * pad, rh = BOS_px(104);
+	int h1 = BOS_lineH(38), h2 = sub && sub[0] ? BOS_textLines(sub, 26, 400, inner, 3) * BOS_lineH(26) : 0;
+	int h = pad + h1 + BOS_px(4) + h2 + BOS_px(20) + n * rh + pad;
+	int x = (s->w - w) / 2, y = top + (bottom - top - h) / 2;
+	BOS_rrect(s, x, y, w, h, BOS_px(28), BOS_C_SURFACE);
+	int ty = y + pad;
+	BOS_text(s, title, 38, 700, BOS_C_TEXT, 1, x + pad, ty);
+	ty += h1 + BOS_px(4);
+	if (h2)
+		BOS_textWrap(s, sub, 26, 400, BOS_C_TEXT2, 1, x + pad, ty, inner, 3);
+	ty += h2 + BOS_px(20);
+	BOS_rrect(s, x + pad, ty, inner, n * rh, BOS_px(22), BOS_C_SURFACE2);
+	int gw = (int)(inner * BOS_ROW_SCALE) - inner, gh = (int)(rh * BOS_ROW_SCALE) - rh;
+	for (int i = 0; i < n; i++) {
+		int ry = ty + i * rh, nx = x + pad + BOS_px(24), tw = inner - BOS_px(48);
+		bool hot = i == sel;
+		if (hot)
+			BOS_rrect(s, x + pad - gw / 2, ry - gh / 2, inner + gw, rh + gh, BOS_px(BOS_RADIUS_ROW), th->focus);
+		else if (i + 1 < n && i + 1 != sel)
+			SDL_FillRect(s, &(SDL_Rect){nx, ry + rh - 1, x + pad + inner - nx, 1}, BOS_map(s, C_SEP));
+		char t[200];
+		BOS_fit(names[i], 34, hot ? 600 : 500, tw, t, sizeof(t));
+		bool two = subs && subs[i] && subs[i][0];
+		BOS_textMid(s, t, 34, hot ? 600 : 500, hot ? th->onfocus : BOS_C_TEXT, 1, nx, ry + (two ? rh * 36 / 100 : rh / 2));
+		if (two) {
+			BOS_fit(subs[i], 26, 400, tw, t, sizeof(t));
+			BOS_textMid(s, t, 26, 400, hot ? th->onfocus : BOS_C_TEXT2, 1, nx, ry + rh * 70 / 100);
+		}
+	}
+	BOS_hintBar(s, hints, nhints, NULL, 0);
 }
 
 // ---- a message: a card over the screen as it was, dimmed ----

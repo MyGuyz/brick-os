@@ -35,7 +35,6 @@ void Menu_loop(void);
 // hold_ms (0 = just drawn).
 void Menu_notice(const char* title, const char* subtitle, int hold_ms);
 void Options_updateVisibility(void);
-void OptionSaveChanges_updateDesc(void);
 void OptionAchievements_updateDesc(void);
 int save_screenshot_thread(void* data);
 SDL_Surface* Menu_captureScreenSurface(Uint32 pixel_format);
