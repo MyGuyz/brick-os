@@ -1553,3 +1553,4 @@ Shader 3 Filter	ตัวกรองเชดเดอร์ 3
 Shader 3 Source type	ต้นทางเชดเดอร์ 3
 Shader 3 Texture Type	ชนิดเท็กซ์เจอร์เชดเดอร์ 3
 Shader 3 Scale	ขนาดเชดเดอร์ 3
+Leave %s? (Thai name)	ออกจาก%sไหม

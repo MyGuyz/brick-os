@@ -70,7 +70,10 @@ static int quitHandle(void* vctx) {
 
 bool BOS_askQuit(SDL_Surface* screen, const char* app) {
 	char head[192];
-	snprintf(head, sizeof(head), I18N_text("Leave %s?"), I18N_text(app));
+	const char* nm = I18N_text(app);
+	// Thai writes no spaces around a Thai word: "ออกจากเพลงไหม", but "ออกจาก YouTube ไหม"
+	bool thai = (unsigned char)nm[0] == 0xE0 && ((unsigned char)nm[1] == 0xB8 || (unsigned char)nm[1] == 0xB9);
+	snprintf(head, sizeof(head), I18N_text(thai ? "Leave %s? (Thai name)" : "Leave %s?"), nm);
 	return BOS_askLeave(screen, head);
 }
 
