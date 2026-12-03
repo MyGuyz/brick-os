@@ -848,6 +848,13 @@ int main(int argc, char* argv[]) {
 				if (!first_frame_stamped) {
 					first_frame_stamped = true;
 					bootStamp("first frame");
+					// An install / update screen (boot.sh's show2, no boot wall) stays over everything until now: close
+					// it and draw once more, so Home replaces its last frame. Lost with the boot wall (c551c521): after
+					// 0.9.7's update "Updating Brick OS" stayed over Home until a press opened something.
+					if (!BootReveal_active()) {
+						system("killall -9 show2.elf > /dev/null 2>&1");
+						dirty = true;
+					}
 
 					if (held_frame) { // the screen nextui drew is up: the held picture is done
 						PLAT_setClearImage(NULL);
