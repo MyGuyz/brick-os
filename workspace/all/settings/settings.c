@@ -233,12 +233,12 @@ static const char* switcher_games_labels[] = {"Resumable only", "All recent game
 
 /* Save format */
 static int save_format_values[] = {SAVE_FORMAT_SAV, SAVE_FORMAT_SRM, SAVE_FORMAT_SRM_UNCOMPRESSED, SAVE_FORMAT_GEN};
-static const char* save_format_labels[] = {"MinUI", "Retroarch (compressed)", "Retroarch (uncompressed)", "Generic"};
+static const char* save_format_labels[] = {"MinUI", "RetroArch (compressed)", "RetroArch (uncompressed)", "Generic"};
 #define SAVE_FORMAT_COUNT 4
 
 /* State format */
 static int state_format_values[] = {STATE_FORMAT_SAV, STATE_FORMAT_SRM_EXTRADOT, STATE_FORMAT_SRM_UNCOMPRESSED_EXTRADOT, STATE_FORMAT_SRM, STATE_FORMAT_SRM_UNCOMPRESSED};
-static const char* state_format_labels[] = {"MinUI", "Retroarch-ish (compressed)", "Retroarch-ish (uncompressed)", "Retroarch (compressed)", "Retroarch (uncompressed)"};
+static const char* state_format_labels[] = {"MinUI", "RetroArch-ish (compressed)", "RetroArch-ish (uncompressed)", "RetroArch (compressed)", "RetroArch (uncompressed)"};
 #define STATE_FORMAT_COUNT 5
 
 /* Fan speed */
@@ -2284,7 +2284,7 @@ static void build_menu_tree(const DeviceInfo* dev) {
 
 		if (has_color_temp(dev)) {
 			display_items[idx++] = (SettingItem)ITEM_CYCLE_INIT(
-				"Color temperature", "Color temperature (0 to 40)",
+				"Colour temperature", "Colour temperature (0 to 40)",
 				colortemp_labels, COLORTEMP_LABEL_COUNT, NULL, get_colortemp, set_colortemp, reset_colortemp);
 		}
 	}
@@ -2356,7 +2356,7 @@ static void build_menu_tree(const DeviceInfo* dev) {
 		"Vibration strength", "How hard the motor rumbles in games and for haptic feedback",
 		rumble_strength_labels, 3, rumble_strength_values, get_rumble_strength, set_rumble_strength, reset_rumble_strength);
 	controls_items[idx++] = (SettingItem)ITEM_BUTTON_INIT(
-		"Input Tester", "Test buttons, D-pad, and joystick inputs", launch_input_tester);
+		"Input tester", "Test buttons, D-pad, and joystick inputs", launch_input_tester);
 	controls_items[idx++] = (SettingItem)ITEM_BUTTON_INIT(
 		"Reset to defaults", "Resets all options in this menu to their default values.", reset_controls_page);
 	init_page(&controls_page, "Settings | Controls", controls_items, idx, 0);
@@ -2378,7 +2378,7 @@ static void build_menu_tree(const DeviceInfo* dev) {
 		"Use extracted file name", "Use the extracted file name instead of the archive name.",
 		on_off_labels, 2, on_off_values, get_use_extracted_filename, set_use_extracted_filename, reset_use_extracted_filename);
 	ingame_items[idx++] = (SettingItem)ITEM_SUBMENU_INIT(
-		"In-game Notifications", "Save state notifications", &notify_page);
+		"In-game notifications", "Save state notifications", &notify_page);
 	ingame_items[idx++] = (SettingItem)ITEM_BUTTON_INIT(
 		"Reset to defaults", "Resets all options in this menu to their default values.", reset_ingame_page);
 	init_page(&ingame_page, "Settings | In-game", ingame_items, idx, 0);
@@ -2388,10 +2388,10 @@ static void build_menu_tree(const DeviceInfo* dev) {
 	// ============================
 	idx = 0;
 	system_items[idx++] = (SettingItem)ITEM_CYCLE_INIT(
-		"Set time and date automatically", "Sync time via NTP (requires internet)",
+		"Set time automatically", "Sync time via NTP (requires internet)",
 		on_off_labels, 2, on_off_values, get_ntp, set_ntp, reset_ntp);
 	system_items[idx++] = (SettingItem)ITEM_BUTTON_INIT(
-		"Set time and date manually", "Adjust date and time using the clock editor",
+		"Set time manually", "Adjust date and time using the clock editor",
 		launch_clock_adjustment);
 	if (tz_count > 0) {
 		system_items[idx++] = (SettingItem)ITEM_CYCLE_INIT(
@@ -2440,7 +2440,7 @@ static void build_menu_tree(const DeviceInfo* dev) {
 	if (has_fn_switch(dev)) {
 		if (has_color_temp(dev)) {
 			fn_items[idx++] = (SettingItem)ITEM_CYCLE_INIT(
-				"Color temperature when FN is on", "Color temperature (0 to 40)",
+				"Colour temperature when FN is on", "Colour temperature (0 to 40)",
 				fn_colortemp_labels, FN_COLORTEMP_COUNT, fn_colortemp_values, get_fn_colortemp, set_fn_colortemp, reset_fn_colortemp);
 		}
 		if (has_contrast_sat(dev)) {
@@ -2555,7 +2555,7 @@ static void build_menu_tree(const DeviceInfo* dev) {
 		"Firmware version",
 		"", get_about_os_version);
 	about_items[idx++] = (SettingItem)ITEM_STATIC_INIT(
-		"Busybox version", "", get_about_busybox);
+		"BusyBox version", "", get_about_busybox);
 	about_items[idx++] = (SettingItem)ITEM_STATIC_INIT(
 		"Font", "Third-party licenses are in .system/licenses", get_about_font);
 	init_page(&about_page, "Settings | About", about_items, idx, 0);

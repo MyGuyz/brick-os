@@ -520,7 +520,7 @@ void input_tester_run(SDL_Surface* screen) {
 		if (dirty) {
 			GFX_clear(screen);
 
-			UI_renderMenuBar(screen, "Settings | Input Tester");
+			UI_renderMenuBar(screen, "Settings | Input tester");
 
 			// L group (centered over DPAD), innermost shoulder first: L1, L2, L4
 			{

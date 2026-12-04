@@ -120,13 +120,29 @@ static const char* lastPart(const char* t) {
 }
 
 // old "BUTTON","LABEL" pairs -> the kit's hints: A B X Y on the right in that order, the rest on the left
+// A hint label in the OS language. Older screens pass labels in capitals ("EXIT"); in English those show as
+// "Exit", like every other hint (DESIGN 5.2). Two letters or fewer ("OK") stay as they are.
+static const char* hintLabel(const char* s, int slot) {
+	static char buf[6][32];
+	const char* t = I18N_text(s);
+	int n = (int)strlen(t);
+	bool caps = n > 2 && n < (int)sizeof(buf[0]);
+	for (int i = 0; caps && i < n; i++)
+		caps = (t[i] >= 'A' && t[i] <= 'Z') || t[i] == ' ';
+	if (!caps)
+		return t;
+	for (int i = 0; i <= n; i++)
+		buf[slot][i] = i > 0 && t[i] >= 'A' && t[i] <= 'Z' ? t[i] + ('a' - 'A') : t[i];
+	return buf[slot];
+}
+
 static int pairsToHints(char** pairs, BosHint* right, int* nright, BosHint* left, int* nleft) {
 	*nright = *nleft = 0;
 	static const char* order[] = {"A", "B", "X", "Y"};
 	for (int o = 0; o < 4; o++)
 		for (int i = 0; pairs && pairs[i] && pairs[i + 1]; i += 2)
 			if (!strcmp(pairs[i], order[o]) && *nright < 4)
-				right[(*nright)++] = (BosHint){pairs[i], I18N_text(pairs[i + 1])};
+				right[(*nright)++] = (BosHint){pairs[i], hintLabel(pairs[i + 1], *nright)};
 	for (int i = 0; pairs && pairs[i] && pairs[i + 1]; i += 2) {
 		bool face = false;
 		for (int o = 0; o < 4; o++)
@@ -134,7 +150,7 @@ static int pairsToHints(char** pairs, BosHint* right, int* nright, BosHint* left
 		if (!face && *nleft < 2) {
 			const char* b = pairs[i];
 			b = !strcmp(b, "LEFT/RIGHT") ? "\xE2\x86\x90\xE2\x86\x92" : !strcmp(b, "UP/DOWN") ? "\xE2\x86\x91\xE2\x86\x93" : b;
-			left[(*nleft)++] = (BosHint){b, I18N_text(pairs[i + 1])};
+			left[(*nleft)++] = (BosHint){b, hintLabel(pairs[i + 1], 4 + *nleft)};
 		}
 	}
 	return *nright + *nleft;
@@ -337,7 +353,7 @@ static const ActIcon acts[] = {
 	{"Browse", "folder", 0x0A84FF}, {"Settings", "settings", 0x8E8E93},
 	{"Copy", "copy", 0x0A84FF}, {"Move", "move", 0xFF9F0A}, {"New folder", "plus", 0x30D158},
 	{"Details", "info", 0xB4B4BA}, {"Unpin", "star", 0xFFD60A}, {"Pin", "star", 0xFFD60A},
-	{"Add to Collection", "plus", 0x30D158}, {"Emulator Options", "sliders", 0x8E8E93}, {"Open with", "sync", 0xFF9F0A},
+	{"Add to collection", "plus", 0x30D158}, {"Emulator options", "sliders", 0x8E8E93}, {"Open with", "sync", 0xFF9F0A},
 	{"Play with friends", "users", BOS_C_PRIMARY},
 	{"Follow console", "check", 0x8E8E93}, {"Brick OS", "play", 0x30D158}, {"RetroArch", "settings", 0xFF9F0A},
 	{"Open", "chev", 0xB4B4BA},

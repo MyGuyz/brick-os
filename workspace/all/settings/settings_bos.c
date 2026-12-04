@@ -1766,16 +1766,25 @@ static void keyRowDraw(SDL_Surface* s, const char* name, const char* value, bool
 		BOS_textMid(s, t, 26, 500, sub, a, rx + BOS_px(8), cy);
 		rx -= BOS_px(10);
 	}
+	// the name first (DESIGN 7.1a: never cut, smaller down to 28), the value in what is left, at least a third
+	int wt = hot ? 600 : 500, room = rx - lx, nfs = BOS_FS_BODY, vroom = 0;
+	if (value && value[0]) {
+		vroom = room - BOS_textW(name, nfs, wt) - BOS_px(16);
+		if (vroom < room / 3)
+			vroom = room / 3;
+		while (nfs > 28 && BOS_textW(name, nfs, wt) > room - vroom - BOS_px(16))
+			nfs -= 2;
+	}
 	int vw = 0;
 	char v[160] = "";
 	if (value && value[0]) {
-		BOS_fit(value, BOS_FS_SMALL, 400, (rx - lx) / 2, v, sizeof(v));
+		BOS_fit(value, BOS_FS_SMALL, 400, vroom, v, sizeof(v));
 		vw = BOS_textW(v, BOS_FS_SMALL, 400);
 		BOS_textMid(s, v, BOS_FS_SMALL, 400, sub, a, rx - vw, cy);
 	}
 	char l[160];
-	BOS_fit(name, BOS_FS_BODY, hot ? 600 : 500, rx - vw - BOS_px(16) - lx, l, sizeof(l));
-	BOS_textMid(s, l, BOS_FS_BODY, hot ? 600 : 500, fg, a, lx, cy);
+	BOS_fit(name, nfs, wt, room - vw - BOS_px(16), l, sizeof(l));
+	BOS_textMid(s, l, nfs, wt, fg, a, lx, cy);
 }
 
 // the popup: a §5.7 sheet from the bottom (330 tall at step 1, 600 at step 2), above everything on the page

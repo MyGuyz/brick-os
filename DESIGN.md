@@ -134,6 +134,7 @@ Nothing on screen is smaller than 22.
 - A hint = cap + gap 12 + label 30 `text2`.
   - The cap is a circle 40 with the letter, or a pill for word buttons.
   - Cap colour = ธีมสี › สีปุ่มแถบล่าง (default `focus`, letter `onfocus`).
+- English labels start with a capital, the rest small: "Exit", "New code". A label written in capitals ("EXIT") shows as "Exit".
 - No border line, no note text.
 
 ### 5.3 Carousel (Home "เล่นต่อ", Games cover mode, Switcher)

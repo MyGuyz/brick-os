@@ -387,7 +387,7 @@ static void wheelRender(SDL_Surface* s) {
 	centredName(s, c->name, BOS_FS_TITLE, 700, BOS_C_TEXT, 1, ny);
 	char cnt[64];
 	if (c->count > 0)
-		snprintf(cnt, sizeof(cnt), I18N_text("%d games"), c->count);
+		snprintf(cnt, sizeof(cnt), I18N_text(c->count == 1 ? "%d game" : "%d games"), c->count);
 	else if (c->count == 0)
 		snprintf(cnt, sizeof(cnt), "%s", I18N_text("No games yet"));
 	else
@@ -461,6 +461,8 @@ static void lastPlayed(Entry* e, char* out, size_t size) {
 	if (e->type == ENTRY_ROM && GameInfo_prefetch(e->path, &gi) && gi.has_time && gi.last_played > 0) {
 		char when[64];
 		GameInfo_whenText(time(NULL), gi.last_played, when, sizeof(when));
+		if (when[0] >= 'A' && when[0] <= 'Z')
+			when[0] += 'a' - 'A';
 		snprintf(out, size, I18N_text("Last played %s"), when);
 	}
 }
@@ -634,7 +636,7 @@ static void gamesRender(SDL_Surface* s) {
 		barTitle(s, bg_from_home ? "Ports" : I18N_text("Games")); // opened from Home's Ports: its name, as on Home
 		BgConsole* c = &bg_cons[bg_sel];
 		char sub[96];
-		snprintf(sub, sizeof(sub), I18N_text("%d games · Sorted A-Z"), gamesCount());
+		snprintf(sub, sizeof(sub), I18N_text(gamesCount() == 1 ? "%d game · Sorted A-Z" : "%d games · Sorted A-Z"), gamesCount());
 		bg_title_h = BOS_largeTitle(s, top, c->name, sub);
 	}
 	top += bg_title_h;

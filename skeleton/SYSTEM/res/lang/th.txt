@@ -26,19 +26,17 @@ Today	วันนี้
 This month	เดือนนี้
 Xtras	ร้านเสริม
 Xtra Games	เกมเสริม
-Add to Collection	เพิ่มในคอลเลกชัน
+Add to collection	เพิ่มในคอลเลกชัน
 Rename	เปลี่ยนชื่อ
 Rename collection	เปลี่ยนชื่อคอลเลกชัน
 New collection name	ชื่อคอลเลกชันใหม่
 Can't use that name	ใช้ชื่อนี้ไม่ได้
 Delete	ลบ
-Pin Item	ปักหมุด
-Unpin Item	เลิกปักหมุด
 Pin Tool	ปักหมุดเครื่องมือ
 Unpin Tool	เลิกปักหมุดเครื่องมือ
 Clear History	ล้างประวัติ
 Launch Options	ตัวเลือกการเปิด
-Open with: follow console	เปิดด้วย: ตามเครื่อง
+Open with: auto	เปิดด้วย: ตามเครื่อง
 Open with: Brick OS	เปิดด้วย: Brick OS
 Open with: RetroArch	เปิดด้วย: RetroArch
 Follow console	ตามเครื่อง
@@ -151,7 +149,7 @@ Confirm Settings PIN	ยืนยัน PIN การตั้งค่า
 Brightness	ความสว่าง
 Volume	ระดับเสียง
 Speaker volume	เสียงลำโพง
-Color temperature	อุณหภูมิสี
+Colour temperature	อุณหภูมิสี
 Contrast	คอนทราสต์
 Saturation	ความอิ่มสี
 Exposure	แสง
@@ -162,15 +160,15 @@ Haptic feedback	การสั่น
 Vibration strength	ความแรงการสั่น
 Button layout	รูปแบบปุ่ม
 Joysticks	จอยสติก
-Input Tester	ทดสอบปุ่ม
+Input tester	ทดสอบปุ่ม
 Emulator Shortcuts	ทางลัดอีมูเลเตอร์
-Emulator Options	ตัวเลือกอีมูเลเตอร์
+Emulator options	ตัวเลือกอีมูเลเตอร์
 Save states	บันทึกสถานะ
 Load states	โหลดสถานะ
 Save format	รูปแบบเซฟ
 Save state format	รูปแบบบันทึกสถานะ
 Save state notifications	แจ้งเตือนบันทึกสถานะ
-In-game Notifications	แจ้งเตือนในเกม
+In-game notifications	แจ้งเตือนในเกม
 Screenshots	ภาพหน้าจอ
 Screenshot	ภาพหน้าจอ
 Show clock	แสดงนาฬิกา
@@ -180,7 +178,7 @@ Show menu transitions	แสดงการเปลี่ยนหน้า
 Animation speed	ความเร็วแอนิเมชัน
 Time zone	เขตเวลา
 Your time zone	เขตเวลาของคุณ
-Set time and date manually	ตั้งวันเวลาเอง
+Set time manually	ตั้งวันเวลาเอง
 Font	ฟอนต์
 Color	สี
 Main color	สีหลัก
@@ -194,7 +192,7 @@ LED brightness level	ความสว่าง LED
 Fan Speed	ความเร็วพัดลม
 Performance	ประสิทธิภาพ
 Safe poweroff	ปิดเครื่องอย่างปลอดภัย
-Refresh Roms	รีเฟรชรายชื่อเกม
+Refresh ROMs	รีเฟรชรายชื่อเกม
 Refresh emulator/roms list	รีเฟรชรายชื่ออีมูเลเตอร์และเกม
 Clean dot files	ล้างไฟล์ซ่อน
 Restore stock files	คืนค่าไฟล์เดิม
@@ -382,9 +380,9 @@ Exit Settings?	ออกจากการตั้งค่า?
 Reset to defaults?	คืนค่าเริ่มต้น?
 Wrong PIN. Try again.	PIN ไม่ถูก ลองใหม่
 PINs did not match. Try again.	PIN ไม่ตรงกัน ลองใหม่
-Rename Rom	เปลี่ยนชื่อเกม
+Rename ROM	เปลี่ยนชื่อเกม
 Delete ROM?	ลบเกมนี้?
-Delete Rom	ลบเกม
+Delete ROM	ลบเกม
 Rename Folder	เปลี่ยนชื่อโฟลเดอร์
 Rename File	เปลี่ยนชื่อไฟล์
 Delete Folder	ลบโฟลเดอร์
@@ -566,7 +564,7 @@ Game Switcher games	เกมในหน้าสลับเกม
 Extra info	ข้อมูลเพิ่มเติม
 Hint labels	ป้ายปุ่ม
 Use extracted file name	ใช้ชื่อไฟล์ที่แตกออกมา
-Set time and date automatically	ตั้งเวลาอัตโนมัติ
+Set time automatically	ตั้งเวลาอัตโนมัติ
 F1 / F2 keys	ปุ่ม F1 / F2
 FN switch	สวิตช์ FN
 Choose	เลือก
@@ -785,12 +783,12 @@ A game's play time and achievements, in the menus and the Game Switcher.	เว�
 Adjust date and time using the clock editor	ตั้งวันที่และเวลา
 Automatically start SSH/SFTP when device boots.	เปิด SSH/SFTP เองทุกครั้งที่เปิดเครื่อง
 Brightness when FN is on	ความสว่างเมื่อเปิดสวิตช์ FN
-Busybox version	เวอร์ชัน Busybox
+BusyBox version	เวอร์ชัน BusyBox
 Change the device boot logo.	เปลี่ยนโลโก้ตอนเปิดเครื่อง
 Clears the cached emulator/roms list so it rescans on next launch.	ล้างรายชื่อเกมที่จำไว้ แล้วสแกนใหม่ครั้งหน้า
 Collections layout	รูปแบบคอลเลกชัน
-Color temperature (0 to 40)	อุณหภูมิสีของจอ (0 ถึง 40)
-Color temperature when FN is on	อุณหภูมิสีเมื่อเปิดสวิตช์ FN
+Colour temperature (0 to 40)	อุณหภูมิสีของจอ (0 ถึง 40)
+Colour temperature when FN is on	อุณหภูมิสีเมื่อเปิดสวิตช์ FN
 Consoles layout	รูปแบบหน้าเกม
 Contrast enhancement (-4 to 5)	ความคมชัดของจอ (-4 ถึง 5)
 Contrast when FN is on	คอนทราสต์เมื่อเปิดสวิตช์ FN
@@ -1472,10 +1470,10 @@ Content List	รายการเกม
 Light	เบา
 Strong	แรง
 Generic	ทั่วไป
-Retroarch (compressed)	Retroarch (บีบอัด)
-Retroarch (uncompressed)	Retroarch (ไม่บีบอัด)
-Retroarch-ish (compressed)	Retroarch-ish (บีบอัด)
-Retroarch-ish (uncompressed)	Retroarch-ish (ไม่บีบอัด)
+RetroArch (compressed)	RetroArch (บีบอัด)
+RetroArch (uncompressed)	RetroArch (ไม่บีบอัด)
+RetroArch-ish (compressed)	RetroArch-ish (บีบอัด)
+RetroArch-ish (uncompressed)	RetroArch-ish (ไม่บีบอัด)
 Rate negotiation	อัตราสุ่มเสียง
 Auto matches the output device's preferred sample rate	อัตโนมัติ: ใช้อัตราสุ่มที่อุปกรณ์เสียงต้องการ
 Force 48000 Hz	บังคับ 48000 Hz
@@ -1666,3 +1664,6 @@ Joystick L	จอยสติกซ้าย
 Joystick R	จอยสติกขวา
 Logo	โลโก้
 Simple Mode hides Tools and the game\nmenu's Delete, Rename, Pin and options,\nand replaces Options with Reset in-game.\n\nSettings stays on the home screen,\nprotected by a PIN set when enabling\nSimple Mode.\n\nForgot the PIN? On the SD card, delete:\n.userdata/shared/enable-simple-mode	โหมดง่ายจะซ่อนเครื่องมือ และซ่อนลบ เปลี่ยนชื่อ\nปักหมุด กับตัวเลือกในเมนูเกม\nในเกมจะมีรีเซ็ตแทน Options\n\nตั้งค่ายังอยู่หน้าแรก\nแต่ต้องใส่ PIN ที่ตั้งตอนเปิดโหมดง่าย\n\nลืม PIN? ลบไฟล์นี้ใน SD card:\n.userdata/shared/enable-simple-mode
+%d game · Sorted A-Z	%d เกม · เรียง A–Z
+%d game · Recent first	%d เกม · ล่าสุดก่อน
+Total play time · %d game	เวลาเล่นทั้งหมด · %d เกม

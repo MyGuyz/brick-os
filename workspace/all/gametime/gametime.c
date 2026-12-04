@@ -441,7 +441,7 @@ static void render_list_bos(int selected, bool confirm) {
 	BOS_statusBar(screen, I18N_text("Game Time"));
 	int top = BOS_px(BOS_BAR_H), gx = BOS_px(40), gw = screen->w - 2 * gx;
 	char t[64], sb[96];
-	snprintf(sb, sizeof(sb), I18N_text("Total play time · %d games"), play_activities->count);
+	snprintf(sb, sizeof(sb), I18N_text(play_activities->count == 1 ? "Total play time · %d game" : "Total play time · %d games"), play_activities->count);
 	int y = top + BOS_largeTitle(screen, top, gt_dur(play_activities->play_time_total, t, sizeof(t)), sb);
 	int bottom = screen->h - BOS_px(BOS_BAR_H) - BOS_px(12);
 	BOS_groupRows(screen, &(SDL_Rect){gx, y, gw, bottom - y}, BOS_px(BOS_ROW_H), play_activities->count, selected, true,

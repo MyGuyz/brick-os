@@ -726,7 +726,7 @@ static void artRefresh(void) {
 		snprintf(queue_val, sizeof(queue_val), "%s", I18N_text("Finished"));
 	q->bar_pct = busy ? 1 + (total ? done * 100 / total : 0) : 0;
 	q->name = busy ? "Queue" : "Last download";
-	snprintf(missing_val, sizeof(missing_val), I18N_text("%d games"), totalMissing());
+	snprintf(missing_val, sizeof(missing_val), I18N_text(totalMissing() == 1 ? "%d game" : "%d games"), totalMissing());
 	snprintf(main_sub, sizeof(main_sub), I18N_text("Has cover art: %d of %d games"), totalArt(), totalGames());
 	main_items[0].header = q->visible ? main_sub : NULL;
 	main_items[1].header = q->visible ? NULL : main_sub;

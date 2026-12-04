@@ -710,7 +710,7 @@ static int pickCollectionModal(Array* collections) {
 	items[n].append_icons[0] = -1;
 	int count = n + 1;
 
-	ListDialog_init("Add to Collection");
+	ListDialog_init("Add to collection");
 	ListDialog_setItems(items, count);
 	free(items); // the dialog keeps its own copy
 
@@ -1907,22 +1907,22 @@ static void romItems(Entry* entry, ContextMenuItem* items, int* idx) {
 		return;
 	if (canPinEntry(entry)) {
 		if (Shortcuts_exists(entry->path + strlen(SDCARD_PATH)))
-			addItem(items, idx, "Unpin Item", 31);
+			addItem(items, idx, "Unpin", 31);
 		else if (Shortcuts_canAdd(entry))
-			addItem(items, idx, "Pin Item", 30);
+			addItem(items, idx, "Pin", 30);
 	}
 	char game_file[MAX_PATH];
 	if (entry->type == ENTRY_ROM || entryFolderGame(entry, game_file)) {
-		addItem(items, idx, "Delete Rom", 32);
-		addItem(items, idx, "Rename Rom", 33);
-		addItem(items, idx, "Add to Collection", 34);
+		addItem(items, idx, "Delete ROM", 32);
+		addItem(items, idx, "Rename ROM", 33);
+		addItem(items, idx, "Add to collection", 34);
 		if (entryEmuOptionsCapable(entry))
-			addItem(items, idx, "Emulator Options", 36);
+			addItem(items, idx, "Emulator options", 36);
 		if (entryLaunchOptionsCapable(entry))
 			addItem(items, idx, "Launch Options", 38);
 		char choice[MAX_PATH];
 		if (entryRaCapable(entry, choice)) { // the tile says what this game opens with now
-			static const char* OPEN_WITH[] = {"Open with: follow console", "Open with: Brick OS", "Open with: RetroArch"};
+			static const char* OPEN_WITH[] = {"Open with: auto", "Open with: Brick OS", "Open with: RetroArch"};
 			addItem(items, idx, OPEN_WITH[emuChoiceRead(choice)], 50);
 		}
 		// offered (in any style, never on Home) while the game has neither a screenshot nor a box art: the scraper
@@ -1943,7 +1943,7 @@ static void toolItems(Entry* entry, ContextMenuItem* items, int* idx) {
 
 // The main menu's own items.
 static void rootItems(ContextMenuItem* items, int* idx) {
-	addItem(items, idx, "Refresh Roms", 1);
+	addItem(items, idx, "Refresh ROMs", 1);
 	// A hidden tab's list stays reachable here (Layouts > Consoles, Collections and Tools tab). Tools must:
 	// Settings.pak lives inside Tools, so hiding Tools would otherwise lock the user out of re-enabling it.
 	// A visible tab is one R1 away, so its item is left out. Pushed only over a tab (the root), never over a

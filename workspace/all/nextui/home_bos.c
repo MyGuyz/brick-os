@@ -1049,7 +1049,7 @@ void BosSwitcher_render(SDL_Surface* s, const BosSwitchCard* const cards[5], int
 	SDL_FillRect(s, NULL, BOS_map(s, BOS_theme()->bg));
 	BOS_statusBar(s, I18N_text("Switch game"));
 	char sub[96];
-	snprintf(sub, sizeof(sub), I18N_text("%d games · Recent first"), count);
+	snprintf(sub, sizeof(sub), I18N_text(count == 1 ? "%d game · Recent first" : "%d games · Recent first"), count);
 	int top = BOS_px(BOS_BAR_H);
 	top += BOS_largeTitle(s, top, I18N_text("Open games"), sub);
 
