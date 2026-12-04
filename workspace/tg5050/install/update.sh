@@ -17,7 +17,11 @@ if [ -n "$MIN_FW" ] && [ -n "$FW" ] && [ "$FW" != "$MIN_FW" ]; then
 	if [ "$OLDEST" = "$FW" ]; then
 		echo "firmware $FW older than supported $MIN_FW"
 		if [ -p /tmp/show2.fifo ]; then
-			echo "TEXT:TrimUI firmware $FW is too old (need $MIN_FW+). Some features will not work - update the stock firmware, then reinstall Brick OS." > /tmp/show2.fifo
+			if [ "$(cat "$SDCARD_PATH/.userdata/shared/lang" 2>/dev/null || echo th)" = "en" ]; then
+				echo "TEXT:TrimUI firmware $FW is too old (need $MIN_FW+). Some features will not work - update the stock firmware, then reinstall Brick OS." > /tmp/show2.fifo
+			else
+				echo "TEXT:firmware TrimUI $FW เก่าเกินไป (ต้อง $MIN_FW ขึ้นไป) · บางอย่างจะใช้ไม่ได้ อัปเดต firmware เดิมแล้วติดตั้ง Brick OS ใหม่" > /tmp/show2.fifo
+			fi
 			sleep 12
 		fi
 	fi

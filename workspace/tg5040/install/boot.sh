@@ -37,12 +37,44 @@ if [ -f "$SDCARD_PATH/.media/splash_logo.png" ]; then
 	LOGO_H=96
 fi
 
+# The screen speaks the OS language (Settings; Thai when unset, as the OS). show2 draws Thai with the Thai font
+# that ships beside it, so a first install is in Thai too.
+BOS_LANG=`cat "$SDCARD_PATH/.userdata/shared/lang" 2>/dev/null`
+[ -n "$BOS_LANG" ] || BOS_LANG=th
+msg() { # $1 = the English text, $2 = a file name in it
+	if [ "$BOS_LANG" = "th" ]; then
+		case "$1" in
+		"Installing...") echo "กำลังติดตั้ง..." ;;
+		"Extracting") echo "กำลังแตกไฟล์ $2" ;;
+		"Installing") echo "กำลังติดตั้ง $2" ;;
+		"Package failed") echo "ติดตั้ง $2 ไม่สำเร็จ ไฟล์เสีย · เก็บไว้เป็น .failed" ;;
+		"Checking") echo "กำลังตรวจ MinUI.zip" ;;
+		"Corrupt") echo "MinUI.zip เสีย · ข้ามการอัปเดต" ;;
+		"Updating") echo "กำลังอัปเดต Brick OS" ;;
+		"Installing OS") echo "กำลังติดตั้ง Brick OS" ;;
+		"Install failed") echo "ติดตั้งไม่สำเร็จ · คัดลอก MinUI.zip ใหม่" ;;
+		esac
+	else
+		case "$1" in
+		"Installing...") echo "Installing..." ;;
+		"Extracting") echo "Extracting $2" ;;
+		"Installing") echo "Installing $2" ;;
+		"Package failed") echo "Package install failed: $2 is corrupt; kept as .failed" ;;
+		"Checking") echo "Checking MinUI.zip" ;;
+		"Corrupt") echo "MinUI.zip is corrupt - update skipped" ;;
+		"Updating") echo "Updating Brick OS" ;;
+		"Installing OS") echo "Installing Brick OS" ;;
+		"Install failed") echo "Install failed - re-copy MinUI.zip" ;;
+		esac
+	fi
+}
+
 if [ "$SHOW_SPLASH" = "yes" ] ; then
 	cd $(dirname "$0")/$PLATFORM
 	if [ "$DEVICE" = "brick" ] || [ "$DEVICE" = "brickpro" ]; then
-		./show2.elf --mode=daemon --image="$LOGO_PATH" --text="Installing..." --logoheight=$LOGO_H --font=Inter-SemiBold.ttf --fontsize=32 --progress=-1 &
+		./show2.elf --mode=daemon --image="$LOGO_PATH" --text="$(msg "Installing...")" --logoheight=$LOGO_H --font=Inter-SemiBold.ttf --thaifont=font1-thai-semibold.ttf --fontsize=32 --progress=-1 &
 	else
-		./show2.elf --mode=daemon --image="$LOGO_PATH" --text="Installing..." --logoheight=$LOGO_H --font=Inter-SemiBold.ttf --progress=-1 &
+		./show2.elf --mode=daemon --image="$LOGO_PATH" --text="$(msg "Installing...")" --logoheight=$LOGO_H --font=Inter-SemiBold.ttf --thaifont=font1-thai-semibold.ttf --progress=-1 &
 	fi
 	# show2 creates /tmp/show2.fifo only once it is up; a TEXT: written
 	# before that lands in a plain file show2 then replaces, so the message
@@ -83,7 +115,7 @@ echo 0 > /sys/class/led_anim/max_scale
 # generic NextUI package install
 for pakz in $PAKZ_PATH; do
 	if [ ! -e "$pakz" ]; then continue; fi
-	echo "TEXT:Extracting $pakz" > /tmp/show2.fifo
+	echo "TEXT:$(msg Extracting "$pakz")" > /tmp/show2.fifo
 	cd $(dirname "$0")/$PLATFORM
 
 	# Consume the pakz ONLY on successful extraction (same defect class as
@@ -95,12 +127,12 @@ for pakz in $PAKZ_PATH; do
 
 		# run postinstall if present
 		if [ -f $SDCARD_PATH/post_install.sh ]; then
-			echo "TEXT:Installing $pakz" > /tmp/show2.fifo
+			echo "TEXT:$(msg Installing "$pakz")" > /tmp/show2.fifo
 			$SDCARD_PATH/post_install.sh # > $pakz_post.txt
 			rm -f $SDCARD_PATH/post_install.sh
 		fi
 	else
-		echo "TEXT:Package install failed: $pakz is corrupt; kept as .failed" > /tmp/show2.fifo
+		echo "TEXT:$(msg "Package failed" "$pakz")" > /tmp/show2.fifo
 		mv -f "$pakz" "$pakz.failed"
 		sleep 5
 	fi
@@ -127,9 +159,9 @@ rm -f "$SDCARD_PATH"/.tmp_update/.fuse_hidden*
 # not wrap, so splash messages stay short enough for the panel.
 if [ -f "$UPDATE_PATH" ] && [ -f "$SYSTEM_PATH/paks/MinUI.pak/launch.sh" ]; then
 	cd $(dirname "$0")/$PLATFORM
-	echo "TEXT:Checking MinUI.zip" > /tmp/show2.fifo
+	echo "TEXT:$(msg Checking)" > /tmp/show2.fifo
 	if ! ./unzip -tqq "$UPDATE_PATH" > /dev/null 2>&1; then
-		echo "TEXT:MinUI.zip is corrupt - update skipped" > /tmp/show2.fifo
+		echo "TEXT:$(msg Corrupt)" > /tmp/show2.fifo
 		mv -f "$UPDATE_PATH" "$UPDATE_PATH.failed"
 		sleep 10
 	fi
@@ -138,9 +170,9 @@ fi
 if [ -f "$UPDATE_PATH" ]; then 
 	cd $(dirname "$0")/$PLATFORM
 	if [ -d "$SYSTEM_PATH" ]; then
-		echo "TEXT:Updating Brick OS" > /tmp/show2.fifo
+		echo "TEXT:$(msg Updating)" > /tmp/show2.fifo
 	else
-		echo "TEXT:Installing Brick OS" > /tmp/show2.fifo
+		echo "TEXT:$(msg "Installing OS")" > /tmp/show2.fifo
 	fi
 
 	# clean replacement for core paths (shipped content is redux-owned; /Emus,
@@ -177,7 +209,7 @@ if [ -f "$UPDATE_PATH" ]; then
 		rm -f "$UPDATER.new"
 		rm -f "$UPDATE_PATH"
 	else
-		echo "TEXT:Install failed - re-copy MinUI.zip" > /tmp/show2.fifo
+		echo "TEXT:$(msg "Install failed")" > /tmp/show2.fifo
 		sleep 10
 	fi
 

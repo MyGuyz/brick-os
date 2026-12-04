@@ -14,8 +14,13 @@ LOG="$LOGS_PATH/splore.txt"
 
 if ! RUNTIME=$(sh "$SHARED_SYSTEM_PATH/bin/pico8_runtime.sh" 2>/dev/null); then
     echo "no pico8_64 + pico8.dat in Bios/P8 or Bios/PICO" >>"$LOG"
+    if [ "$(cat /mnt/SDCARD/.userdata/shared/lang 2>/dev/null || echo th)" = "en" ]; then
+        MSG="Splore needs PICO-8. Put pico8_64 and pico8.dat in Bios/P8."
+    else
+        MSG="Splore ต้องใช้ PICO-8 · ใส่ pico8_64 และ pico8.dat ไว้ใน Bios/P8"
+    fi
     show2.elf --mode=progress --image=/dev/null --progress=-1 --texty=45 --progressy=55 --fontsize=28 \
-        --text="Splore needs PICO-8. Put pico8_64 and pico8.dat in Bios/P8." --timeout=4
+        --thaifont=/mnt/SDCARD/.system/res/font1-thai-semibold.ttf --text="$MSG" --timeout=4
     exit 0
 fi
 

@@ -23,12 +23,14 @@ TARGET = show2
 PRODUCT = $(TARGET).elf
 
 CXX = $(CROSS_COMPILE)g++
-CXXFLAGS = -Os -Wall -std=c++17
+CC = $(CROSS_COMPILE)gcc
+CXXFLAGS = -Os -Wall -std=c++17 -I../common
 LDFLAGS = -lSDL2 -lSDL2_image -lSDL2_ttf -lpthread -lrt -ldl -Wl,--gc-sections -s
 
 all:
 	mkdir -p build/$(PLATFORM)
-	$(CXX) $(CXXFLAGS) $(TARGET).cpp -o build/$(PLATFORM)/$(PRODUCT) $(LDFLAGS)
+	$(CC) -Os -Wall -std=gnu99 -c ../common/text_thai.c -o build/$(PLATFORM)/text_thai.o
+	$(CXX) $(CXXFLAGS) $(TARGET).cpp build/$(PLATFORM)/text_thai.o -o build/$(PLATFORM)/$(PRODUCT) $(LDFLAGS)
 
 clean:
 	rm -rf build/$(PLATFORM)/$(PRODUCT)

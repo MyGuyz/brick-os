@@ -29,6 +29,8 @@
  *   --dots=N                three loading dots at N % of the screen height, one lit, moving every 400 ms (Brick OS
  *                           boot, DESIGN.md 5.12); 0 = none
  *   --font=<path>           TTF to use instead of the built-in rounded font (Brick OS: Inter)
+ *   --thaifont=<path>       TTF for text with Thai in it (Brick OS: res/font1-thai-semibold.ttf); its marks are
+ *                           moved to the font's pre-placed glyphs first (common/text_thai.c), as everywhere else
  *
  * Daemon mode FIFO commands (/tmp/show2.fifo):
  *   TEXT:message
@@ -62,6 +64,9 @@
 #include <SDL2/SDL_ttf.h>
 
 #include "embedded_font_rounded.h"
+extern "C" {
+#include "text_thai.h"
+}
 
 constexpr const char* FIFO_PATH = "/tmp/show2.fifo";
 constexpr int PROGRESS_BAR_HEIGHT = 10;
@@ -90,6 +95,7 @@ struct Config {
     int font_size = 24;       // Font size in pixels
     int dots_y_pct = 0;       // Loading dots' Y, % of screen height (0 = none)
     std::string font_path;    // Optional TTF file; empty or unreadable = the embedded font
+    std::string thai_font_path; // Optional TTF for Thai text; empty or unreadable = Thai is drawn with `font`
 };
 
 class ShowApp {
@@ -99,6 +105,7 @@ private:
     SDL_Surface* logo = nullptr;
     SDL_Surface* scaled_logo = nullptr;
     TTF_Font* font = nullptr;
+    TTF_Font* thai_font = nullptr;
     Config config;
     uint32_t bg_color_sdl = 0;
     SDL_Color font_color;
@@ -211,6 +218,8 @@ public:
             } else if (!font) {
                 std::cerr << "Failed to create RWops for embedded font" << std::endl;
             }
+            if (!config.thai_font_path.empty())
+                thai_font = TTF_OpenFont(config.thai_font_path.c_str(), config.font_size);
         }
 
         return true;
@@ -252,6 +261,17 @@ public:
             return 0;
         }
         return static_cast<uint32_t>(val);
+    }
+
+    // One line of text. Thai goes to the Thai font with its marks on their pre-placed glyphs (the font covers
+    // Latin too); anything else, or Thai with no Thai font, is drawn with `font` as before.
+    SDL_Surface* renderLine(const std::string& text) {
+        if (thai_font && TextThai_has(text.c_str())) {
+            char out[1024];
+            if (TextThai_toGlyphs(text.c_str(), out, sizeof(out)) > 0)
+                return TTF_RenderUTF8_Blended(thai_font, out, font_color);
+        }
+        return TTF_RenderUTF8_Blended(font, text.c_str(), font_color);
     }
 
     // Non-throwing base-10 integer parse; returns fallback on empty/invalid input.
@@ -446,7 +466,7 @@ private:
 
         // Draw text at percentage-based Y position
         if (font && !current_text.empty()) {
-            SDL_Surface* text_surface = TTF_RenderUTF8_Blended(font, current_text.c_str(), font_color);
+            SDL_Surface* text_surface = renderLine(current_text);
             if (text_surface) {
                 int text_y = (screen->h * current_text_y_pct) / 100;
                 SDL_Rect text_dst = {
@@ -466,7 +486,7 @@ private:
         // exactly as they did before. renderProgress() calls this function,
         // so both display modes are covered.
         if (font && !config.hint.empty()) {
-            SDL_Surface* hint_surface = TTF_RenderUTF8_Blended(font, config.hint.c_str(), font_color);
+            SDL_Surface* hint_surface = renderLine(config.hint);
             if (hint_surface) {
                 int hint_y = (screen->h * current_text_y_pct) / 100
                              + config.font_size + HINT_GAP;
@@ -595,6 +615,10 @@ private:
             logo = nullptr;
         }
 
+        if (thai_font) {
+            TTF_CloseFont(thai_font);
+            thai_font = nullptr;
+        }
         if (font) {
             TTF_CloseFont(font);
             TTF_Quit();
@@ -739,6 +763,10 @@ int main(int argc, char* argv[]) {
 
     if (args.find("font") != args.end()) {
         config.font_path = args["font"];
+    }
+
+    if (args.find("thaifont") != args.end()) {
+        config.thai_font_path = args["thaifont"];
     }
 
     if (args.find("anim") != args.end() && (args["anim"] == "build" || args["anim"] == "break")) {

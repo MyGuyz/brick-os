@@ -60,19 +60,27 @@ splash() { # $1 = text, $2 = extra show2 args
     killall -9 show2.elf >/dev/null 2>&1
     # shellcheck disable=SC2086
     show2.elf --mode=progress --image=/dev/null --text="$1" --progress=-1 \
-        --texty=45 --progressy=55 --fontsize=28 $2 &
+        --texty=45 --progressy=55 --fontsize=28 --thaifont=/mnt/SDCARD/.system/res/font1-thai-semibold.ttf $2 &
 }
+# the OS language (Thai when unset, as the OS)
+if [ "$(cat /mnt/SDCARD/.userdata/shared/lang 2>/dev/null || echo th)" = "en" ]; then
+    MSG_NOPM="PortMaster is not installed. Install it from Xtras."
+    MSG_LAUNCH="Launching PortMaster..."
+else
+    MSG_NOPM="ยังไม่ได้ติดตั้ง PortMaster · ติดตั้งได้จาก Xtras"
+    MSG_LAUNCH="กำลังเปิด PortMaster..."
+fi
 
 if [ ! -f "$PM_DIR/pugwash" ]; then
     [ "$PATCH_ONLY" = 1 ] && exit 0
     echo "PortMaster runtime not found at $PM_DIR"
-    splash "PortMaster is not installed. Install it from Xtras." "--timeout=4"
+    splash "$MSG_NOPM" "--timeout=4"
     wait
     exit 0
 fi
 
 if [ "$PATCH_ONLY" = 0 ]; then
-    splash "Launching PortMaster..." ""
+    splash "$MSG_LAUNCH" ""
 
     # Same CPU profile ports get (ports_launch.sh). The old 600 MHz / idle-core
     # cap was for the elf's menu, which no longer exists; pugwash is a Python
