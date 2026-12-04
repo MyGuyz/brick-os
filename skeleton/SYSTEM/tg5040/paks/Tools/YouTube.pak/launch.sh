@@ -8,6 +8,20 @@ mkdir -p "$DATA/config"
 rm -rf /mnt/SDCARD/.userdata/shared/youtube   # Brick OS 0.3-0.4's yt-dlp app and its 200 MB engine
 cp -f config/clients.json "$DATA/config/clients.json"     # client fingerprints ship with the app
 [ -f "$DATA/config/settings.json" ] || cp -f config/settings.json "$DATA/config/settings.json"
+
+# YouTube speaks the OS language (Settings > language; Thai when unset, as the OS). YTC keeps its language as
+# "lang": the place of that code in data/lang/languages.json (0 = en). Set on every start, so the OS wins.
+OSLANG=$(cat /mnt/SDCARD/.userdata/shared/lang 2>/dev/null)
+[ -n "$OSLANG" ] || OSLANG=th
+LANGIDX=$(grep -o '"code": *"[a-z]*"' data/lang/languages.json | grep -n "\"$OSLANG\"" | cut -d: -f1)
+if [ -n "$LANGIDX" ]; then
+	LANGIDX=$((LANGIDX - 1))
+	if grep -q '"lang": *[0-9]*' "$DATA/config/settings.json"; then
+		sed -i "s/\"lang\": *[0-9]*/\"lang\": $LANGIDX/" "$DATA/config/settings.json"
+	else
+		sed -i "0,/{/s//{\n  \"lang\": $LANGIDX,/" "$DATA/config/settings.json"
+	fi
+fi
 export YTC_CONFIG="$DATA/config/clients.json"
 export YTC_MAXHEIGHT=480
 export YTC_QUALITY_CEIL=720    # the A133P decodes in software: 1080p drops frames
