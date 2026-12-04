@@ -1556,25 +1556,16 @@ static int keys_row_input(SettingItem* it) {
 static const char* keys_switcher_value(void) {
 	return "MENU|Hold";
 }
-// ปุ่มพิเศษ (DESIGN §6.9b): A opens the key's popup, X puts it back to its defaults
-static void open_key_home(void) {
-	SettingsBos_keyOpen(BOSKEY_HOME);
-}
-static void open_key_f1(void) {
-	SettingsBos_keyOpen(BOSKEY_F1);
-}
-static void open_key_f2(void) {
-	SettingsBos_keyOpen(BOSKEY_F2);
-}
-static void reset_key_home(void) {
-	SettingsBos_keyReset(BOSKEY_HOME);
-}
-static void reset_key_f1(void) {
-	SettingsBos_keyReset(BOSKEY_F1);
-}
-static void reset_key_f2(void) {
-	SettingsBos_keyReset(BOSKEY_F2);
-}
+// ปุ่มพิเศษ (DESIGN §6.9b v7): A on a กดคลิก / กดค้าง row opens that slot's list, X puts the slot back to its default
+#define KEY_SLOT_FNS(n, key, hold)                                                                                      \
+	static void open_##n(void) { SettingsBos_keyOpen(key, hold); }                                                    \
+	static void reset_##n(void) { SettingsBos_keyReset(key, hold); }
+KEY_SLOT_FNS(home_tap, BOSKEY_HOME, 0)
+KEY_SLOT_FNS(home_hold, BOSKEY_HOME, 1)
+KEY_SLOT_FNS(f1_tap, BOSKEY_F1, 0)
+KEY_SLOT_FNS(f1_hold, BOSKEY_F1, 1)
+KEY_SLOT_FNS(f2_tap, BOSKEY_F2, 0)
+KEY_SLOT_FNS(f2_hold, BOSKEY_F2, 1)
 
 typedef struct ShortcutRow {
 	int (*get)(void);
@@ -2607,26 +2598,35 @@ static void build_menu_tree(const DeviceInfo* dev) {
 	// A could reset or quit every game), as key caps
 	int nkeys = 0;
 	const char* first_head = "Special buttons";
-	// ปุ่มพิเศษ (DESIGN §6.9b): HOME (Brick Pro), F1, F2 (Brick family; hidden in simple mode), the FN switch
+	// ปุ่มพิเศษ (DESIGN §6.9b v7): one group per key, HOME (Brick Pro), F1, F2 (Brick family; hidden in simple mode),
+	// each with a กดคลิก and a กดค้าง row; then the FN switch in ปุ่มอื่น
 	BosKeys_migrate(CFG_getFn1Tool(), CFG_getFn2Tool());
 	struct {
 		bool shown;
-		const char* name;
-		void (*open)(void);
-		void (*reset)(void);
+		const char* head;
+		void (*open[2])(void);
+		void (*reset[2])(void);
 	} keyrows[] = {
-		{dev->model == MODEL_BRICKPRO && !get_simple_mode(), "HOME button", open_key_home, reset_key_home},
-		{has_fn_keys(dev) && !get_simple_mode(), "F1 button", open_key_f1, reset_key_f1},
-		{has_fn_keys(dev) && !get_simple_mode(), "F2 button", open_key_f2, reset_key_f2},
+		{dev->model == MODEL_BRICKPRO && !get_simple_mode(), "HOME button", {open_home_tap, open_home_hold},
+		 {reset_home_tap, reset_home_hold}},
+		{has_fn_keys(dev) && !get_simple_mode(), "F1 button · its light blinks", {open_f1_tap, open_f1_hold},
+		 {reset_f1_tap, reset_f1_hold}},
+		{has_fn_keys(dev) && !get_simple_mode(), "F2 button · its light blinks", {open_f2_tap, open_f2_hold},
+		 {reset_f2_tap, reset_f2_hold}},
 	};
 	for (int k = 0; k < 3; k++) {
 		if (!keyrows[k].shown)
 			continue;
-		keys_items[nkeys] = (SettingItem)ITEM_BUTTON_INIT(keyrows[k].name, "", keyrows[k].open);
-		keys_items[nkeys].keybtn = k + 1;
-		keys_items[nkeys].on_clear = keyrows[k].reset;
-		keys_items[nkeys].clear_label = "Restore default";
-		keys_items[nkeys++].header = first_head, first_head = NULL;
+		for (int h = 0; h < 2; h++) {
+			keys_items[nkeys] = (SettingItem)ITEM_BUTTON_INIT(h ? "Hold" : "Tap", "", keyrows[k].open[h]);
+			keys_items[nkeys].keybtn = k + 1;
+			keys_items[nkeys].keyhold = h;
+			keys_items[nkeys].on_clear = keyrows[k].reset[h];
+			keys_items[nkeys].clear_label = "Restore default";
+			keys_items[nkeys].header = h ? NULL : keyrows[k].head;
+			nkeys++;
+		}
+		first_head = "Other buttons";
 	}
 	if (has_fn_switch(dev)) {
 		keys_items[nkeys] = (SettingItem)ITEM_SUBMENU_INIT("FN switch", "", &fn_switch_page);
@@ -2743,8 +2743,8 @@ int main(int argc, char* argv[]) {
 	settings_menu_init();
 	settings_menu_askOnLeave("Settings");
 	settings_menu_push(&main_page);
-	// back from the launcher's pick (ปุ่มพิเศษ): straight to ปุ่มลัด with the key's popup open
-	int resume_key = SettingsBos_keyResume();
+	// back from the launcher's pick (ปุ่มพิเศษ): straight to ปุ่มลัด with that row in focus
+	int resume_key = SettingsBos_keyResume(); // the row as key * 2 + hold
 	if (resume_key >= 0) {
 		for (int i = 0; i < main_page.item_count; i++)
 			if (main_page.items[i].submenu == &keys_page) {
@@ -2753,7 +2753,7 @@ int main(int argc, char* argv[]) {
 			}
 		settings_menu_push(&keys_page);
 		for (int i = 0; i < keys_page.item_count; i++)
-			if (keys_page.items[i].keybtn == resume_key + 1) {
+			if (keys_page.items[i].keybtn == resume_key / 2 + 1 && keys_page.items[i].keyhold == resume_key % 2) {
 				int v = settings_page_actual_to_visible(&keys_page, i);
 				keys_page.selected = v >= 0 ? v : 0;
 			}

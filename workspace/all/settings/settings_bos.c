@@ -384,16 +384,15 @@ static void keyText(int key, int hold, char* out, size_t size);
 static bool row_nofill; // the focused row without its fill: the highlight is drawn by the list, on its way
 static int lt_want; // the lights this frame wants: 0 the profile, 1 the LED pages' preview, 2 + key: that key blinks
 static void lightsApply(void);
-static void keyRowDraw(SDL_Surface* s, const char* name, const char* value, bool tag, int mark, int x, int y, int w,
-					   int h, bool hot);
+static void keyRowDraw(SDL_Surface* s, const char* name, const char* icon, const char* value, int mark, int x, int y,
+					   int w, int h, bool hot);
 static void itemRow(SDL_Surface* s, SettingItem* it, int x, int y, int w, int h, bool hot) {
 	if (it->keybtn) {
 		if (hot)
 			lt_want = 2 + it->keybtn - 1;
-		char v[160], hv[8];
-		keyText(it->keybtn - 1, 0, v, sizeof(v));
-		BosKeys_value(it->keybtn - 1, 1, hv, sizeof(hv));
-		keyRowDraw(s, I18N_text(it->name), v, hv[0] != '\0', 1, x, y, w, h, hot);
+		char v[160];
+		keyText(it->keybtn - 1, it->keyhold, v, sizeof(v));
+		keyRowDraw(s, I18N_text(it->name), it->keyhold ? "hold" : "tap", v, 1, x, y, w, h, hot);
 		return;
 	}
 	int grown = 0; // the focused row is 4 % wider: one or two lines is decided at the plain width
@@ -1473,7 +1472,7 @@ void SettingsBos_render(SDL_Surface* s, SettingsPage** stack, int depth) {
 			if (it->a_label[0])
 				r[nr++] = (BosHint){"A", I18N_text(it->a_label)};
 		} else if (it->keybtn)
-			r[nr++] = (BosHint){"A", I18N_text("Configure")};
+			r[nr++] = (BosHint){"A", I18N_text("Change")};
 		else if (it->color_slot || (it->dot_color && it->on_press))
 			r[nr++] = (BosHint){"A", I18N_text("Choose")};
 		else if (it->keycaps && it->on_press)
@@ -1538,8 +1537,8 @@ void SettingsBos_render(SDL_Surface* s, SettingsPage** stack, int depth) {
 	BOS_benchLap("lights");
 }
 
-// ---- ปุ่มพิเศษ (DESIGN §6.9b) ----
-// step 1 lists กดคลิก / กดค้าง; step 2 replaces it with what the slot can do. The three "…" rows hand over to the
+// ---- ปุ่มพิเศษ (DESIGN §6.9b v7) ----
+// A on a กดคลิก / กดค้าง row opens this list of what the slot can do. The three "…" rows hand over to the
 // launcher's real screens in pick mode (BOS_PICK_PATH), which answers through BOS_PICK_RESULT_PATH.
 static const struct {
 	const char* name;
@@ -1551,7 +1550,7 @@ static const struct {
 };
 #define KS_NOPTS ((int)(sizeof(KS_OPTS) / sizeof(KS_OPTS[0])))
 #define KS_ROWS2 5 // step 2 rows in view
-static int ks_step, ks_hold, ks_sel, ks_top;
+static int ks_hold, ks_sel, ks_top;
 static bool ks_quit; // Settings closes (a pick, or an action for the launcher)
 
 static const char* keyName(int key) {
@@ -1644,23 +1643,23 @@ static void keySaved(void) {
 	under_for = NULL; // the page under the sheet shows the new value
 }
 
-void SettingsBos_keyOpen(int key) {
+static int keyOptIndex(void);
+void SettingsBos_keyOpen(int key, int hold) {
 	sheet_t0 = SDL_GetTicks();
 	BOS_sfx(BOS_SFX_OPEN);
 	ks_key = key;
-	ks_step = 1;
+	ks_hold = hold;
 	under_for = NULL;
-	ks_hold = 0;
-	ks_sel = 0;
+	int i = keyOptIndex();
+	ks_sel = i >= 0 ? i : 0;
+	ks_top = ks_sel - KS_ROWS2 + 1 > 0 ? ks_sel - KS_ROWS2 + 1 : 0;
 }
 
-void SettingsBos_keyReset(int key) {
-	BosKeys_reset(key, 0);
-	BosKeys_reset(key, 1);
-	if (key != BOSKEY_HOME) { // F1/F2's default is ว่าง; a missing line would be migrated again from fn1tool
-		BosKeys_set(key, 0, "", NULL);
-		BosKeys_set(key, 1, "", NULL);
-	}
+void SettingsBos_keyReset(int key, int hold) {
+	if (key == BOSKEY_HOME)
+		BosKeys_reset(key, hold);
+	else // F1/F2's default is ว่าง; a missing line would be migrated again from fn1tool
+		BosKeys_set(key, hold, "", NULL);
 }
 
 static void keyClose(void) {
@@ -1679,27 +1678,6 @@ static int keyOptIndex(void) { // step 2: the row holding the slot's value (-1: 
 static void keySheetInput(bool* dirty) {
 	if (PAD_anyPressed()) // nothing moves on the popup otherwise: no redraw (it ran at 60 fps and warmed the device)
 		*dirty = true;
-	if (ks_step == 1) {
-		if (PAD_justRepeated(BTN_UP) || PAD_justRepeated(BTN_DOWN))
-			ks_sel = !ks_sel;
-		else if (PAD_justPressed(BTN_B))
-			keyClose();
-		else if (PAD_justPressed(BTN_X)) { // ล้าง (HOME: คืนค่าเดิม)
-			if (ks_key == BOSKEY_HOME)
-				BosKeys_reset(ks_key, ks_sel);
-			else
-				BosKeys_set(ks_key, ks_sel, "", NULL);
-			keySaved();
-		} else if (PAD_justPressed(BTN_A)) {
-			ks_hold = ks_sel;
-			ks_step = 2;
-			under_for = NULL;
-			int i = keyOptIndex();
-			ks_sel = i >= 0 ? i : 0;
-			ks_top = ks_sel - KS_ROWS2 + 1 > 0 ? ks_sel - KS_ROWS2 + 1 : 0;
-		}
-		return;
-	}
 	if (PAD_justRepeated(BTN_UP) && ks_sel > 0)
 		ks_sel--;
 	else if (PAD_justRepeated(BTN_DOWN) && ks_sel < KS_NOPTS - 1)
@@ -1708,11 +1686,9 @@ static void keySheetInput(bool* dirty) {
 		ks_sel = KS_NOPTS - 1;
 	else if (PAD_justPressed(BTN_DOWN))
 		ks_sel = 0;
-	else if (PAD_justPressed(BTN_B)) {
-		ks_step = 1;
-		under_for = NULL;
-		ks_sel = ks_hold;
-	} else if (PAD_justPressed(BTN_A)) {
+	else if (PAD_justPressed(BTN_B))
+		keyClose();
+	else if (PAD_justPressed(BTN_A)) {
 		const char* v = KS_OPTS[ks_sel].value;
 		if (!strncmp(v, "pick:", 5)) { // the launcher's real screen; it brings us back here
 			char title[160], line[256];
@@ -1725,10 +1701,8 @@ static void keySheetInput(bool* dirty) {
 			return;
 		}
 		BosKeys_set(ks_key, ks_hold, v, NULL);
-		ks_step = 1;
-		under_for = NULL;
-		ks_sel = ks_hold;
 		keySaved();
+		keyClose();
 	}
 	if (ks_sel < ks_top)
 		ks_top = ks_sel;
@@ -1736,9 +1710,10 @@ static void keySheetInput(bool* dirty) {
 		ks_top = ks_sel - KS_ROWS2 + 1;
 }
 
-// one row: the name, then the value (or nothing), the "+ค้าง" tag, and a chevron (mark 1) or a ✓ (mark 2)
-static void keyRowDraw(SDL_Surface* s, const char* name, const char* value, bool tag, int mark, int x, int y, int w,
-					   int h, bool hot) {
+// one row: the name and its icon (กดคลิก / กดค้าง, DESIGN §6.9b v7), then the value (or nothing), and a chevron
+// (mark 1) or a ✓ (mark 2)
+static void keyRowDraw(SDL_Surface* s, const char* name, const char* icon, const char* value, int mark, int x, int y,
+					   int w, int h, bool hot) {
 	if (hot) {
 		int gw = (int)(w * BOS_ROW_SCALE) - w, gh = (int)(h * BOS_ROW_SCALE) - h;
 		x -= gw / 2, w += gw, y -= gh / 2, h += gh;
@@ -1756,18 +1731,9 @@ static void keyRowDraw(SDL_Surface* s, const char* name, const char* value, bool
 		BOS_icon(s, "check", hot ? BOS_theme()->onfocus : BOS_theme()->primary, 1, rx - ck, cy - ck / 2, ck);
 		rx -= ck + BOS_px(10);
 	}
-	if (tag) { // "+ค้าง": 26 in a 2 px outline, radius 10, padding 0 8
-		const char* t = I18N_text("+hold");
-		int tw = BOS_textW(t, 26, 500) + 2 * BOS_px(8), th = BOS_px(36);
-		rx -= tw;
-		BOS_rrect(s, rx, cy - th / 2, tw, th, BOS_px(10), sub);
-		BOS_rrect(s, rx + BOS_px(2), cy - th / 2 + BOS_px(2), tw - BOS_px(4), th - BOS_px(4), BOS_px(8),
-				  hot ? BOS_theme()->focus : BOS_theme()->surface);
-		BOS_textMid(s, t, 26, 500, sub, a, rx + BOS_px(8), cy);
-		rx -= BOS_px(10);
-	}
 	// the name first (DESIGN 7.1a: never cut, smaller down to 28), the value in what is left, at least a third
-	int wt = hot ? 600 : 500, room = rx - lx, nfs = BOS_FS_BODY, vroom = 0;
+	int wt = hot ? 600 : 500, room = rx - lx, nfs = BOS_FS_BODY, vroom = 0, iw = icon ? BOS_px(12 + 32) : 0;
+	room -= iw; // the icon follows the name
 	if (value && value[0]) {
 		vroom = room - BOS_textW(name, nfs, wt) - BOS_px(16);
 		if (vroom < room / 3)
@@ -1785,53 +1751,31 @@ static void keyRowDraw(SDL_Surface* s, const char* name, const char* value, bool
 	char l[160];
 	BOS_fit(name, nfs, wt, room - vw - BOS_px(16), l, sizeof(l));
 	BOS_textMid(s, l, nfs, wt, fg, a, lx, cy);
+	if (icon) {
+		int is = BOS_px(32);
+		BOS_icon(s, icon, fg, a, lx + BOS_textW(l, nfs, wt) + BOS_px(12), cy - is / 2, is);
+	}
 }
 
-// the popup: a §5.7 sheet from the bottom (330 tall at step 1, 600 at step 2), above everything on the page
+// the action list: a §5.7 sheet from the bottom, 600 tall, above everything on the page
 static void keySheetRender(SDL_Surface* s) {
 	const BosTheme* th = BOS_theme();
-	// step 1 fits its title, two rows and the note line; step 2 is 600 tall
-	int bar = BOS_px(BOS_BAR_H), px = BOS_px(48);
-	int sh = ks_step == 1 ? BOS_px(24 + 16 + 2 * 96 + 14 + 22) + BOS_lineH(44) + BOS_lineH(26) : BOS_px(600);
+	int bar = BOS_px(BOS_BAR_H), px = BOS_px(48), sh = BOS_px(600);
 	int top = s->h - bar - sh + sheetOff(s);
 	BOS_rrect(s, 0, top, s->w, sh + bar, BOS_px(32), th->surface);
 	int y = top + BOS_px(24);
 	char title[160];
-	if (ks_step == 1)
-		snprintf(title, sizeof(title), "%s", I18N_text(keyName(ks_key)));
-	else
-		snprintf(title, sizeof(title), "%s · %s", I18N_text(keyName(ks_key)), I18N_text(ks_hold ? "Hold" : "Tap"));
+	snprintf(title, sizeof(title), "%s · %s", I18N_text(keyName(ks_key)), I18N_text(ks_hold ? "Hold" : "Tap"));
 	BOS_text(s, title, 44, 700, BOS_C_TEXT, 1, px, y);
 	y += BOS_lineH(44) + BOS_px(16);
 	int rh = BOS_px(96), gx = px, gw = s->w - 2 * px;
-	if (ks_step == 1) {
-		BOS_rrect(s, gx, y, gw, 2 * rh, BOS_px(24), th->surface2);
-		for (int r = 0; r < 2; r++) {
-			char v[160], hv[8];
-			keyText(ks_key, r, v, sizeof(v));
-			(void)hv;
-			keyRowDraw(s, I18N_text(r ? "Hold" : "Tap"), v, false, 1, gx, y + r * rh, gw, rh, ks_sel == r);
-		}
-		y += 2 * rh + BOS_px(14);
-		char note[256];
-		if (ks_key == BOSKEY_HOME)
-			snprintf(note, sizeof(note), "%s", I18N_text("Works everywhere, in games too"));
-		else
-			snprintf(note, sizeof(note), I18N_text("The light under %s blinks = the key being set · works everywhere, in games too"),
-					 ks_key == BOSKEY_F1 ? "F1" : "F2");
-		BOS_text(s, note, 26, 400, BOS_C_TEXT2, 1, px + BOS_px(28), y);
-		BosHint r[] = {{"A", I18N_text("Choose")}, {"B", I18N_text("Close")},
-					   {"X", I18N_text(ks_key == BOSKEY_HOME ? "Restore default" : "Clear")}};
-		BOS_hintBar(s, r, 3, NULL, 0);
-		return;
-	}
 	int rows = KS_NOPTS < KS_ROWS2 ? KS_NOPTS : KS_ROWS2, cur = keyOptIndex();
 	BOS_clip(s, &(SDL_Rect){0, y, s->w, s->h - bar - y});
 	BOS_rrect(s, gx, y, gw, rows * rh, BOS_px(24), th->surface2);
 	for (int r = 0; r < rows; r++) {
 		int i = ks_top + r;
 		bool pick = !strncmp(KS_OPTS[i].value, "pick:", 5);
-		keyRowDraw(s, I18N_text(KS_OPTS[i].name), NULL, false, pick ? 1 : i == cur ? 2 : 0, gx, y + r * rh, gw, rh,
+		keyRowDraw(s, I18N_text(KS_OPTS[i].name), NULL, NULL, pick ? 1 : i == cur ? 2 : 0, gx, y + r * rh, gw, rh,
 				   i == ks_sel);
 	}
 	BOS_clip(s, NULL);
@@ -1839,7 +1783,7 @@ static void keySheetRender(SDL_Surface* s) {
 		int tt = rows * rh, mh = tt * rows / KS_NOPTS, my = y + (tt - mh) * ks_top / (KS_NOPTS - rows);
 		BOS_rrect(s, s->w - BOS_px(18), my, BOS_px(6), mh, BOS_px(3), BOS_C_TEXTOFF);
 	}
-	BosHint r[] = {{"A", I18N_text("Choose")}, {"B", I18N_text("Back")}};
+	BosHint r[] = {{"A", I18N_text("Choose")}, {"B", I18N_text("Cancel")}};
 	BOS_hintBar(s, r, 2, NULL, 0);
 }
 
@@ -1864,13 +1808,11 @@ int SettingsBos_keyResume(void) {
 				key = k, hold = h;
 	if (key < 0)
 		return -1;
-	SettingsBos_keyOpen(key);
-	ks_sel = hold;
 	if (f[1] && !strcmp(f[1], "set") && f[2]) {
 		BosKeys_set(key, hold, f[2], f[3]);
 		keySaved();
 	}
-	return key;
+	return key * 2 + hold;
 }
 
 bool SettingsBos_keyTick(bool* quit) {

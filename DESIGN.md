@@ -544,11 +544,31 @@ The network category is labelled "WiFi" in Thai too (user, 2026-11-11), not "เ
 - Hint bar: **A** ตั้งปุ่ม · **B** กลับ · **X** ล้าง.
 - As built (2026-11-11): free-layout pages (ธีมสี, ปุ่มลัด) have no footer description. It overlapped the rows when the page scrolled.
 
-#### 6.9b ปุ่มพิเศษ v6: กดคลิก / กดค้าง (APPROVED 2026-11-11)
+#### 6.9b ปุ่มพิเศษ v7: one group per key, กดคลิก and กดค้าง in view (APPROVED 2026-12-04)
+User, 2026-12-04: v6 was hard to use. Only the tap action showed (the hold action was a "+ค้าง" tag), A opened a
+step that only asked tap or hold, and in English the tag cut the value ("Quick …").
+- **One group per key**, its header the key's name: "ปุ่ม HOME", "ปุ่ม F1 · ไฟใต้ปุ่มกระพริบ", "ปุ่ม F2 · ไฟใต้ปุ่มกระพริบ".
+- **Two ordinary §5.6 rows in each group**, value on the right, then a chevron:
+  - กดคลิก, then the `tap` icon (one finger) › ตั้งค่าด่วน
+  - กดค้าง, then the `hold` icon (the same finger with a small clock) › สลับเกม
+  - The icon follows the word (user: after the text), 32, in the row's text colour.
+  - The row names are short, so the value has room in Thai and English; no tag.
+- **A** on a row opens the action list at once (the old step 2), titled "ปุ่ม HOME · กดคลิก".
+  - A on an action saves it and closes the sheet; **B** closes it with nothing changed.
+  - เปิดแอป… / เปิดเครื่องเกม… / เปิดเกม… go to the launcher's pick mode as before. Coming back lands on the
+    page with that row in focus (no sheet open).
+- **X** on a row: คืนค่าเดิม for that row only (HOME: its default; F1/F2: ว่าง).
+- Hint bar on a row: **X** คืนค่าเดิม · **B** กลับ · **A** เปลี่ยน.
+- The key's light blinks while either of its rows is in focus or its sheet is open (as v6).
+- สวิตช์ FN and ปุ่มสลับเกม follow in a group "ปุ่มอื่น".
+- HOME is hidden on the original Brick (no Home key); F1 and F2 are hidden on the Smart Pro (no F keys).
+- **Replaced from v6:** the one row per key with its "+ค้าง" tag, and popup step 1 (below, kept for the record).
+
+#### 6.9b ปุ่มพิเศษ v6: กดคลิก / กดค้าง (APPROVED 2026-11-11, page and step 1 replaced by v7)
 Boards: v2-SettingsShortcuts, v2-ShortcutSheet, v2-ShortcutChoose, v2-PickApp, v2-PickConsole, v2-PickGame.
 (v5's own pages with icons and two-line rows were rejected as too busy and unlike the rest of the system.)
 
-**The ปุ่มพิเศษ group**
+**The ปุ่มพิเศษ group** (replaced by v7)
 - Ordinary §5.6 rows, 96 tall, value on the right, then a chevron:
   - ปุ่ม HOME › ตั้งค่าด่วน
   - ปุ่ม F1 › YouTube
@@ -560,7 +580,7 @@ Boards: v2-SettingsShortcuts, v2-ShortcutSheet, v2-ShortcutChoose, v2-PickApp, v
   - The Smart Pro has no F keys, so F1 and F2 are hidden there.
 - Hint bar on a button row: **X** คืนค่าเดิม · **B** กลับ · **A** ตั้งค่า.
 
-**Popup step 1** (A on a button row)
+**Popup step 1** (A on a button row; replaced by v7: A on a row opens step 2 directly)
 - A §5.7 sheet slides up over the page. The page dims to 60 % black. The sheet is drawn above everything on the page.
 - Sheet title 44/700 "ปุ่ม F1".
 - A group with two rows: **กดคลิก** › action and **กดค้าง** › action. An empty slot reads "ว่าง".

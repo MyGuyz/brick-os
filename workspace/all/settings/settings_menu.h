@@ -88,7 +88,8 @@ typedef struct SettingItem {
 	int cursor;				 // a free block's own focus (ธีมสี's cards)
 	int keycaps;			 // the value is buttons: "MENU+R1" drawn as caps joined by "+", "MENU|Hold" adds a word
 	int (*on_input)(struct SettingItem* it); // takes the D-pad before the list; 1 = used it
-	int keybtn; // ปุ่มพิเศษ (DESIGN §6.9b): 1 + BOSKEY_*; the value is the key's tap action (+ค้าง), A opens its popup
+	int keybtn;  // ปุ่มพิเศษ (DESIGN §6.9b v7): 1 + BOSKEY_*; with keyhold, the slot this row shows; A opens its list
+	int keyhold; // 0 กดคลิก, 1 กดค้าง
 	// อัปเดต / แอปที่ปักหมุด (DESIGN §6.7a, §6.7b)
 	const char* pill;		// a primary pill before the chevron ("ใหม่")
 	int chevron;			// a chevron on a button row

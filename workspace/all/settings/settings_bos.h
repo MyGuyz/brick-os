@@ -24,9 +24,9 @@ void SettingsBos_colorSheetOpen(int slot, const char* title); // THEME_FOCUS / P
 void SettingsBos_captureSheet(SDL_Surface* s, const char* name, const char* note, int secs);
 
 // ปุ่มพิเศษ (DESIGN §6.9b): the key's popup (กดคลิก / กดค้าง, then what it does), its light, the pick hand-over
-void SettingsBos_keyOpen(int key);   // BOSKEY_*: step 1 of its popup
-void SettingsBos_keyReset(int key);  // X on its row: tap and hold back to the defaults
-int SettingsBos_keyResume(void);     // at start: a pick the launcher answered; the key to show (its popup open), or -1
+void SettingsBos_keyOpen(int key, int hold);  // BOSKEY_*, 0 tap / 1 hold: the slot's action list
+void SettingsBos_keyReset(int key, int hold); // X on its row: that slot back to its default
+int SettingsBos_keyResume(void); // at start: a pick the launcher answered; its row as key * 2 + hold, or -1
 bool SettingsBos_toggleOn(SettingItem* it); // the switch is on
 void SettingsBos_before(SDL_Surface* s, int depth); // before each frame: starts the page moves (DESIGN 5.7)
 bool SettingsBos_moving(void); // a sheet is still coming up: keep drawing

@@ -650,8 +650,10 @@ Clears every shortcut.	ล้างปุ่มลัดในเกมทั้
 HOME button	ปุ่ม HOME
 F1 button	ปุ่ม F1
 F2 button	ปุ่ม F2
+F1 button · its light blinks	ปุ่ม F1 · ไฟใต้ปุ่มกระพริบ
+F2 button · its light blinks	ปุ่ม F2 · ไฟใต้ปุ่มกระพริบ
+Other buttons	ปุ่มอื่น
 Tap	กดคลิก
-+hold	+ค้าง
 Configure	ตั้งค่า
 Open app...	เปิดแอป…
 Open console...	เปิดเครื่องเกม…
@@ -662,8 +664,6 @@ Back to Home	กลับหน้าแรก
 Mute / unmute	ปิด/เปิดเสียง
 Nothing	ว่าง
 Pick for	เลือกให้
-Works everywhere, in games too	ใช้ได้ทุกที่ รวมถึงตอนเล่นเกม
-The light under %s blinks = the key being set · works everywhere, in games too	ไฟใต้ปุ่ม %s กระพริบ = ปุ่มที่กำลังตั้ง · ใช้ได้ทุกที่ รวมถึงตอนเล่นเกม
 Linear	ไหล
 Breathe	หายใจ
 Interval Breathe	หายใจเป็นช่วง
