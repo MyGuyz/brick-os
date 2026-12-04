@@ -40,6 +40,7 @@ static const struct {
 	{"Xtras", "Xtras", "spark", BOS_APP_XTRAS},
 	{"Artwork Manager", "Artwork", "palette", BOS_APP_ARTWORK},
 	{"PortMaster", "PortMaster", "box", BOS_APP_PORTMASTER},
+	{"Cheat Database", "Cheats", "box", BOS_C_SECONDARY}, // the short name fits its tile in Thai too
 };
 
 int BosApps_find(const char* id) {
