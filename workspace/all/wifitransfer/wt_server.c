@@ -1249,6 +1249,20 @@ static void serve(Req* r) {
 		size_t n = b ? fread(b, 1, (size_t)st.st_size, f) : 0;
 		if (f)
 			fclose(f);
+		// the page speaks the device's language: <html lang="th"> becomes "en" (same length)
+		char lp[600], lang[16] = "th";
+		snprintf(lp, sizeof(lp), "%s/.userdata/shared/lang", sd);
+		FILE* lf = fopen(lp, "r");
+		if (lf) {
+			if (fscanf(lf, "%15s", lang) != 1)
+				strcpy(lang, "th");
+			fclose(lf);
+		}
+		for (size_t i = 0; b && !strcmp(lang, "en") && i + 16 <= n && i < 256; i++)
+			if (!memcmp(b + i, "<html lang=\"th\">", 16)) {
+				memcpy(b + i + 12, "en", 2);
+				break;
+			}
 		reply(r, b ? 200 : 404, "text/html; charset=utf-8", b ? b : "", n, NULL);
 		free(b);
 		return;

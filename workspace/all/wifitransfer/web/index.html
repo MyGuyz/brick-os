@@ -167,15 +167,109 @@ const ext=n=>{const i=n.lastIndexOf('.');return i>0?n.slice(i+1).toLowerCase():'
 const base=n=>{const i=n.lastIndexOf('.');return i>0?n.slice(0,i):n};
 const size=b=>b>=1e9?(b/1e9).toFixed(1)+' GB':b>=1e6?(b/1e6).toFixed(1)+' MB':Math.max(1,Math.round(b/1e3))+' KB';
 const num=n=>n.toLocaleString();
+// every word on the page, Thai (the default) and English: the server sets <html lang> from the device's language
+const EN=document.documentElement.lang==='en';
+const S={
+ app:['ส่งไฟล์','WiFi Transfer'],
+ back:['กลับ','Back'],close:['ปิด','Close'],ok:['ตกลง','OK'],cancel:['ยกเลิก','Cancel'],yes:['ใช่','Yes'],choose:['เลือก','Choose'],leave:['ออก','Leave'],
+ free:['ว่าง {0}','{0} free'],of:['{0} จาก {1}','{0} of {1}'],
+ // a count's word: [Thai, English one, English many]
+ u_games:['เกม','game','games'],u_saves:['เกม','game','games'],u_covers:['ปก','cover','covers'],u_music:['เพลง','song','songs'],
+ u_videos:['คลิป','clip','clips'],u_bios:['ไฟล์','file','files'],u_shots:['ภาพ','screenshot','screenshots'],
+ u_files:['ไฟล์','file','files'],u_consoles:['เครื่อง','console','consoles'],
+ k_games:['เกม','Games'],k_saves:['เซฟเกม','Saves'],k_covers:['ภาพปก','Covers'],k_music:['เพลง','Music'],k_videos:['วิดีโอ','Videos'],k_bios:['BIOS','BIOS'],k_shots:['ภาพหน้าจอ','Screenshots'],
+ up_games:['ส่งเกมเข้าเครื่อง','Send games to the device'],up_saves:['ส่งเซฟเข้าเครื่อง','Send saves to the device'],up_covers:['ส่งภาพปกเข้าเครื่อง','Send covers to the device'],
+ up_music:['ส่งเพลงเข้าเครื่อง','Send music to the device'],up_videos:['ส่งวิดีโอเข้าเครื่อง','Send videos to the device'],up_bios:['ส่ง BIOS เข้าเครื่อง','Send BIOS to the device'],
+ hint_saves:['ชื่อไฟล์เซฟต้องตรงกับชื่อเกม เช่น Pokemon Emerald.srm','The save file name must match the game name, e.g. Pokemon Emerald.srm'],
+ hint_covers:['ชื่อรูปต้องตรงกับชื่อเกม (jpg png webp) · ใส่ปกทีละเกมได้ที่ ⋯ ในหน้าเกม','The picture name must match the game name (jpg png webp) · Add one game\'s cover with ⋯ on the Games page'],
+ // PIN
+ pin_title:['ใส่รหัส','Enter code'],pin_sub:['ใส่รหัส 4 หลักที่ขึ้นบนจอเครื่อง','Enter the 4-digit code shown on the device'],
+ pin_wait:['ใส่ผิดหลายครั้ง รอสักครู่แล้วลองใหม่','Too many wrong tries. Wait a moment, then try again'],pin_bad:['รหัสไม่ถูก ลองใหม่','Wrong code. Try again'],
+ // home and console pages
+ h_saves:['เซฟและสเตตของแต่ละเกม','Saves and states of each game'],h_covers:['ปกเกมของแต่ละเครื่อง','Game covers of each console'],h_bios:['ไฟล์ระบบของแต่ละเครื่อง','System files of each console'],
+ counting:['กำลังนับ…','Counting…'],none_yet:['ยังไม่มี','None yet'],
+ home_sub:['ไฟล์ในเครื่อง · แตะเพื่อดู ส่งเข้า หรือเอาออก','Files on the device · Tap to view, send in or take out'],
+ which_console:['ของเครื่องไหน','Which console?'],no_games:['ยังไม่มีเกม','No games yet'],
+ psp_saves:['PSP ใช้เซฟของ PPSSPP เอง จึงไม่อยู่ในรายการนี้','PSP keeps its own PPSSPP saves, so they are not in this list'],
+ loading:['กำลังโหลด…','Loading…'],
+ // sending in
+ only_img:['รับแค่ jpg png webp','Only jpg png webp'],cant_open:['{0} เปิดไฟล์ .{1} ไม่ได้','{0} can\'t open .{1} files'],
+ cue_need:['ต้องเลือก {0} มาพร้อมกัน','Pick {0} at the same time'],no_game_name:['ไม่มีเกมชื่อนี้','No game with this name'],
+ no_space:['ที่ในเมมไม่พอ','Not enough space'],
+ no_space_t:['ไฟล์ที่เลือกรวม {0} แต่เครื่องเหลือที่ {1}\nต้องเหลือที่อีก {2} ลบไฟล์บางอย่างออกก่อน','The files you picked are {0}, but the device has {1} free.\nIt needs {2} more. Delete some files first.'],
+ left_s:['เหลืออีกราว {0} วินาที','About {0} s left'],left_m:['เหลืออีกราว {0} นาที','About {0} min left'],
+ sending:['กำลังส่ง {0} จาก {1}','Sending {0} of {1}'],sent_n:['ส่งแล้ว {0}','Sent {0}'],
+ not_sent:['ส่งไม่ได้ {0} · ดูเหตุผลที่แต่ละไฟล์','{0} not sent · See the reason on each file'],
+ sent:['ส่งแล้ว · {0}','Sent · {0}'],send_fail:['ส่งไม่สำเร็จ','Send failed'],tap_pick:['แตะเพื่อเลือกเกมเอง','Tap to choose the game'],
+ skipped:['ข้ามไฟล์นี้','Skipped'],waiting:['รอส่ง · {0}','Waiting · {0}'],
+ no_games_t:['เครื่องนี้ยังไม่มีเกมให้เลือก','This console has no games to choose from'],
+ pick_game:['เลือกเกมเอง','Choose the game'],
+ which_cover:['{0} จะเป็นปกของเกมไหน','Which game is {0} the cover of?'],which_save:['{0} จะเป็นเซฟของเกมไหน','Which game is {0} the save of?'],
+ this_game:['ใช่เกมนี้ไหม?','This game?'],
+ wrong_cover:['ถ้าเลือกผิดเกม เกมนั้นจะได้ปกผิด','If it is the wrong game, that game gets the wrong cover'],
+ wrong_save:['ถ้าเลือกผิดเกม เกมนั้นจะได้เซฟผิด','If it is the wrong game, that game gets the wrong save'],
+ e_type:['เครื่องนี้เปิดไฟล์นี้ไม่ได้','This console can\'t open this file'],e_png:['รูปนี้เปิดไม่ได้','Can\'t open this picture'],
+ e_nostates:['เล่นเกมนี้บนเครื่องสักครั้งก่อน แล้วค่อยส่งสเตต','Play this game on the device once, then send states'],
+ e_game:['ไม่มีเกมนี้ในเครื่อง','This game is not on the device'],e_net:['การเชื่อมต่อหลุด ลองใหม่','Connection lost. Try again'],
+ rep_saves:['แทนเซฟเดิม {0}?','Replace saves already there? ({0})'],rep_covers:['แทนปกเดิม {0}?','Replace covers already there? ({0})'],
+ rep_bios:['แทนBIOSเดิม {0}?','Replace BIOS already there? ({0})'],rep_files:['แทนไฟล์เดิม {0}?','Replace files already there? ({0})'],
+ rep_kept:['ของเดิมจะถูกเก็บสำรองไว้ในเครื่อง ไม่หาย','The old ones are backed up on the device, not lost'],
+ rep_gone:['ของเดิมจะถูกแทนที่ เอาคืนไม่ได้','The old ones are replaced. This can\'t be undone'],replace:['แทนที่','Replace'],
+ unload:['ยังส่งไม่เสร็จ ถ้าออกตอนนี้ ไฟล์ที่ยังไม่ครบจะถูกลบ','Still sending. If you leave now, files not finished will be deleted'],
+ drop_here:['วางไฟล์ที่นี่','Drop files here'],send_into:['ส่งเข้า {0}','Send to {0}'],
+ drop_where:['เลือกที่จะส่งก่อน','Choose where to send first'],
+ drop_how:['เปิดหน้าของไฟล์ชนิดนั้นก่อน เช่น เกม › เครื่องที่จะส่งเข้า','Open the page for that kind of file first, e.g. Games › the console to send to'],
+ // the list
+ today:['วันนี้','Today'],yesterday:['เมื่อวาน','Yesterday'],
+ saves_n:['เซฟ {0}','Saves {0}'],states_n:['สเตต {0}','States {0}'],no_cover:['ยังไม่มีปก','No cover yet'],
+ save:['เซฟ','Save'],states_f:['สเตต {0}','States ({0})'],cover_of:['ปกของ {0}','Cover of {0}'],
+ recordings:['คลิปที่อัดไว้','Recordings'],videos:['วิดีโอ','Videos'],
+ actions_of:['คำสั่งของ {0}','Actions for {0}'],select:['เลือก','Select'],
+ none:['ยังไม่มี{0}ในเครื่อง','No {0} on the device yet'],none_c:['ยังไม่มี{0}ของ {1}ในเครื่อง','No {0} for {1} on the device yet'],
+ shots_how:['แตะภาพเพื่อดูใหญ่ · แตะวงกลมเพื่อเลือก','Tap a picture to see it big · Tap the circle to select'],
+ search:['ค้นหา','Search'],search_u:['ค้นหา{0}','Search {0}'],clear_q:['ล้างคำค้น','Clear search'],
+ found:['เจอ {0} จาก {1}','Found {0} of {1}'],not_found:['ไม่เจอ{0}ที่มีคำว่า "{1}"','No {0} with "{1}"'],
+ unselect:['ยกเลิกที่เลือก','Cancel selection'],selected:['เลือก {0}','{0} selected'],
+ sel_none:['ไม่เลือกเลย','Select none'],sel_all:['เลือกทั้งหมด','Select all'],
+ how_grid:['แตะวงกลมเพื่อเลือก ดาวน์โหลดหรือลบ','Tap the circle to select, download or delete'],
+ how_list:['แตะเพื่อเลือก ดาวน์โหลดหรือลบ · ⋯ คำสั่งของแต่ละอัน','Tap to select, download or delete · ⋯ for one item'],
+ drag_too:['ลากไฟล์มาวางก็ได้','You can drag files here too'],
+ one_zip:['zip ไฟล์เดียว','One zip'],sep_files:['ไฟล์แยก','Separate files'],del:['ลบ','Delete'],dl:['ดาวน์โหลด','Download'],dl_n:['ดาวน์โหลด {0}','Download {0}'],
+ // ⋯ menu
+ dl_game:['ดาวน์โหลดเกม','Download game'],change_cover:['เปลี่ยนปก','Change cover'],add_cover:['เพิ่มปก','Add cover'],
+ save_in:['ส่งเซฟเข้าเกมนี้','Send a save to this game'],dl_saves:['ดาวน์โหลดเซฟและสเตต','Download saves and states'],
+ saves_w:['เซฟ','saves'],del_cover:['ลบปก','Delete cover'],del_cover_q:['ลบปกของ {0}?','Delete the cover of {0}?'],
+ del_cover_l:['ลบปก 1 เกม','Cover of 1 game'],cover_gone:['ลบปกแล้ว','Cover deleted'],
+ del_saves:['ลบเซฟและสเตต','Delete saves and states'],del_saves_q:['ลบเซฟและสเตตของ {0}?','Delete the saves and states of {0}?'],
+ del_saves_l:['ลบเซฟ 1 เกม','Saves of 1 game'],saves_gone:['ลบเซฟแล้ว','Saves deleted'],del_game:['ลบเกม','Delete game'],
+ new_save:['ส่งเซฟใหม่แทน','Send a new save'],view:['ดูใหญ่','View'],dl_pic:['ดาวน์โหลดภาพนี้','Download this picture'],
+ // delete
+ no_undo:['ลบแล้วเอาคืนไม่ได้','This can\'t be undone'],frees:[' · ได้ที่ว่างคืน {0}',' · Frees {0}'],
+ del_cv:['ลบปกด้วย','Delete covers too'],del_cv_d:['ไม่มีเกมแล้วปกก็ไม่ได้ใช้','With no game, the cover is not used'],
+ del_sv:['ลบเซฟและสเตตด้วย','Delete saves and states too'],del_sv_d:['ปกติจะเก็บไว้ ถ้าใส่เกมกลับมาเล่นต่อได้เลย','Usually kept: put the game back and play on'],
+ and_saves:[' และเซฟ',' and saves'],
+ w_gone:['ไม่มีไฟล์นี้แล้ว','File is gone'],w_perm:['เครื่องไม่ยอมให้ลบ','The device won\'t allow it'],w_busy:['ไฟล์ถูกใช้อยู่','File is in use'],w_bad:['ลบไฟล์นี้ไม่ได้','Can\'t delete this file'],
+ del_fail:['ลบไม่สำเร็จ','Delete failed'],cant_del:['ลบไม่ได้ {0}','Couldn\'t delete {0}'],and_more:['• และอีก {0}','• and {0} more'],
+ what_saves:['เซฟของ {0}','saves of {0}'],what_covers:['ปก {0}','covers of {0}'],what:[' {0}','{0}'],
+ del_q:['ลบ{0}?','Delete {0}?'],del_w:['ลบ{0}','Delete {0}'],deleted:['ลบแล้ว {0}','Deleted {0}'],
+ del_pic_q:['ลบภาพนี้?','Delete this picture?'],del_pic:['ลบภาพนี้','Delete this picture'],
+ downloading:['กำลังดาวน์โหลด','Downloading'],dl_where:['ดูไฟล์ได้ที่ที่เก็บไฟล์ดาวน์โหลดของเบราว์เซอร์','Find the files in your browser\'s downloads'],
+ still_sending:['ยังส่งไม่เสร็จ','Still sending'],leave_t:['ถ้าออกจากหน้านี้ตอนนี้ ไฟล์ที่ยังส่งไม่ครบจะถูกลบ','If you leave this page now, files not finished will be deleted'],
+};
+const t=(k,...a)=>S[k][EN?1:0].replace(/\{(\d)\}/g,(m,i)=>a[i]);
+const un=(k,n)=>{const u=S['u_'+k];return EN?u[n===1?1:2]:u[0]}; // the word after a count
+const lc=s=>EN&&s!=='BIOS'?s.toLowerCase():s; // a kind's name inside an English sentence
+const LOC=EN?'en':'th-TH';
+document.title='Brick OS · '+t('app');document.getElementById('back').setAttribute('aria-label',t('back'));
 // one page per kind (DESIGN §6.13, board v8): up = the send button's words (none: nothing can be sent in)
 const KINDS={
- games:{name:'เกม',unit:'เกม',console:true,up:'ส่งเกมเข้าเครื่อง'},
- saves:{name:'เซฟเกม',unit:'เกม',console:true,up:'ส่งเซฟเข้าเครื่อง',hint:'ชื่อไฟล์เซฟต้องตรงกับชื่อเกม เช่น Pokemon Emerald.srm'},
- covers:{name:'ภาพปก',unit:'ปก',console:true,up:'ส่งภาพปกเข้าเครื่อง',hint:'ชื่อรูปต้องตรงกับชื่อเกม (jpg png webp) · ใส่ปกทีละเกมได้ที่ ⋯ ในหน้าเกม'},
- music:{name:'เพลง',unit:'เพลง',up:'ส่งเพลงเข้าเครื่อง',exts:'mp3 wav ogg opus flac m4a aac mod xm s3m it'},
- videos:{name:'วิดีโอ',unit:'คลิป',up:'ส่งวิดีโอเข้าเครื่อง',exts:'mp4 mkv avi webm mov ts flv m4v wmv mpg'},
- bios:{name:'BIOS',unit:'ไฟล์',console:true,up:'ส่ง BIOS เข้าเครื่อง',exts:'bin rom zip img dat sys bios'},
- shots:{name:'ภาพหน้าจอ',unit:'ภาพ'},
+ games:{name:t('k_games'),console:true,up:t('up_games')},
+ saves:{name:t('k_saves'),console:true,up:t('up_saves'),hint:t('hint_saves')},
+ covers:{name:t('k_covers'),console:true,up:t('up_covers'),hint:t('hint_covers')},
+ music:{name:t('k_music'),up:t('up_music'),exts:'mp3 wav ogg opus flac m4a aac mod xm s3m it'},
+ videos:{name:t('k_videos'),up:t('up_videos'),exts:'mp4 mkv avi webm mov ts flv m4v wmv mpg'},
+ bios:{name:t('k_bios'),console:true,up:t('up_bios'),exts:'bin rom zip img dat sys bios'},
+ shots:{name:t('k_shots')},
 };
 const COVER_EXTS='jpg jpeg png webp';
 const SAVE_RE=/\.(srm|sav|dsv|state|state\d|state\.\d|state\.auto|st\d)$/i;
@@ -191,17 +285,17 @@ async function api(path,opt){
 function head(title,back){
  main._head=[title,back];
  $('#title').textContent=title;
- const b=$('#back');b.hidden=!back;b.textContent='‹';b.className='back';b.setAttribute('aria-label','กลับ');
+ const b=$('#back');b.hidden=!back;b.textContent='‹';b.className='back';b.setAttribute('aria-label',t('back'));
  b.onclick=back?()=>go(parentOf(location.hash.slice(1))):null;
- $('#free').textContent=info?'ว่าง '+size(info.free):'';
+ $('#free').textContent=info?t('free',size(info.free)):'';
 }
-function showFree(){if(info&&!(main._L&&main._L.sel.size))$('#free').textContent='ว่าง '+size(info.free)}
+function showFree(){if(info&&!(main._L&&main._L.sel.size))$('#free').textContent=t('free',size(info.free))}
 
 // ---------- popups ----------
-function ask(title,text,okWord='ตกลง',extra){
+function ask(title,text,okWord=t('ok'),extra){
  return new Promise(res=>{
   const m=document.createElement('div');m.className='modal';
-  m.innerHTML=`<div class="dlg" role="dialog" aria-modal="true"><h2>${esc(title)}</h2><p>${esc(text)}</p>${extra||''}<div class="two"><button class="btn2" data-a="0">ยกเลิก</button><button class="btn" data-a="1">${esc(okWord)}</button></div></div>`;
+  m.innerHTML=`<div class="dlg" role="dialog" aria-modal="true"><h2>${esc(title)}</h2><p>${esc(text)}</p>${extra||''}<div class="two"><button class="btn2" data-a="0">${esc(t('cancel'))}</button><button class="btn" data-a="1">${esc(okWord)}</button></div></div>`;
   m.onclick=e=>{const a=e.target.dataset&&e.target.dataset.a;if(a!==undefined||e.target===m){const sel=m.querySelector('select');m.remove();res(a==='1'?(sel?sel.value:true):false)}};
   document.body.appendChild(m);m.querySelector('[data-a="1"]').focus();
  });
@@ -209,7 +303,7 @@ function ask(title,text,okWord='ตกลง',extra){
 function tell(title,text){
  return new Promise(res=>{
   const m=document.createElement('div');m.className='modal';
-  m.innerHTML=`<div class="dlg"><h2>${esc(title)}</h2><p>${esc(text)}</p><button class="btn">ตกลง</button></div>`;
+  m.innerHTML=`<div class="dlg"><h2>${esc(title)}</h2><p>${esc(text)}</p><button class="btn">${esc(t('ok'))}</button></div>`;
   m.onclick=e=>{if(e.target.tagName==='BUTTON'||e.target===m){m.remove();res()}};
   document.body.appendChild(m);
  });
@@ -237,8 +331,8 @@ function sheet(headHTML,acts){
 // ---------- PIN ----------
 function showPin(){
  page=null;pageHash=null;main._L=null;
- head('ใส่รหัส',false);
- main.innerHTML=`<p class="sub" style="text-align:center;margin-top:16px">ใส่รหัส 4 หลักที่ขึ้นบนจอเครื่อง</p><div class="pin" id="boxes">${'<span></span>'.repeat(4)}</div><p class="sub bad" id="pinerr" style="text-align:center;min-height:20px"></p><div class="pad">${[1,2,3,4,5,6,7,8,9,'',0,'⌫'].map(k=>k===''?'<span></span>':`<button data-k="${k}">${k}</button>`).join('')}</div>`;
+ head(t('pin_title'),false);
+ main.innerHTML=`<p class="sub" style="text-align:center;margin-top:16px">${esc(t('pin_sub'))}</p><div class="pin" id="boxes">${'<span></span>'.repeat(4)}</div><p class="sub bad" id="pinerr" style="text-align:center;min-height:20px"></p><div class="pad">${[1,2,3,4,5,6,7,8,9,'',0,'⌫'].map(k=>k===''?'<span></span>':`<button data-k="${k}">${k}</button>`).join('')}</div>`;
  let v='';
  const draw=()=>{[...document.querySelectorAll('#boxes span')].forEach((s,i)=>{s.textContent=v[i]?'•':'';s.className=i===v.length?'cur':''})};
  const key=async k=>{
@@ -246,7 +340,7 @@ function showPin(){
   if(v.length>=4)return;v+=k;draw();
   if(v.length===4){
    const j=await api('/api/login',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:'pin='+v});
-   if(j.ok){route()}else{$('#pinerr').textContent=j._status===429?'ใส่ผิดหลายครั้ง รอสักครู่แล้วลองใหม่':'รหัสไม่ถูก ลองใหม่';v='';draw()}
+   if(j.ok){route()}else{$('#pinerr').textContent=j._status===429?t('pin_wait'):t('pin_bad');v='';draw()}
   }
  };
  main.querySelectorAll('[data-k]').forEach(b=>b.onclick=()=>key(b.dataset.k));
@@ -297,27 +391,27 @@ function rowHTML(o){
 function home(){
  head('Brick OS',false);
  const g=info.groups.filter(x=>x.games),games=g.reduce((a,x)=>a+x.games,0);
- const t2={games:num(games)+' เกม · '+g.length+' เครื่อง',saves:'เซฟและสเตตของแต่ละเกม',covers:'ปกเกมของแต่ละเครื่อง',music:'กำลังนับ…',videos:'กำลังนับ…',bios:'ไฟล์ระบบของแต่ละเครื่อง',shots:'กำลังนับ…'};
- main.innerHTML=`<p class="sub">ไฟล์ในเครื่อง · แตะเพื่อดู ส่งเข้า หรือเอาออก</p><div class="list">${Object.keys(KINDS).map(k=>rowHTML({lead:svg(k),t1:KINDS[k].name,t2:t2[k],chev:1,attr:`data-go="${k}" data-k="${k}"`})).join('')}</div>`;
+ const t2={games:num(games)+' '+un('games',games)+' · '+g.length+' '+un('consoles',g.length),saves:t('h_saves'),covers:t('h_covers'),music:t('counting'),videos:t('counting'),bios:t('h_bios'),shots:t('counting')};
+ main.innerHTML=`<p class="sub">${esc(t('home_sub'))}</p><div class="list">${Object.keys(KINDS).map(k=>rowHTML({lead:svg(k),t1:KINDS[k].name,t2:t2[k],chev:1,attr:`data-go="${k}" data-k="${k}"`})).join('')}</div>`;
  const h=pageHash;
  for(const k of ['music','videos','shots'])api('/api/list?'+qs({k})).then(j=>{
   if(pageHash!==h)return;const el=main.querySelector(`[data-k="${k}"] .t2`);
-  if(el)el.textContent=j.items?(j.items.length?num(j.items.length)+' '+KINDS[k].unit:'ยังไม่มี'):'';
+  if(el)el.textContent=j.items?(j.items.length?num(j.items.length)+' '+un(k,j.items.length):t('none_yet')):'';
  }).catch(()=>{});
 }
 function consoles(k){
  head(KINDS[k].name,true);
  let cs=info.groups;
  if(k==='saves')cs=cs.filter(c=>c.saves);
- const row=c=>rowHTML({t1:c.name,t2:c.games+' เกม · '+(k==='bios'?'Bios/'+c.tag:c.exts.split(' ').slice(0,6).join(' ')),chev:1,attr:`data-go="${esc(k+'/'+encodeURIComponent(c.c))}"`});
+ const row=c=>rowHTML({t1:c.name,t2:c.games+' '+un('games',c.games)+' · '+(k==='bios'?'Bios/'+c.tag:c.exts.split(' ').slice(0,6).join(' ')),chev:1,attr:`data-go="${esc(k+'/'+encodeURIComponent(c.c))}"`});
  const has=cs.filter(c=>c.games),none=cs.filter(c=>!c.games);
- main.innerHTML=`<p class="sub">ของเครื่องไหน</p>${has.length?`<div class="list">${has.map(row).join('')}</div>`:''}${none.length?`<p class="grp">ยังไม่มีเกม</p><div class="list">${none.map(row).join('')}</div>`:''}${k==='saves'?'<p class="sub" style="margin-top:12px">PSP ใช้เซฟของ PPSSPP เอง จึงไม่อยู่ในรายการนี้</p>':''}`;
+ main.innerHTML=`<p class="sub">${esc(t('which_console'))}</p>${has.length?`<div class="list">${has.map(row).join('')}</div>`:''}${none.length?`<p class="grp">${esc(t('no_games'))}</p><div class="list">${none.map(row).join('')}</div>`:''}${k==='saves'?'<p class="sub" style="margin-top:12px">'+esc(t('psp_saves'))+'</p>':''}`;
 }
 async function listPage(k,cid){
  const c=cid?findC(cid):null,K=KINDS[k];
  if(K.console&&!c){go(k);return}
  head(c?K.name+' '+c.name:K.name,true);
- main.innerHTML=`${K.hint?`<p class="sub">${esc(K.hint)}</p>`:''}<div id="q"></div><div class="lbox"><div class="empty">กำลังโหลด…</div></div><div class="foot" id="foot"></div>`;
+ main.innerHTML=`${K.hint?`<p class="sub">${esc(K.hint)}</p>`:''}<div id="q"></div><div class="lbox"><div class="empty">${esc(t('loading'))}</div></div><div class="foot" id="foot"></div>`;
  const pg={k,c,games:[],hash:pageHash};page=pg;
  queue=queue.filter(i=>i.state==='send'||i.state==='wait');drawQueue();
  if(k==='saves'||k==='covers')pg.games=await listAll('games',c).catch(()=>[]);
@@ -356,25 +450,25 @@ async function prepare(k,c,files,games,forGame){
  const add=[];
  for(const f of files){
   const it={f,name:f.name,k,c,state:'wait',msg:'',game:null};
-  if(!typeOk(k,c,f.name)){it.state='bad';it.msg=k==='covers'?'รับแค่ jpg png webp':(whereName(k,c)+' เปิดไฟล์ .'+(ext(f.name)||'?')+' ไม่ได้')}
+  if(!typeOk(k,c,f.name)){it.state='bad';it.msg=k==='covers'?t('only_img'):t('cant_open',whereName(k,c),ext(f.name)||'?')}
   else if(k==='games'&&ext(f.name)==='cue'){
    const need=(await cueNeeds(f)).filter(n=>!names.has(n.toLowerCase())&&!onDevice.has(n.toLowerCase()));
-   if(need.length){it.state='bad';it.msg='ต้องเลือก '+need.join(', ')+' มาพร้อมกัน'}
+   if(need.length){it.state='bad';it.msg=t('cue_need',need.join(', '))}
   }
   if(it.state!=='bad'&&(k==='saves'||k==='covers')){
    it.game=forGame||matchGame(f.name,games);
-   if(!it.game){it.state='nogame';it.msg='ไม่มีเกมชื่อนี้'}
+   if(!it.game){it.state='nogame';it.msg=t('no_game_name')}
   }
   add.push(it);
  }
  queue.push(...add);
  const total=queue.filter(i=>i.state==='wait').reduce((a,i)=>a+i.f.size,0);
- if(info&&total+8e6>info.free){await tell('ที่ในเมมไม่พอ','ไฟล์ที่เลือกรวม '+size(total)+' แต่เครื่องเหลือที่ '+size(info.free)+'\nต้องเหลือที่อีก '+size(total+8e6-info.free)+' ลบไฟล์บางอย่างออกก่อน');add.forEach(i=>{if(i.state==='wait'){i.state='bad';i.msg='ที่ในเมมไม่พอ'}});drawQueue();return}
+ if(info&&total+8e6>info.free){await tell(t('no_space'),t('no_space_t',size(total),size(info.free),size(total+8e6-info.free)));add.forEach(i=>{if(i.state==='wait'){i.state='bad';i.msg=t('no_space')}});drawQueue();return}
  drawQueue();
  main.scrollTo({top:0,behavior:'smooth'});
  await run();
 }
-const secs=s=>s<60?'เหลืออีกราว '+Math.max(1,Math.round(s))+' วินาที':'เหลืออีกราว '+Math.round(s/60)+' นาที';
+const secs=s=>s<60?t('left_s',Math.max(1,Math.round(s))):t('left_m',Math.round(s/60));
 function drawQueue(){
  const q=$('#q');if(!q)return;
  if(!queue.length){q.innerHTML='';return}
@@ -384,10 +478,10 @@ function drawQueue(){
  const pct=tot?Math.floor(got*100/tot):0,el=t0?(Date.now()-t0)/1000:0,left=got&&el>1?(tot-got)/(got/el):0;
  const bad=queue.filter(i=>i.state==='bad'||i.state==='fail').length;
  const sum=live.length?(moving
-  ?`<div class="sum"><div class="l"><b>กำลังส่ง ${Math.min(nd+1,live.length)} จาก ${live.length} ไฟล์</b><span>${pct}%</span></div><span class="pbar"><i style="width:${pct}%"></i></span><div class="l"><span>${size(got)} จาก ${size(tot)}</span><span>${left?secs(left):''}</span></div></div>`
-  :nd?`<div class="sum"><div class="l"><b class="ok">ส่งแล้ว ${nd} ไฟล์</b><span>${size(tot)}</span></div><span class="pbar ok"><i style="width:100%"></i></span></div>`:''):'';
- q.innerHTML=sum+(bad?`<div class="note bad">ส่งไม่ได้ ${bad} ไฟล์ · ดูเหตุผลที่แต่ละไฟล์</div>`:'')+`<div class="list">${queue.map((it,i)=>{
-  const st=it.state==='done'?['ส่งแล้ว · '+size(it.f.size),'ok']:it.state==='bad'||it.state==='fail'?[it.msg||'ส่งไม่สำเร็จ','bad']:it.state==='nogame'?[it.msg+' · แตะเพื่อเลือกเกมเอง','bad']:it.state==='skip'?['ข้ามไฟล์นี้','']:it.state==='send'?[Math.round(it.p||0)+'% · '+size(it.f.size*(it.p||0)/100)+' จาก '+size(it.f.size),'']:[it.msg||('รอส่ง · '+size(it.f.size)),it.msg?'warn':''];
+  ?`<div class="sum"><div class="l"><b>${t('sending',Math.min(nd+1,live.length),live.length+' '+un('files',live.length))}</b><span>${pct}%</span></div><span class="pbar"><i style="width:${pct}%"></i></span><div class="l"><span>${t('of',size(got),size(tot))}</span><span>${left?secs(left):''}</span></div></div>`
+  :nd?`<div class="sum"><div class="l"><b class="ok">${t('sent_n',nd+' '+un('files',nd))}</b><span>${size(tot)}</span></div><span class="pbar ok"><i style="width:100%"></i></span></div>`:''):'';
+ q.innerHTML=sum+(bad?`<div class="note bad">${t('not_sent',bad+' '+un('files',bad))}</div>`:'')+`<div class="list">${queue.map((it,i)=>{
+  const st=it.state==='done'?[t('sent',size(it.f.size)),'ok']:it.state==='bad'||it.state==='fail'?[it.msg||t('send_fail'),'bad']:it.state==='nogame'?[it.msg+' · '+t('tap_pick'),'bad']:it.state==='skip'?[t('skipped'),'']:it.state==='send'?[Math.round(it.p||0)+'% · '+t('of',size(it.f.size*(it.p||0)/100),size(it.f.size)),'']:[it.msg||t('waiting',size(it.f.size)),it.msg?'warn':''];
   const bar=it.state==='done'?'<span class="pbar thin ok"><i style="width:100%"></i></span>':it.state==='send'||it.state==='wait'?`<span class="pbar thin"><i style="width:${it.state==='send'?it.p||0:0}%"></i></span>`:'';
   return `<button class="row" data-i="${i}"><span class="tx"><span class="t1">${esc(it.name)}${it.game&&it.k!=='games'?' → '+esc(base(it.game.n)):''}</span><span class="t2 ${st[1]}">${esc(st[0])}</span>${bar}</span></button>`}).join('')}</div>`;
  q.querySelectorAll('[data-i]').forEach(b=>b.onclick=()=>pickGameFor(queue[+b.dataset.i]));
@@ -395,11 +489,11 @@ function drawQueue(){
 async function pickGameFor(it){
  if(!it||it.state!=='nogame'||busy)return;
  const gs=(await listAll('games',it.c)).filter(x=>!x.part);
- if(!gs.length){tell('ยังไม่มีเกม','เครื่องนี้ยังไม่มีเกมให้เลือก');return}
- const v=await ask('เลือกเกมเอง',it.name+' จะเป็น'+(it.k==='covers'?'ปก':'เซฟ')+'ของเกมไหน','เลือก',`<select>${gs.map((g,i)=>`<option value="${i}">${esc(base(g.n))}</option>`).join('')}</select>`);
+ if(!gs.length){tell(t('no_games'),t('no_games_t'));return}
+ const v=await ask(t('pick_game'),t(it.k==='covers'?'which_cover':'which_save',it.name),t('choose'),`<select>${gs.map((g,i)=>`<option value="${i}">${esc(base(g.n))}</option>`).join('')}</select>`);
  if(v===false)return;
  const g=gs[+v];
- if(!await ask('ใช่เกมนี้ไหม?',it.name+'\n→ '+base(g.n)+'\n\nถ้าเลือกผิดเกม เกมนั้นจะได้'+(it.k==='covers'?'ปก':'เซฟ')+'ผิด','ใช่'))return;
+ if(!await ask(t('this_game'),it.name+'\n→ '+base(g.n)+'\n\n'+t(it.k==='covers'?'wrong_cover':'wrong_save'),t('yes')))return;
  it.game=g;it.state='wait';it.msg='';drawQueue();run();
 }
 function qs(o){return Object.entries(o).filter(([k,v])=>v!==undefined&&v!==null).map(([k,v])=>k+'='+encodeURIComponent(v)).join('&')}
@@ -420,7 +514,7 @@ function put(url,body,onp){
   x.send(body);
  });
 }
-const why=j=>j.error==='type'?'เครื่องนี้เปิดไฟล์นี้ไม่ได้':j.error==='png'?'รูปนี้เปิดไม่ได้':j.error==='nostates'?'เล่นเกมนี้บนเครื่องสักครั้งก่อน แล้วค่อยส่งสเตต':String(j.error||'').startsWith('space')?'ที่ในเมมไม่พอ':j.error==='game'?'ไม่มีเกมนี้ในเครื่อง':j._status===0?'การเชื่อมต่อหลุด ลองใหม่':'ส่งไม่สำเร็จ';
+const why=j=>j.error==='type'?t('e_type'):j.error==='png'?t('e_png'):j.error==='nostates'?t('e_nostates'):String(j.error||'').startsWith('space')?t('no_space'):j.error==='game'?t('e_game'):j._status===0?t('e_net'):t('send_fail');
 let running=false;
 async function run(){
  if(running)return;running=true;
@@ -434,9 +528,9 @@ async function run(){
   else if(!j.ok){it.state='bad';it.msg=why(j)}
  }
  if(repl.length){
-  const what=repl[0].k==='saves'?'เซฟ':repl[0].k==='covers'?'ปก':repl[0].k==='bios'?'BIOS':'ไฟล์';
-  const extra=repl[0].k==='saves'?'\n\nของเดิมจะถูกเก็บสำรองไว้ในเครื่อง ไม่หาย':'\n\nของเดิมจะถูกแทนที่ เอาคืนไม่ได้';
-  const ok=await ask('แทน'+what+'เดิม '+repl.length+' ไฟล์?',repl.map(i=>'• '+(i.game?base(i.game.n):i.name)).join('\n')+extra,'แทนที่');
+  const what=repl[0].k==='saves'?'rep_saves':repl[0].k==='covers'?'rep_covers':repl[0].k==='bios'?'rep_bios':'rep_files';
+  const extra='\n\n'+t(repl[0].k==='saves'?'rep_kept':'rep_gone');
+  const ok=await ask(t(what,repl.length+' '+un('files',repl.length)),repl.map(i=>'• '+(i.game?base(i.game.n):i.name)).join('\n')+extra,t('replace'));
   repl.forEach(i=>{if(ok)i.replace=1;else{i.state='skip'}});
  }
  drawQueue();
@@ -447,7 +541,7 @@ async function run(){
   if(!it.asked){running=false;busy--;return run()}
   it.state='send';it.p=0;it.sent=1;drawQueue();
   let body=it.f;
-  if(it.k==='covers'){try{body=await toPng(it.f)}catch(e){it.state='bad';it.msg='รูปนี้เปิดไม่ได้';drawQueue();continue}}
+  if(it.k==='covers'){try{body=await toPng(it.f)}catch(e){it.state='bad';it.msg=t('e_png');drawQueue();continue}}
   const j=await put('/api/up?'+qs({k:it.k,c:folderFor(it),n:it.k==='covers'?'cover.png':it.name,g:it.game&&it.game.n,x:it.replace?1:0}),body,p=>{it.p=p;drawQueue()});
   if(j.ok)it.state='done';
   else if(j._status===409){it.state='skip'}
@@ -458,7 +552,7 @@ async function run(){
  await loadInfo().catch(()=>{});showFree();
  if(main._relist&&page&&queue.some(i=>i.state==='done'))main._relist();
 }
-window.addEventListener('beforeunload',e=>{if(busy){e.preventDefault();e.returnValue='ยังส่งไม่เสร็จ ถ้าออกตอนนี้ ไฟล์ที่ยังไม่ครบจะถูกลบ'}});
+window.addEventListener('beforeunload',e=>{if(busy){e.preventDefault();e.returnValue=t('unload')}});
 
 // drag and drop (a PC): the files, and the files inside a dropped folder
 const hasFiles=e=>e.dataTransfer&&[...e.dataTransfer.types].includes('Files');
@@ -466,7 +560,7 @@ let dragN=0;
 function showDrop(on,e){
  const d=$('#drop');d.hidden=!on;if(!on)return;
  const K=page&&KINDS[page.k],n=e&&e.dataTransfer&&e.dataTransfer.items?e.dataTransfer.items.length:0;
- d.innerHTML=K&&K.up?`${svg('up','')}<b>วางไฟล์ที่นี่</b><span>ส่งเข้า ${esc(whereName(page.k,page.c))}${n?' · '+n+' ไฟล์':''}</span>`:`${svg('up','')}<b>เลือกที่จะส่งก่อน</b><span>เปิดหน้าของไฟล์ชนิดนั้นก่อน เช่น เกม › เครื่องที่จะส่งเข้า</span>`;
+ d.innerHTML=K&&K.up?`${svg('up','')}<b>${esc(t('drop_here'))}</b><span>${esc(t('send_into',whereName(page.k,page.c)))}${n?' · '+n+' '+un('files',n):''}</span>`:`${svg('up','')}<b>${esc(t('drop_where'))}</b><span>${esc(t('drop_how'))}</span>`;
 }
 async function dropped(dt){
  const entries=[...dt.items].filter(i=>i.kind==='file').map(i=>i.webkitGetAsEntry&&i.webkitGetAsEntry()).filter(Boolean);
@@ -495,12 +589,12 @@ const CHUNK=60,SEARCH_AT=20;
 const SAVE_STRIP=/\.(state\.auto|state\.\d|state\d?|st\d|srm|sav|dsv|rtc)$/i;
 const isState=n=>/\.(state|st\d)/i.test(n)&&!/\.(srm|sav|dsv|rtc)$/i.test(n);
 const dkey=d=>d.getFullYear()+'-'+d.getMonth()+'-'+d.getDate();
-function dayName(t){
- const d=new Date(t*1000),n=new Date(),y=new Date();y.setDate(n.getDate()-1);
- if(dkey(d)===dkey(n))return 'วันนี้';if(dkey(d)===dkey(y))return 'เมื่อวาน';
- return d.toLocaleDateString('th-TH',d.getFullYear()===n.getFullYear()?{day:'numeric',month:'short'}:{day:'numeric',month:'short',year:'numeric'});
+function dayName(ts){
+ const d=new Date(ts*1000),n=new Date(),y=new Date();y.setDate(n.getDate()-1);
+ if(dkey(d)===dkey(n))return t('today');if(dkey(d)===dkey(y))return t('yesterday');
+ return d.toLocaleDateString(LOC,d.getFullYear()===n.getFullYear()?{day:'numeric',month:'short'}:{day:'numeric',month:'short',year:'numeric'});
 }
-const hm=t=>new Date(t*1000).toLocaleTimeString('th-TH',{hour:'2-digit',minute:'2-digit'});
+const hm=ts=>new Date(ts*1000).toLocaleTimeString(LOC,{hour:'2-digit',minute:'2-digit'});
 const dur=s=>{s=Math.round(s);const h=Math.floor(s/3600),m=Math.floor(s/60)%60,x=String(s%60).padStart(2,'0');return h?h+':'+String(m).padStart(2,'0')+':'+x:m+':'+x};
 const coverUrl=x=>`/api/cover?r=${encodeURIComponent(x.r)}&t=${x.ct||0}`;
 async function itemsOf(k,c){return c?await listAll(k,c):((await api('/api/list?'+qs({k}))).items||[])}
@@ -512,7 +606,7 @@ function rowsOf(k,items,saves){ // {t1,t2,refs,size, thumb|tag|v|shot, g (group)
    const b=base(x.n),dl=[x.r];let sz=x.s;
    if(/^(cue|m3u|gdi)$/.test(ext(x.n)))parts.forEach(p=>{if(norm(p.n).startsWith(norm(b))){sz+=p.s;dl.push(p.r)}});
    const ss=[...(sv[norm(b)]||[]),...(norm(x.n)!==norm(b)?sv[norm(x.n)]||[]:[])],nt=ss.filter(s=>isState(s.n)).length,ns=ss.length-nt;
-   return {t1:b,t2:[size(sz),ns?'เซฟ '+ns:'',nt?'สเตต '+nt:'',x.cover?'':'ยังไม่มีปก'].filter(Boolean).join(' · '),refs:[x.r],dl,size:sz,thumb:x.cover?coverUrl(x):'',tag:x.tag,x,cr:x.cr,cs:x.cs||0,saveRefs:ss.map(s=>s.r),saveSize:ss.reduce((a,s)=>a+s.s,0)};
+   return {t1:b,t2:[size(sz),ns?t('saves_n',ns):'',nt?t('states_n',nt):'',x.cover?'':t('no_cover')].filter(Boolean).join(' · '),refs:[x.r],dl,size:sz,thumb:x.cover?coverUrl(x):'',tag:x.tag,x,cr:x.cr,cs:x.cs||0,saveRefs:ss.map(s=>s.r),saveSize:ss.reduce((a,s)=>a+s.s,0)};
   }).sort((a,b)=>a.t1.localeCompare(b.t1));
  }
  if(k==='saves'){
@@ -521,13 +615,13 @@ function rowsOf(k,items,saves){ // {t1,t2,refs,size, thumb|tag|v|shot, g (group)
    const b=s.n.replace(SAVE_STRIP,''),key=norm(b);(by[key]=by[key]||{name:b,saves:0,states:0,refs:[],size:0});
    isState(s.n)?by[key].states++:by[key].saves++;by[key].refs.push(s.r);by[key].size+=s.s;
   }
-  return Object.values(by).sort((a,b)=>a.name.localeCompare(b.name)).map(g=>({t1:g.name,t2:[g.saves?'เซฟ':'',g.states?'สเตต '+g.states+' ไฟล์':''].filter(Boolean).join(' + ')+' · '+size(g.size),refs:g.refs,size:g.size}));
+  return Object.values(by).sort((a,b)=>a.name.localeCompare(b.name)).map(g=>({t1:g.name,t2:[g.saves?t('save'):'',g.states?t('states_f',g.states+' '+un('files',g.states)):''].filter(Boolean).join(' + ')+' · '+size(g.size),refs:g.refs,size:g.size}));
  }
- if(k==='covers')return items.filter(x=>x.cover&&!x.part&&x.cr).map(x=>({t1:x.cr.split('/').pop(),t2:'ปกของ '+base(x.n)+' · '+size(x.cs||0),refs:[x.cr],size:x.cs||0,thumb:coverUrl(x),x})).sort((a,b)=>a.t1.localeCompare(b.t1));
+ if(k==='covers')return items.filter(x=>x.cover&&!x.part&&x.cr).map(x=>({t1:x.cr.split('/').pop(),t2:t('cover_of',base(x.n))+' · '+size(x.cs||0),refs:[x.cr],size:x.cs||0,thumb:coverUrl(x),x})).sort((a,b)=>a.t1.localeCompare(b.t1));
  if(k==='shots')return items.map(x=>({t1:x.n,t2:size(x.s),refs:[x.r],size:x.s,shot:x.r,t:x.t})).sort((a,b)=>b.t-a.t).map(r=>(r.g=dayName(r.t),r));
  if(k==='videos'){
   const rec=items.filter(x=>x.r.includes('/Recordings/')).sort((a,b)=>b.t-a.t),rest=items.filter(x=>!x.r.includes('/Recordings/')).sort((a,b)=>a.n.localeCompare(b.n));
-  return [...rec.map(x=>({x,t1:base(x.n),t2:size(x.s)+' · '+dayName(x.t),g:'คลิปที่อัดไว้'})),...rest.map(x=>({x,t1:x.n,t2:size(x.s),g:'วิดีโอ'}))].map(r=>Object.assign(r,{refs:[r.x.r],size:r.x.s,v:r.x.r}));
+  return [...rec.map(x=>({x,t1:base(x.n),t2:size(x.s)+' · '+dayName(x.t),g:t('recordings')})),...rest.map(x=>({x,t1:x.n,t2:size(x.s),g:t('videos')}))].map(r=>Object.assign(r,{refs:[r.x.r],size:r.x.s,v:r.x.r}));
  }
  return items.map(x=>({t1:x.n,t2:size(x.s),refs:[x.r],size:x.s})).sort((a,b)=>a.t1.localeCompare(b.t1));
 }
@@ -546,17 +640,17 @@ function leadOf(k,r){
  return svg(k);
 }
 const tick=on=>on?svg('check',''):'';
-function lrow(L,i){const r=L.rows[i],on=L.sel.has(i);return `<div class="row${on?' on':''}" data-i="${i}" tabindex="0" role="checkbox" aria-checked="${on}"><span class="box">${tick(on)}</span>${leadOf(L.k,r)}<span class="tx"><span class="t1">${hl(r.t1,L.q)}</span><span class="t2">${esc(r.t2||' ')}</span></span><button class="more" data-mi="${i}" aria-label="คำสั่งของ ${esc(r.t1)}">${MORE}</button></div>`}
-function lshot(L,i){const r=L.rows[i],on=L.sel.has(i);return `<div class="shot${on?' on':''}" data-i="${i}"><img loading="lazy" src="/api/view?r=${encodeURIComponent(r.shot)}" alt=""><button class="ck" data-ck="${i}" aria-label="เลือก"><span>${tick(on)}</span></button></div>`}
+function lrow(L,i){const r=L.rows[i],on=L.sel.has(i);return `<div class="row${on?' on':''}" data-i="${i}" tabindex="0" role="checkbox" aria-checked="${on}"><span class="box">${tick(on)}</span>${leadOf(L.k,r)}<span class="tx"><span class="t1">${hl(r.t1,L.q)}</span><span class="t2">${esc(r.t2||' ')}</span></span><button class="more" data-mi="${i}" aria-label="${esc(t('actions_of',r.t1))}">${MORE}</button></div>`}
+function lshot(L,i){const r=L.rows[i],on=L.sel.has(i);return `<div class="shot${on?' on':''}" data-i="${i}"><img loading="lazy" src="/api/view?r=${encodeURIComponent(r.shot)}" alt=""><button class="ck" data-ck="${i}" aria-label="${esc(t('select'))}"><span>${tick(on)}</span></button></div>`}
 
 async function mountList(box,k,c,foot){
- const u=KINDS[k].unit,K=KINDS[k],h=pageHash;
+ const K=KINDS[k],h=pageHash;
  let rows;try{rows=await rowsFor(k,c)}catch(e){return}
  if(!box.isConnected||pageHash!==h)return;
  const L={k,c,rows,sel:new Set(),q:main._qh===h?main._q||'':'',grid:k==='shots',games:page&&page.games};
  main._qh=h;main._q=L.q;main._L=L;
- const none=`<div class="empty">ยังไม่มี${K.name}${c?'ของ '+esc(c.name):''}ในเครื่อง</div>`;
- box.innerHTML=(L.grid&&rows.length?'<p class="sub">แตะภาพเพื่อดูใหญ่ · แตะวงกลมเพื่อเลือก</p>':'')+(rows.length?`<div class="srch" hidden>${svg('search','')}<input type="text" enterkeyhint="search" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="ค้นหา${u}" aria-label="ค้นหา"><button class="clr" aria-label="ล้างคำค้น" hidden>×</button></div><p class="grp cnt"></p><div class="lv"></div>`:none);
+ const none=`<div class="empty">${c?t('none_c',esc(lc(K.name)),esc(c.name)):t('none',esc(lc(K.name)))}</div>`;
+ box.innerHTML=(L.grid&&rows.length?'<p class="sub">'+esc(t('shots_how'))+'</p>':'')+(rows.length?`<div class="srch" hidden>${svg('search','')}<input type="text" enterkeyhint="search" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="${esc(t('search_u',un(k,2)))}" aria-label="${esc(t('search'))}"><button class="clr" aria-label="${esc(t('clear_q'))}" hidden>×</button></div><p class="grp cnt"></p><div class="lv"></div>`:none);
  const lv=box.querySelector('.lv'),srch=box.querySelector('.srch'),inp=srch&&srch.querySelector('input'),clr=srch&&srch.querySelector('.clr'),cnt=box.querySelector('.cnt');
  let vis=[],shown=0,cur=null;
  const total=rows.reduce((a,r)=>a+r.size,0);
@@ -568,7 +662,7 @@ async function mountList(box,k,c,foot){
   const flush=()=>{if(html){into.insertAdjacentHTML('beforeend',html);html=''}};
   for(;shown<end;shown++){
    const i=vis[shown],r=rows[i];
-   if(r.g!==cur.g){flush();cur.g=r.g;lv.insertAdjacentHTML('beforeend',`<p class="grp">${esc(r.g)}${L.q.trim()?'':' · '+gcount[r.g]+' '+u}</p><div class="${L.grid?'grid':'list'}"></div>`);into=cur.el=lv.lastElementChild}
+   if(r.g!==cur.g){flush();cur.g=r.g;lv.insertAdjacentHTML('beforeend',`<p class="grp">${esc(r.g)}${L.q.trim()?'':' · '+gcount[r.g]+' '+un(k,gcount[r.g])}</p><div class="${L.grid?'grid':'list'}"></div>`);into=cur.el=lv.lastElementChild}
    html+=L.grid?lshot(L,i):lrow(L,i);
   }
   flush();near();
@@ -586,7 +680,7 @@ async function mountList(box,k,c,foot){
   vis=rows.map((r,i)=>i).filter(i=>!q||rows[i].t1.toLowerCase().includes(q));
   shown=0;
   if(srch){srch.hidden=rows.length<=SEARCH_AT;clr.hidden=!L.q;if(inp.value!==L.q)inp.value=L.q}
-  cnt.textContent=q?(vis.length?'เจอ '+num(vis.length)+' จาก '+num(rows.length)+' '+u:'ไม่เจอ'+u+'ที่มีคำว่า "'+L.q.trim()+'"'):num(rows.length)+' '+u+(total?' · '+size(total):'');
+  cnt.textContent=q?(vis.length?t('found',num(vis.length),num(rows.length)+' '+un(k,rows.length)):t('not_found',un(k,2),L.q.trim())):num(rows.length)+' '+un(k,rows.length)+(total?' · '+size(total):'');
   lv.innerHTML='<div></div>';
   cur={g:undefined,el:lv.firstElementChild};cur.el.className=L.grid?'grid':'list';
   if(!vis.length)lv.innerHTML='';
@@ -597,20 +691,20 @@ async function mountList(box,k,c,foot){
   const n=L.sel.size;
   if(!n){if(main._selPushed){main._selPushed=false;history.back()}head(...main._head);return}
   if(!main._selPushed){main._selPushed=true;history.pushState({wtsel:1},'')}
-  const b=$('#back');b.hidden=false;b.textContent='✕';b.className='back x';b.setAttribute('aria-label','ยกเลิกที่เลือก');b.onclick=()=>clear();
-  $('#title').textContent='เลือก '+num(n)+' '+u;
-  $('#free').innerHTML=`<button class="selall">${allOn()?'ไม่เลือกเลย':'เลือกทั้งหมด'}</button>`;
+  const b=$('#back');b.hidden=false;b.textContent='✕';b.className='back x';b.setAttribute('aria-label',t('unselect'));b.onclick=()=>clear();
+  $('#title').textContent=t('selected',num(n)+' '+un(k,n));
+  $('#free').innerHTML=`<button class="selall">${allOn()?t('sel_none'):t('sel_all')}</button>`;
   $('#free').firstChild.onclick=()=>{const on=allOn();vis.forEach(i=>on?L.sel.delete(i):L.sel.add(i));vis.slice(0,shown).forEach(setTick);changed()};
  };
  const drawFoot=()=>{
   const n=L.sel.size,tot=[...L.sel].reduce((a,i)=>a+rows[i].size,0);
   if(!n){
-   const how=rows.length?(L.grid?'แตะวงกลมเพื่อเลือก ดาวน์โหลดหรือลบ':'แตะเพื่อเลือก ดาวน์โหลดหรือลบ · ⋯ คำสั่งของแต่ละอัน'):'';
-   foot.innerHTML=(K.up?`<button class="btn" data-pick>${svg('up','')}${esc(K.up)}</button>`:'')+((how||(K.up&&fine))?`<p class="hint">${[how,K.up&&fine?'ลากไฟล์มาวางก็ได้':''].filter(Boolean).join(' · ')}</p>`:'');
+   const how=rows.length?(L.grid?t('how_grid'):t('how_list')):'';
+   foot.innerHTML=(K.up?`<button class="btn" data-pick>${svg('up','')}${esc(K.up)}</button>`:'')+((how||(K.up&&fine))?`<p class="hint">${[how,K.up&&fine?t('drag_too'):''].filter(Boolean).join(' · ')}</p>`:'');
    return;
   }
   const files=k==='videos';
-  foot.innerHTML=(files?'':`<div class="seg"><button data-m="zip" class="${mode==='zip'?'sel':''}">zip ไฟล์เดียว</button><button data-m="files" class="${mode==='files'?'sel':''}">ไฟล์แยก</button></div>`)+`<div class="btns"><button class="btn2 bad" data-del>${svg('trash','')}ลบ</button><button class="btn" data-dl>${svg('down','')}ดาวน์โหลด ${num(n)} ${u}${tot?' · '+size(tot):''}</button></div>`;
+  foot.innerHTML=(files?'':`<div class="seg"><button data-m="zip" class="${mode==='zip'?'sel':''}">${t('one_zip')}</button><button data-m="files" class="${mode==='files'?'sel':''}">${t('sep_files')}</button></div>`)+`<div class="btns"><button class="btn2 bad" data-del>${svg('trash','')}${t('del')}</button><button class="btn" data-dl>${svg('down','')}${t('dl_n',num(n)+' '+un(k,n))}${tot?' · '+size(tot):''}</button></div>`;
  };
  const changed=()=>{drawHead();drawFoot()};
  const setTick=i=>{
@@ -665,24 +759,24 @@ window.addEventListener('popstate',e=>{ // the phone's back while ticking: clear
 // ⋯ / long-press / right-click: what can be done with one item
 function openMenu(L,i,view){
  const r=L.rows[i],k=L.k,c=L.c,a=[];
- const dlOne={ic:'down',t:k==='games'?'ดาวน์โหลดเกม':'ดาวน์โหลด',s:r.size?size(r.size):'',fn:()=>download(r.dl||r.refs,(c?c.tag+' ':'')+r.t1,r.refs.length===1&&!(r.dl&&r.dl.length>1))};
+ const dlOne={ic:'down',t:k==='games'?t('dl_game'):t('dl'),s:r.size?size(r.size):'',fn:()=>download(r.dl||r.refs,(c?c.tag+' ':'')+r.t1,r.refs.length===1&&!(r.dl&&r.dl.length>1))};
  if(k==='games'){
-  a.push({ic:'covers',t:r.thumb?'เปลี่ยนปก':'เพิ่มปก',fn:()=>pickFor('covers',c,r.x)},dlOne,0);
-  a.push({ic:'up',t:'ส่งเซฟเข้าเกมนี้',fn:()=>pickFor('saves',c,r.x)});
-  if(r.saveRefs.length)a.push({ic:'saves',t:'ดาวน์โหลดเซฟและสเตต',s:r.saveRefs.length+' ไฟล์',fn:()=>download(r.saveRefs,c.tag+' '+r.t1+' เซฟ')});
+  a.push({ic:'covers',t:r.thumb?t('change_cover'):t('add_cover'),fn:()=>pickFor('covers',c,r.x)},dlOne,0);
+  a.push({ic:'up',t:t('save_in'),fn:()=>pickFor('saves',c,r.x)});
+  if(r.saveRefs.length)a.push({ic:'saves',t:t('dl_saves'),s:r.saveRefs.length+' '+un('files',r.saveRefs.length),fn:()=>download(r.saveRefs,c.tag+' '+r.t1+' '+t('saves_w'))});
   a.push(0);
-  if(r.cr)a.push({bad:1,t:'ลบปก',fn:()=>delRefs(L,'ลบปกของ '+r.t1+'?','• '+r.cr.split('/').pop(),r.cs,[r.cr],'ลบปก 1 เกม','ลบปกแล้ว')});
-  if(r.saveRefs.length)a.push({bad:1,t:'ลบเซฟและสเตต',s:r.saveRefs.length+' ไฟล์',fn:()=>delRefs(L,'ลบเซฟและสเตตของ '+r.t1+'?',r.saveRefs.map(x=>'• '+x.split('/').pop()).join('\n'),r.saveSize,r.saveRefs,'ลบเซฟ 1 เกม','ลบเซฟแล้ว')});
-  a.push({bad:1,t:'ลบเกม',fn:()=>delRows(L,[i])});
+  if(r.cr)a.push({bad:1,t:t('del_cover'),fn:()=>delRefs(L,t('del_cover_q',r.t1),'• '+r.cr.split('/').pop(),r.cs,[r.cr],t('del_cover_l'),t('cover_gone'))});
+  if(r.saveRefs.length)a.push({bad:1,t:t('del_saves'),s:r.saveRefs.length+' '+un('files',r.saveRefs.length),fn:()=>delRefs(L,t('del_saves_q',r.t1),r.saveRefs.map(x=>'• '+x.split('/').pop()).join('\n'),r.saveSize,r.saveRefs,t('del_saves_l'),t('saves_gone'))});
+  a.push({bad:1,t:t('del_game'),fn:()=>delRows(L,[i])});
  }else if(k==='saves'){
-  a.push({...dlOne,s:r.refs.length+' ไฟล์',fn:()=>download(r.refs,(c?c.tag+' ':'')+r.t1+' เซฟ')});
+  a.push({...dlOne,s:r.refs.length+' '+un('files',r.refs.length),fn:()=>download(r.refs,(c?c.tag+' ':'')+r.t1+' '+t('saves_w'))});
   const g=matchGame(r.t1+'.sav',L.games||[]);
-  if(g)a.push({ic:'up',t:'ส่งเซฟใหม่แทน',fn:()=>pickFor('saves',c,g)});
-  a.push(0,{bad:1,t:'ลบ',fn:()=>delRows(L,[i])});
+  if(g)a.push({ic:'up',t:t('new_save'),fn:()=>pickFor('saves',c,g)});
+  a.push(0,{bad:1,t:t('del'),fn:()=>delRows(L,[i])});
  }else{
-  if(k==='shots')a.push({ic:'view',t:'ดูใหญ่',fn:view});
-  if(k==='covers'&&r.x)a.push({ic:'covers',t:'เปลี่ยนปก',fn:()=>pickFor('covers',c,r.x)});
-  a.push(dlOne,0,{bad:1,t:'ลบ',fn:()=>delRows(L,[i])});
+  if(k==='shots')a.push({ic:'view',t:t('view'),fn:view});
+  if(k==='covers'&&r.x)a.push({ic:'covers',t:t('change_cover'),fn:()=>pickFor('covers',c,r.x)});
+  a.push(dlOne,0,{bad:1,t:t('del'),fn:()=>delRows(L,[i])});
  }
  const lead=r.shot?`<img class="thumb" style="width:64px;height:48px" src="/api/view?r=${encodeURIComponent(r.shot)}" alt="">`:leadOf(k,r);
  sheet(`${lead}<div><b>${esc(r.t1)}</b><span>${esc(r.t2||'')}</span></div>`,a);
@@ -765,7 +859,7 @@ function viewer(L,vis,at){
  const v=document.createElement('div');v.className='viewer';
  const draw=()=>{
   const r=L.rows[vis[at]];
-  v.innerHTML=`<header><button class="back x" data-x aria-label="ปิด">✕</button><h1>${esc(r.t1)}</h1></header><div class="vimg"><img src="/api/view?r=${encodeURIComponent(r.shot)}" alt=""></div><div class="cap"><span>${esc(dayName(r.t)+' '+hm(r.t))}</span><span class="px">${size(r.size)}</span></div><p class="cnt">${at+1} / ${vis.length}</p><div class="btns"><button class="btn2 bad" data-vdel>${svg('trash','')}ลบ</button><button class="btn" data-vdl>${svg('down','')}ดาวน์โหลดภาพนี้</button></div>`;
+  v.innerHTML=`<header><button class="back x" data-x aria-label="${esc(t('close'))}">✕</button><h1>${esc(r.t1)}</h1></header><div class="vimg"><img src="/api/view?r=${encodeURIComponent(r.shot)}" alt=""></div><div class="cap"><span>${esc(dayName(r.t)+' '+hm(r.t))}</span><span class="px">${size(r.size)}</span></div><p class="cnt">${at+1} / ${vis.length}</p><div class="btns"><button class="btn2 bad" data-vdel>${svg('trash','')}${t('del')}</button><button class="btn" data-vdl>${svg('down','')}${t('dl_pic')}</button></div>`;
   const im=v.querySelector('img');im.onload=()=>{v.querySelector('.px').textContent=im.naturalWidth+' × '+im.naturalHeight+' · '+size(r.size)};
  };
  const step=d=>{const n=at+d;if(n>=0&&n<vis.length){at=n;draw()}};
@@ -793,7 +887,7 @@ function askDel(title,names,bytes,svBytes,hasCv,hasSv,word){
   const opt=(id,b,d,on)=>`<button class="opt${on?' on':''}" data-o="${id}"><span class="box">${tick(on)}</span><span class="tx"><b>${b}</b><span class="d">${d}</span></span></button>`;
   const draw=()=>{
    const free=bytes+(o.sv?svBytes:0);
-   m.innerHTML=`<div class="dlg" role="dialog" aria-modal="true"><h2>${esc(title)}</h2><p>${esc(names)}\n\nลบแล้วเอาคืนไม่ได้${free?' · ได้ที่ว่างคืน '+size(free):''}</p>${hasCv?opt('cv','ลบปกด้วย','ไม่มีเกมแล้วปกก็ไม่ได้ใช้',o.cv):''}${hasSv?opt('sv','ลบเซฟและสเตตด้วย','ปกติจะเก็บไว้ ถ้าใส่เกมกลับมาเล่นต่อได้เลย',o.sv):''}<div class="two wide"><button class="btn2" data-a="0">ยกเลิก</button><button class="btn badfill" data-a="1">${esc(word+(o.sv?' และเซฟ':''))}</button></div></div>`;
+   m.innerHTML=`<div class="dlg" role="dialog" aria-modal="true"><h2>${esc(title)}</h2><p>${esc(names)}\n\n${esc(t('no_undo'))}${free?esc(t('frees',size(free))):''}</p>${hasCv?opt('cv',esc(t('del_cv')),esc(t('del_cv_d')),o.cv):''}${hasSv?opt('sv',esc(t('del_sv')),esc(t('del_sv_d')),o.sv):''}<div class="two wide"><button class="btn2" data-a="0">${esc(t('cancel'))}</button><button class="btn badfill" data-a="1">${esc(word+(o.sv?t('and_saves'):''))}</button></div></div>`;
   };
   m.onclick=e=>{
    const t=e.target.closest('[data-o]');if(t){o[t.dataset.o]=!o[t.dataset.o];draw();return}
@@ -803,40 +897,40 @@ function askDel(title,names,bytes,svBytes,hasCv,hasSv,word){
   draw();document.body.appendChild(m);
  });
 }
-const WHY={gone:'ไม่มีไฟล์นี้แล้ว',perm:'เครื่องไม่ยอมให้ลบ',busy:'ไฟล์ถูกใช้อยู่',bad:'ลบไฟล์นี้ไม่ได้'};
+const WHY={gone:t('w_gone'),perm:t('w_perm'),busy:t('w_busy'),bad:t('w_bad')};
 async function postDel(refs,cv,label){
  const body=new URLSearchParams();refs.forEach(r=>body.append('f',r));if(cv)body.append('cv','1');body.append('l',label);
  const j=await api('/api/del',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:body.toString()});
- if(!j.ok){tell('ลบไม่สำเร็จ','การเชื่อมต่อหลุด ลองใหม่');return null}
+ if(!j.ok){tell(t('del_fail'),t('e_net'));return null}
  if(info&&j.free!==undefined)info.free=j.free;
  return j;
 }
 function afterDel(j,okText){
  const bad=j.failed||[];
  if(okText)toast(okText);
- if(bad.length)tell('ลบไม่ได้ '+bad.length+' ไฟล์',bad.map(f=>'• '+f.n+' · '+(WHY[f.e]||WHY.bad)).join('\n'));
+ if(bad.length)tell(t('cant_del',bad.length+' '+un('files',bad.length)),bad.map(f=>'• '+f.n+' · '+(WHY[f.e]||WHY.bad)).join('\n'));
  if(main._L&&main._L.sel.size)main._L.clear();
  if(main._relist)main._relist();
  showFree();
 }
 async function delRows(L,idx,one){
  if(!idx.length)return false;
- const {k,rows}=L,u=KINDS[k].unit,n=idx.length,rs=idx.map(i=>rows[i]);
- const names=rs.slice(0,8).map(r=>'• '+r.t1).join('\n')+(n>8?'\n• และอีก '+num(n-8)+' '+u:'');
+ const {k,rows}=L,n=idx.length,rs=idx.map(i=>rows[i]);
+ const names=rs.slice(0,8).map(r=>'• '+r.t1).join('\n')+(n>8?'\n'+t('and_more',num(n-8)+' '+un(k,n-8)):'');
  const bytes=rs.reduce((a,r)=>a+r.size,0),svBytes=rs.reduce((a,r)=>a+(r.saveSize||0),0);
  const hasCv=k==='games'&&rs.some(r=>r.thumb),hasSv=k==='games'&&rs.some(r=>r.saveRefs&&r.saveRefs.length);
- const what=k==='saves'?'เซฟของ '+n+' เกม':k==='covers'?'ปก '+n+' เกม':' '+num(n)+' '+u;
- const a=await askDel(one&&k==='shots'?'ลบภาพนี้?':'ลบ'+what+'?',names,bytes,svBytes,hasCv,hasSv,'ลบ'+(one&&k==='shots'?'ภาพนี้':what));
+ const whatOf=m=>t(k==='saves'?'what_saves':k==='covers'?'what_covers':'what',k==='saves'||k==='covers'?m+' '+un('games',m):num(m)+' '+un(k,m)),what=whatOf(n);
+ const a=await askDel(one&&k==='shots'?t('del_pic_q'):t('del_q',what),names,bytes,svBytes,hasCv,hasSv,one&&k==='shots'?t('del_pic'):t('del_w',what));
  if(!a)return false;
- const j=await postDel(rs.flatMap(r=>r.refs).concat(a.sv?rs.flatMap(r=>r.saveRefs||[]):[]),a.cv,'ลบ'+what+(a.sv?' และเซฟ':''));
+ const j=await postDel(rs.flatMap(r=>r.refs).concat(a.sv?rs.flatMap(r=>r.saveRefs||[]):[]),a.cv,t('del_w',what)+(a.sv?t('and_saves'):''));
  if(!j)return false;
  const bad=new Set((j.failed||[]).map(f=>f.n));
  const okRows=rs.filter(r=>!r.refs.some(x=>bad.has(x.split('/').pop()))).length;
- afterDel(j,okRows?'ลบแล้ว '+(k==='saves'?'เซฟของ '+okRows+' เกม':k==='covers'?'ปก '+okRows+' เกม':num(okRows)+' '+u):'');
+ afterDel(j,okRows?t('deleted',whatOf(okRows).trim()):'');
  return true;
 }
 async function delRefs(L,title,names,bytes,refs,label,okText){ // one game's cover or saves, from its ⋯
- const a=await askDel(title,names,bytes,0,false,false,'ลบ');
+ const a=await askDel(title,names,bytes,0,false,false,t('del'));
  if(!a)return;
  const j=await postDel(refs,false,label);
  if(j)afterDel(j,j.n?okText:'');
@@ -853,7 +947,7 @@ function download(refs,label,files){
  }else{
   refs.forEach((r,i)=>setTimeout(()=>{const a=document.createElement('a');a.href='/api/dl?r='+encodeURIComponent(r);a.download='';document.body.appendChild(a);a.click();a.remove()},i*800));
  }
- tell('กำลังดาวน์โหลด','ดูไฟล์ได้ที่ที่เก็บไฟล์ดาวน์โหลดของเบราว์เซอร์');
+ tell(t('downloading'),t('dl_where'));
 }
 
 // ---------- routes: #<kind>[/<console>] ----------
@@ -873,7 +967,7 @@ window.addEventListener('hashchange',async()=>{
  if(comingBack){comingBack=false;return}
  if(busy&&location.hash!==lastHash){ // leaving the page that is sending
   const to=location.hash;comingBack=true;location.hash=lastHash; // stay until the answer
-  if(!(await ask('ยังส่งไม่เสร็จ','ถ้าออกจากหน้านี้ตอนนี้ ไฟล์ที่ยังส่งไม่ครบจะถูกลบ','ออก')))return;
+  if(!(await ask(t('still_sending'),t('leave_t'),t('leave'))))return;
   queue.forEach(i=>{if(i.state==='wait')i.state='skip'});if(curX)curX.abort();
   busy=0;comingBack=false;location.hash=to;return;
  }
