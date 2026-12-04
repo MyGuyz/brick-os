@@ -20,6 +20,7 @@
 #include "ui_listview.h"
 #include "ui_loadingoverlay.h"
 #include "ui_toast.h"
+#include "i18n.h"
 
 // Module states
 typedef enum {
@@ -209,7 +210,7 @@ ModuleExitReason IPTVModule_run(SDL_Surface* screen) {
 				} else if (confirm_action_type == 1) {
 					// Remove from curated browse
 					IPTV_removeUserChannelByUrl(confirm_channel_url);
-					snprintf(curated_toast_message, sizeof(curated_toast_message), "Removed: %s", confirm_channel_name);
+					snprintf(curated_toast_message, sizeof(curated_toast_message), I18N_text("Removed: %s"), confirm_channel_name);
 					curated_toast_time = SDL_GetTicks();
 				}
 				show_confirm = false;
@@ -397,7 +398,7 @@ ModuleExitReason IPTVModule_run(SDL_Surface* screen) {
 						// channel was added.
 						curated_toast_message[0] = '\0';
 					} else {
-						snprintf(curated_toast_message, sizeof(curated_toast_message), "Maximum %d channels reached", IPTV_MAX_USER_CHANNELS);
+						snprintf(curated_toast_message, sizeof(curated_toast_message), I18N_text("Maximum %d channels reached"), IPTV_MAX_USER_CHANNELS);
 						curated_toast_time = SDL_GetTicks();
 					}
 				}

@@ -161,7 +161,7 @@ static bool wifi_run_connect(const WifiNetworkInfo* info, const char* password, 
 	wifi_connect_ctx.result = WIFI_CONNECT_ERROR;
 
 	char title[SSID_MAX + 32];
-	snprintf(title, sizeof(title), "Connecting to %s...", info->ssid);
+	snprintf(title, sizeof(title), I18N_text("Connecting to %s..."), info->ssid);
 	settings_run_async(wifi_screen, title, wifi_connect_thread, NULL,
 					   &wifi_connect_ctx.done, &wifi_connect_ctx.busy);
 	if (!wifi_connect_ctx.done)
@@ -198,7 +198,7 @@ static void wifi_action_connect(void) {
 			break;
 
 		if (result != WIFI_CONNECT_WRONG_KEY) {
-			snprintf(msg, sizeof(msg), "Could not join \"%s\". Check that the network is in range and try again.", info.ssid);
+			snprintf(msg, sizeof(msg), I18N_text("Could not join \"%s\". Check that the network is in range and try again."), info.ssid);
 			UI_confirmModalHints(wifi_screen, "Connection failed", msg,
 								 (char*[]){"A", "OK", NULL}, NULL, false, true);
 			break;
@@ -207,7 +207,7 @@ static void wifi_action_connect(void) {
 		// The supplicant rejected the key: offer to type it again. This is also
 		// the way out of a saved profile whose password has changed, without
 		// having to Forget the network first.
-		snprintf(msg, sizeof(msg), "Could not join \"%s\". Check the password and try again.", info.ssid);
+		snprintf(msg, sizeof(msg), I18N_text("Could not join \"%s\". Check the password and try again."), info.ssid);
 		if (!UI_confirmModalHints(wifi_screen, "Incorrect password", msg,
 								  (char*[]){"B", "BACK", "A", "RETRY", NULL}, NULL, false, true))
 			break;

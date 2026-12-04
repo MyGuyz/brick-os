@@ -770,7 +770,7 @@ static void do_install(SDL_Surface* screen, ReleaseInfo* release) {
 		if (progress_pct > 0)
 			snprintf(dl_status, sizeof(dl_status), "%s (%d%%)", release->tag_name, progress_pct);
 		else
-			snprintf(dl_status, sizeof(dl_status), "%s - Connecting...", release->tag_name);
+			snprintf(dl_status, sizeof(dl_status), I18N_text("%s - Connecting..."), release->tag_name);
 
 		char speed_str[32] = "";
 		char eta_str[32] = "";

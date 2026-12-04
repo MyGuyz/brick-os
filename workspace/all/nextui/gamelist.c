@@ -59,6 +59,7 @@
 #include "recents.h"
 #include "search.h"
 #include "types.h"
+#include "i18n.h"
 
 #include <dirent.h>
 #include <msettings.h>
@@ -995,7 +996,7 @@ static bool doRenameCollection(Entry* entry, int root_sel) {
 static void doDeleteCollection(Entry* entry, int root_sel) {
 	int sel = top->selected;
 	char title[MAX_PATH + 16];
-	snprintf(title, sizeof(title), "Delete '%s'?", entry->name);
+	snprintf(title, sizeof(title), I18N_text("Delete '%s'?"), entry->name);
 	if (!UI_confirmModalHints(screen, title, "The games stay in your library.",
 							  (char*[]){"B", "CANCEL", "A", "DELETE", NULL}, NULL, true, false))
 		return;
@@ -1897,7 +1898,7 @@ static void romItems(Entry* entry, ContextMenuItem* items, int* idx) {
 	// not Resume on Home (its A already resumes).
 	if (!CFG_getButtonHints()) {
 		if (!Home_active() && resume.can_resume) { // the selected row's, as the X handler reads it
-			snprintf(label, sizeof(label), "Resume (%s)", PAD_buttonLabel("X"));
+			snprintf(label, sizeof(label), I18N_text("Resume (%s)"), PAD_buttonLabel("X"));
 			addItem(items, idx, label, 39);
 		}
 	}

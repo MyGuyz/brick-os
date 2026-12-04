@@ -66,6 +66,7 @@
 #include "wiz_modes.h"
 #include "wiz_proto.h"
 #include "wizard.h"
+#include "i18n.h"
 
 #define WIZ_NET_SYNC_MAX_FILES 32
 
@@ -225,12 +226,12 @@ static void wiz_net_short_title(const char* in, char* out, size_t out_size) {
 static int wiz_client_confirm_other_game(const char* host_game, const char* own_game) {
 	char host_short[WIZ_NET_PROMPT_TITLE_MAX + 4];
 	char own_short[WIZ_NET_PROMPT_TITLE_MAX + 4];
-	char message[192];
+	char message[384];
 
 	wiz_net_short_title(host_game, host_short, sizeof(host_short));
 	wiz_net_short_title(own_game, own_short, sizeof(own_short));
 	snprintf(message, sizeof(message),
-			 "The host is running\n%s\n\nYou are running\n%s\n\nJoin anyway?",
+			 I18N_text("The host is running\n%s\n\nYou are running\n%s\n\nJoin anyway?"),
 			 host_short, own_short);
 
 	GFX_clear(wiz_screen);
@@ -575,7 +576,7 @@ static int wiz_host_handshake(const WizArgs* a, WizSession* s, int fd,
 							  const struct sockaddr_in* peer, int player_num,
 							  WizLineReader* reader_out, char* ip_out) {
 	char line[WIZ_NET_LINE_MAX];
-	char status[96];
+	char status[192];
 	char peer_ip[16] = {0};
 	char game[WIZ_NET_TOKEN_MAX];
 	char escaped[WIZ_NET_TOKEN_MAX];
@@ -597,7 +598,7 @@ static int wiz_host_handshake(const WizArgs* a, WizSession* s, int fd,
 	if (!inet_ntop(AF_INET, &peer->sin_addr, peer_ip, sizeof(peer_ip)))
 		return 1;
 
-	snprintf(status, sizeof(status), "Player connected\n%s", peer_ip);
+	snprintf(status, sizeof(status), I18N_text("Player connected\n%s"), peer_ip);
 
 	int rc = wiz_wait_line(reader_out, line, sizeof(line), WIZ_NET_RECV_TIMEOUT_MS, true, status);
 	if (rc == -2)
@@ -629,7 +630,7 @@ static int wiz_host_handshake(const WizArgs* a, WizSession* s, int fd,
 		char core[WIZ_CAPS_MAX];
 		char tag[WIZ_CAPS_MAX];
 		char label[96];
-		char message[192];
+		char message[384];
 
 		WizCaps_coreReason(a->caps, reject, sizeof(reject));
 		wiz_send_line(fd, "REJECT %s", reject);
@@ -639,10 +640,10 @@ static int wiz_host_handshake(const WizArgs* a, WizSession* s, int fd,
 		fprintf(stderr, "netplay: player %d at %s runs core '%s' (%s), we run '%s'; refused\n",
 				player_num, peer_ip, core, tag, a->caps);
 		if (!WizModes_singlePeer(s->mode))
-			snprintf(message, sizeof(message), "A player using\n%s\nwas turned away.", label);
+			snprintf(message, sizeof(message), I18N_text("A player using\n%s\nwas turned away."), label);
 		else
-			snprintf(message, sizeof(message), "The other player is using\n%s.\n\n%s", label,
-					 WIZ_NET_CORE_HINT);
+			snprintf(message, sizeof(message), I18N_text("The other player is using\n%s.\n\n%s"), label,
+					 I18N_text(WIZ_NET_CORE_HINT));
 		wiz_net_notice(message);
 		return 1;
 	}
@@ -712,8 +713,8 @@ int wiz_host_rendezvous(const WizArgs* a, WizSession* s) {
 
 	int listen_fd = NET_createListenSocket(WIZ_TCP_PORT, error_text, sizeof(error_text));
 	if (listen_fd < 0) {
-		char message[192];
-		snprintf(message, sizeof(message), "Could not host.\n\n%s", error_text);
+		char message[384];
+		snprintf(message, sizeof(message), I18N_text("Could not host.\n\n%s"), I18N_text(error_text));
 		wiz_net_error(message);
 		return -1;
 	}
@@ -827,11 +828,11 @@ int wiz_host_rendezvous(const WizArgs* a, WizSession* s) {
 		PWR_update(&dirty, NULL, NULL, NULL);
 
 		if (dirty) {
-			char status[64];
+			char status[192];
 			if (max_players > 2)
 				// +1 for the host, who is player 1: with one joiner the lobby
 				// has 2 players, not 1.
-				snprintf(status, sizeof(status), "Players connected: %d / up to %d",
+				snprintf(status, sizeof(status), I18N_text("Players connected: %d / up to %d"),
 						 njoin + 1, max_players);
 			else
 				snprintf(status, sizeof(status), "%s",
@@ -1176,8 +1177,8 @@ static int wiz_client_session(const WizArgs* a, WizSession* s, int fd, const cha
 	// they wait. The host may sit in a full lobby for a while before pressing
 	// START, so the window here is far wider than a single line's — still
 	// B-cancelable every frame.
-	char waitmsg[48];
-	snprintf(waitmsg, sizeof(waitmsg), "You are Player %d\nWaiting for host to start...", s->player_num);
+	char waitmsg[160];
+	snprintf(waitmsg, sizeof(waitmsg), I18N_text("You are Player %d\nWaiting for host to start..."), s->player_num);
 
 	// Next line is SYNC-READY when the host serves saves, START when it does not.
 	rc = wiz_wait_line(&reader, line, sizeof(line), WIZ_NET_RECV_TIMEOUT_MS * 12, true,
@@ -1316,13 +1317,13 @@ static int wiz_client_known_host(const WizArgs* a, WizSession* s, const char* ho
 	system(cmd);
 
 	for (int attempt = 1; attempt <= WIZ_NET_CONNECT_ATTEMPTS; attempt++) {
-		char status[64];
+		char status[192];
 		int fd = -1;
 
 		if (attempt == 1)
 			snprintf(status, sizeof(status), "Connecting to host...");
 		else
-			snprintf(status, sizeof(status), "Retrying connection... (%d/%d)",
+			snprintf(status, sizeof(status), I18N_text("Retrying connection... (%d/%d)"),
 					 attempt, WIZ_NET_CONNECT_ATTEMPTS);
 
 		int rc = wiz_connect(ip, WIZ_TCP_PORT,
@@ -1360,7 +1361,7 @@ int wiz_client_rendezvous(const WizArgs* a, WizSession* s) {
 	// host that refused us may not be the only one broadcasting.
 	while (1) {
 		char host_ip[16] = {0};
-		char status[64];
+		char status[192];
 		bool any_game = false;
 		int fd = -1;
 
@@ -1368,7 +1369,7 @@ int wiz_client_rendezvous(const WizArgs* a, WizSession* s) {
 		if (rc != 0)
 			return rc;
 
-		snprintf(status, sizeof(status), "Connecting to %s...", host_ip);
+		snprintf(status, sizeof(status), I18N_text("Connecting to %s..."), host_ip);
 
 		rc = wiz_connect(host_ip, WIZ_TCP_PORT, WIZ_NET_CONNECT_TIMEOUT_MS, status, &fd);
 		if (rc == -2)

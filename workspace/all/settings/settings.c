@@ -1382,7 +1382,7 @@ static void show_simple_mode_help(void) {
 			break;
 		GFX_clear(g_screen);
 		UI_renderMenuBar(g_screen, "Settings | Simple Mode");
-		GFX_blitMessage(font.small, help_text, g_screen,
+		GFX_blitMessage(font.small, (char*)I18N_text(help_text), g_screen,
 						&(SDL_Rect){SCALE1(PADDING), 0,
 									g_screen->w - SCALE1(PADDING * 2), g_screen->h});
 		UI_renderButtonHintBar(g_screen, (char*[]){"B", "CLOSE", NULL});

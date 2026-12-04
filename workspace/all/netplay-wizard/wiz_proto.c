@@ -11,6 +11,11 @@
 #include <sys/socket.h>
 #include <sys/types.h>
 
+// Brick OS: the UI language table (common/i18n.c); the host tests link no table, so this weak one passes English.
+__attribute__((weak)) const char* I18N_text(const char* s) {
+	return s;
+}
+
 #include "network_common.h" // NET_MAX_GAME_NAME
 #include "wiz_caps.h"		// WizCaps_reasonLabel
 
@@ -161,14 +166,14 @@ const char* wiz_reject_message(const char* reason) {
 		return "The host could not share\nits saves.";
 	if (strcmp(reason, "core") == 0 || strncmp(reason, "core-", 5) == 0) {
 		// "core-<core>.<tag>" names the host's emulator and folder.
-		static char message[192];
+		static char message[384];
 		char label[96];
 		WizCaps_reasonLabel(reason, label, sizeof(label));
 		if (label[0])
-			snprintf(message, sizeof(message), "The host is using\n%s.\n\n%s", label, WIZ_NET_CORE_HINT);
+			snprintf(message, sizeof(message), I18N_text("The host is using\n%s.\n\n%s"), label, I18N_text(WIZ_NET_CORE_HINT));
 		else
-			snprintf(message, sizeof(message), "The host is using a\ndifferent emulator.\n\n%s",
-					 WIZ_NET_CORE_HINT);
+			snprintf(message, sizeof(message), I18N_text("The host is using a\ndifferent emulator.\n\n%s"),
+					 I18N_text(WIZ_NET_CORE_HINT));
 		return message;
 	}
 	return "The host refused the connection.";

@@ -29,6 +29,7 @@
 #include "ui_message.h"
 #include "wifi_direct.h"
 #include "wizard.h"
+#include "i18n.h"
 
 // Rescan cadence for both pickers, as in minarch's WiFi list.
 #define WIZ_SCAN_INTERVAL_MS 4000
@@ -600,8 +601,8 @@ int wiz_hotspot_join(WizSession* s) {
 		}
 	}
 
-	char connect_msg[64];
-	snprintf(connect_msg, sizeof(connect_msg), "Connecting to %s...",
+	char connect_msg[160];
+	snprintf(connect_msg, sizeof(connect_msg), I18N_text("Connecting to %s..."),
 			 strlen(selected_ssid) > prefix_len ? selected_ssid + prefix_len : "????");
 	wiz_status(connect_msg);
 

@@ -5,6 +5,11 @@
 #include <stdio.h>
 #include <string.h>
 
+// Brick OS: the UI language table (common/i18n.c); the host tests link no table, so this weak one passes English.
+__attribute__((weak)) const char* I18N_text(const char* s) {
+	return s;
+}
+
 bool WizCaps_isValid(const char* token) {
 	if (!token || !token[0])
 		return false;
@@ -126,7 +131,7 @@ void WizCaps_coreLabel(const char* core, const char* tag, char* out, size_t out_
 	if (!out || !out_size)
 		return;
 	if (tag && tag[0])
-		snprintf(out, out_size, "%s (%s folder)", WizCaps_coreName(core), tag);
+		snprintf(out, out_size, I18N_text("%s (%s folder)"), WizCaps_coreName(core), tag);
 	else
 		snprintf(out, out_size, "%s", WizCaps_coreName(core));
 }

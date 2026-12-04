@@ -69,6 +69,7 @@
 #include "wizard.h"
 #include "wiz_sync_util.h"
 #include "sync_rsyncd.h"
+#include "i18n.h"
 
 // posix_spawn's environment. POSIX leaves this one to the caller to declare.
 extern char** environ;
@@ -154,7 +155,7 @@ static void wiz_sync_error(const char* message) {
 // rsync between calls, so there is no frame to be in step with — the same window
 // the host spends inside wiz_wait_line() with B disabled.
 static void wiz_sync_render_progress(int index, int count, int percent) {
-	char message[64];
+	char message[160];
 	int bar_w = wiz_screen->w - SCALE1(PADDING * 8);
 	int bar_h = SCALE1(12);
 	int bar_x = SCALE1(PADDING * 4);
@@ -175,7 +176,7 @@ static void wiz_sync_render_progress(int index, int count, int percent) {
 		percent = 100;
 	fill_w = (bar_w * percent) / 100;
 
-	snprintf(message, sizeof(message), "Copying saves... (%d/%d)", index + 1, count);
+	snprintf(message, sizeof(message), I18N_text("Copying saves... (%d/%d)"), index + 1, count);
 
 	GFX_clear(wiz_screen);
 	// GFX_blitText centres inside dst_rect, so a full-width rect is a centred

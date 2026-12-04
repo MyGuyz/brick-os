@@ -79,7 +79,7 @@ int GameInfo_segments(time_t now, time_t last, int seconds, int unlocked, int to
 		n++;
 		if (full && next && next[0]) {
 			char line[512];
-			snprintf(line, sizeof(line), "Next: %s", next);
+			snprintf(line, sizeof(line), I18N_text("Next: %s"), next);
 			size_t keep = GameInfo_utf8Cut(line, sizeof(out[n].text) - 1);
 			out[n].kind = INFO_SEG_NEXT;
 			memcpy(out[n].text, line, keep);
@@ -94,7 +94,7 @@ void GameInfo_gamesLabel(int n, char* out, size_t size) {
 	if (n < 0)
 		clearText(out, size);
 	else
-		snprintf(out, size, n == 1 ? "%d game" : "%d games", n);
+		snprintf(out, size, I18N_text(n == 1 ? "%d game" : "%d games"), n);
 }
 
 size_t GameInfo_utf8Cut(const char* text, size_t max_bytes) {

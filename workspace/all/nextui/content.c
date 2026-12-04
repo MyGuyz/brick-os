@@ -18,6 +18,7 @@
 #include "entry_cache.h"
 #include "entry_names.h"
 #include "api.h"
+#include "i18n.h"
 
 static bool _simple_mode = false;
 
@@ -343,7 +344,7 @@ Directory* Directory_new(char* path, int selected) {
 		self->entries = Content_searchRoms(search_query);
 		free(self->name);
 		char title[MAX_PATH];
-		snprintf(title, sizeof(title), "Search: %s", search_query); // as nx-mobile's
+		snprintf(title, sizeof(title), I18N_text("Search: %s"), search_query); // as nx-mobile's
 		self->name = strdup(title);
 	} else if (exactMatch(path, ROMS_PATH)) {
 		self->entries = getRoms();
@@ -1421,8 +1422,8 @@ static Array* getCollection(char* path) {
 
 static bool getDiscsCb(const char* disc_path, int index, void* ctx) {
 	Array* entries = (Array*)ctx;
-	char name[16];
-	snprintf(name, sizeof(name), "Disc %i", index + 1);
+	char name[32];
+	snprintf(name, sizeof(name), I18N_text("Disc %i"), index + 1);
 	EntryArray_push(entries, Entry_newNamed(disc_path, ENTRY_ROM, name));
 	return true;
 }

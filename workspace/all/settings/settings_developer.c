@@ -18,6 +18,7 @@
 #include "config.h"
 #include "ui_loadingoverlay.h"
 #include "ssh_desc.h"
+#include "i18n.h"
 
 // ============================================
 // Developer settings page
@@ -270,8 +271,7 @@ static void dev_clean_dotfiles(void) {
 	if (dotclean_count == 0) {
 		snprintf(msg, sizeof(msg), "Nothing to clean up.");
 	} else {
-		snprintf(msg, sizeof(msg), "Deleted %d item%s.",
-				 dotclean_count, dotclean_count == 1 ? "" : "s");
+		snprintf(msg, sizeof(msg), I18N_text(dotclean_count == 1 ? "Deleted %d item." : "Deleted %d items."), dotclean_count);
 	}
 
 	// Show result for ~2 seconds

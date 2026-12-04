@@ -1554,3 +1554,115 @@ Shader 3 Source type	ต้นทางเชดเดอร์ 3
 Shader 3 Texture Type	ชนิดเท็กซ์เจอร์เชดเดอร์ 3
 Shader 3 Scale	ขนาดเชดเดอร์ 3
 Leave %s? (Thai name)	ออกจาก%sไหม
+The host refused the connection.	ห้องไม่รับการเชื่อมต่อ
+The host is running a\ndifferent netplay version.	ห้องใช้ระบบเล่นออนไลน์\nคนละเวอร์ชัน
+The host is running a\ndifferent game.	ห้องเล่น\nเกมอื่นอยู่
+Both devices are hosting.\n\nOne of them must join instead.	ทั้งสองเครื่องสร้างห้องอยู่\n\nให้เครื่องหนึ่งเข้าร่วมแทน
+The host could not share\nits saves.	ห้องแชร์เซฟ\nไม่ได้
+The host is using\n%s.\n\n%s	ห้องใช้\n%s\n\n%s
+The host is using a\ndifferent emulator.\n\n%s	ห้องใช้\nอีมูเลเตอร์ตัวอื่น\n\n%s
+Pick the game from the same\nfolder on both devices.	เลือกเกมจากโฟลเดอร์เดียวกัน\nทั้งสองเครื่อง
+%s (%s folder)	%s (โฟลเดอร์ %s)
+The host is running\n%s\n\nYou are running\n%s\n\nJoin anyway?	ห้องเล่น\n%s\n\nเครื่องนี้เล่น\n%s\n\nเข้าร่วมต่อไหม?
+Netplay | Select Host	เล่นออนไลน์ | เลือกห้อง
+Netplay | Select WiFi Network	เล่นออนไลน์ | เลือก WiFi
+Netplay | Pick Host Code	เล่นออนไลน์ | เลือกรหัสห้อง
+Could not share saves.\n\nPlease try again.	แชร์เซฟไม่ได้\n\nลองใหม่อีกครั้ง
+Could not share saves.	แชร์เซฟไม่ได้
+Sending saves...	กำลังส่งเซฟ...
+Receiving saves...	กำลังรับเซฟ...
+Save transfer failed.\n\nWaiting for another player...	ส่งเซฟไม่สำเร็จ\n\nรอผู้เล่นคนอื่น...
+Save transfer failed.	ส่งเซฟไม่สำเร็จ
+Player connected\n%s	ผู้เล่นเชื่อมต่อแล้ว\n%s
+A player using\n%s\nwas turned away.	ผู้เล่นที่ใช้\n%s\nเข้าห้องไม่ได้
+The other player is using\n%s.\n\n%s	ผู้เล่นอีกคนใช้\n%s\n\n%s
+Could not host.\n\n%s	สร้างห้องไม่ได้\n\n%s
+Connected by USB cable	เชื่อมต่อด้วยสาย USB
+Select this code on the other device	เลือกรหัสนี้บนอีกเครื่อง
+Players connected: %d / up to %d	ผู้เล่นในห้อง: %d / สูงสุด %d
+Could not listen for hosts.\n\nPlease try again.	หาห้องไม่ได้\n\nลองใหม่อีกครั้ง
+No host found.\n\nMake sure the host has\nstarted hosting first.	ไม่พบห้อง\n\nให้อีกเครื่อง\nสร้างห้องก่อน
+The host offered more saves\nthan expected.	ห้องส่งเซฟมา\nมากเกินไป
+The host stopped responding.	ห้องไม่ตอบสนอง
+Unexpected reply from the host.	ห้องตอบกลับมาผิดรูปแบบ
+The host offered an\nunexpected file.	ห้องส่งไฟล์\nที่ไม่รู้จักมา
+Could not copy the host's saves.	คัดลอกเซฟจากห้องไม่ได้
+Connection failed.\n\nPlease try again.	เชื่อมต่อไม่สำเร็จ\n\nลองใหม่อีกครั้ง
+The host did not answer.\n\nPlease try again.	ห้องไม่ตอบ\n\nลองใหม่อีกครั้ง
+That device is not waiting\nfor a netplay player.	เครื่องนั้น\nไม่ได้รอผู้เล่นอยู่
+You are Player %d\nWaiting for host to start...	คุณคือผู้เล่น %d\nรอห้องเริ่มเกม...
+Connection lost.\n\nPlease try again.	การเชื่อมต่อหลุด\n\nลองใหม่อีกครั้ง
+Could not reach the host.\n\nInvalid host address.	ติดต่อห้องไม่ได้\n\nที่อยู่ห้องไม่ถูกต้อง
+Retrying connection... (%d/%d)	กำลังลองเชื่อมต่อใหม่... (%d/%d)
+Could not reach the host.\n\nMake sure the host is\nwaiting for a player.	ติดต่อห้องไม่ได้\n\nให้อีกเครื่อง\nรอผู้เล่นอยู่ก่อน
+Connecting to %s...	กำลังเชื่อมต่อ %s...
+Connection failed.\n\nThe host may have stopped\nwaiting.	เชื่อมต่อไม่สำเร็จ\n\nห้องอาจ\nเลิกรอแล้ว
+Copying saves... (%d/%d)	กำลังคัดลอกเซฟ... (%d/%d)
+Save sharing is not\navailable on this device.	เครื่องนี้\nแชร์เซฟไม่ได้
+Could not start the\nsave server.	เปิดระบบ\nแชร์เซฟไม่ได้
+The host's address is\nnot usable.	ที่อยู่ของห้อง\nใช้ไม่ได้
+The host offered the\nsame save twice.	ห้องส่งเซฟ\nซ้ำมา
+The host stopped\nsending saves.	ห้องหยุด\nส่งเซฟ
+Connect one device's top port	ต่อช่องบนของเครื่องหนึ่ง
+to the other device's bottom port	เข้ากับช่องล่างของอีกเครื่อง
+USB link could not start.	เชื่อมผ่าน USB ไม่ได้
+Restoring WiFi...	กำลังคืนค่า WiFi...
+Verifying connection...	กำลังตรวจการเชื่อมต่อ...
+Connected but no IP.\n\nPlease try again.	เชื่อมต่อแล้วแต่ไม่ได้ IP\n\nลองใหม่อีกครั้ง
+Connection failed.\n\nPlease check the network\nand try again.	เชื่อมต่อไม่สำเร็จ\n\nตรวจเครือข่าย\nแล้วลองใหม่
+Connection failed.\n\nIncorrect password or\nnetwork unavailable.	เชื่อมต่อไม่สำเร็จ\n\nรหัสผิด หรือ\nเครือข่ายใช้ไม่ได้
+Failed to enable WiFi.\nPlease try again.	เปิด WiFi ไม่ได้\nลองใหม่อีกครั้ง
+WiFi selection timed out.\n\nPlease try again.	เลือก WiFi นานเกินไป\n\nลองใหม่อีกครั้ง
+Failed to start hotspot.\nCheck device capabilities.	เปิดฮอตสปอตไม่ได้\nเครื่องนี้อาจไม่รองรับ
+Failed to join hotspot.	เข้าฮอตสปอตไม่ได้
+Waiting for network...	กำลังรอเครือข่าย...
+Failed to join hotspot.\n\nNo IP address from host.	เข้าฮอตสปอตไม่ได้\n\nห้องไม่ให้ IP
+MGBA link needs the USB Cable	mGBA เล่นด้วยกันได้แค่ผ่านสาย USB
+Loading channel list...	กำลังโหลดรายการช่อง...
+Loading channels...	กำลังโหลดช่อง...
+Couldn't load - check Wi-Fi	โหลดไม่ได้ · ตรวจ WiFi
+From iptv-org - availability varies	ช่องจาก iptv-org · บางช่องอาจดูไม่ได้
+Removed: %s	ลบแล้ว: %s
+Couldn't load channels	โหลดช่องไม่ได้
+No channels for this country	ประเทศนี้ไม่มีช่อง
+Couldn't refresh - check Wi-Fi	รีเฟรชไม่ได้ · ตรวจ WiFi
+Maximum %d channels reached	เพิ่มได้สูงสุด %d ช่อง
+Couldn't play this channel	เล่นช่องนี้ไม่ได้
+Add videos to /Videos on your SD card	ใส่คลิปไว้ในโฟลเดอร์ /Videos บน SD card
+The name can't start with a dot.	ชื่อขึ้นต้นด้วยจุดไม่ได้
+"map" is reserved.	ใช้ชื่อ "map" ไม่ได้
+The name can't contain / \ : * ? " < > |	ชื่อใส่ / \ : * ? " < > | ไม่ได้
+Another collection has that name.	มีคอลเลกชันชื่อนี้แล้ว
+Search: %s	ค้นหา: %s
+Disc %i	แผ่น %i
+Next: %s	ถัดไป: %s
+%d game	%d เกม
+Delete '%s'?	ลบ '%s'?
+Adding art...	กำลังใส่ภาพ...
+Building mix...	กำลังรวมภาพ...
+Resume (%s)	เล่นต่อ (%s)
+No Preview	ไม่มีภาพตัวอย่าง
+Nothing played yet.	ยังไม่ได้เล่นเกมไหนเลย
+ achievements	 ความสำเร็จ
+Connect using saved credentials	เชื่อมต่อด้วยรหัสที่บันทึกไว้
+Could not join "%s". Check that the network is in range and try again.	เข้า "%s" ไม่ได้ · ตรวจว่าอยู่ในระยะสัญญาณ แล้วลองใหม่
+Could not join "%s". Check the password and try again.	เข้า "%s" ไม่ได้ · ตรวจรหัสแล้วลองใหม่
+Nothing to clean up.	ไม่มีอะไรต้องลบ
+Deleted %d item.	ลบแล้ว %d รายการ
+Deleted %d items.	ลบแล้ว %d รายการ
+%s - Connecting...	%s · กำลังเชื่อมต่อ...
+Start SSH/SFTP server for remote access and file transfer.	เปิด SSH/SFTP ไว้เข้าเครื่องและส่งไฟล์จากคอมพิวเตอร์
+SSH/SFTP active. root@%s  No password	SSH/SFTP เปิดอยู่ · root@%s  ไม่มีรหัส
+SSH/SFTP active. root@%s  Password: tina	SSH/SFTP เปิดอยู่ · root@%s  รหัส: tina
+SSH/SFTP active. Login: root, no password (no network)	SSH/SFTP เปิดอยู่ · ผู้ใช้ root ไม่มีรหัส (ไม่มีเครือข่าย)
+SSH/SFTP active. Login: root / tina (no network)	SSH/SFTP เปิดอยู่ · ผู้ใช้ root รหัส tina (ไม่มีเครือข่าย)
+D-pad moves the left stick until pressed again (games and ports).\nA: press the button (or MENU+button) to use. X: clear.	ปุ่มทิศทำงานเป็นสติกซ้าย จนกว่าจะกดอีกครั้ง (เกมและพอร์ต)\nA: กดปุ่มที่จะใช้ (หรือ MENU+ปุ่ม) · X: ล้าง
+Every console's shortcut (in-game Options can override it).\nA: press the button (or MENU+button) to use. X: clear.	ปุ่มลัดของทุกเครื่อง (ตั้งแยกได้ใน Options ในเกม)\nA: กดปุ่มที่จะใช้ (หรือ MENU+ปุ่ม) · X: ล้าง
+Starting Calibration	กำลังเริ่มปรับเทียบ
+Brightness (All LEDs)	ความสว่าง (ไฟทุกดวง)
+Info Brightness (All LEDs)	ความสว่างตอนชาร์จ/แบตต่ำ (ไฟทุกดวง)
+LED brightness during charging/low battery	ความสว่างของไฟตอนชาร์จหรือแบตต่ำ
+Joystick L	จอยสติกซ้าย
+Joystick R	จอยสติกขวา
+Logo	โลโก้
+Simple Mode hides Tools and the game\nmenu's Delete, Rename, Pin and options,\nand replaces Options with Reset in-game.\n\nSettings stays on the home screen,\nprotected by a PIN set when enabling\nSimple Mode.\n\nForgot the PIN? On the SD card, delete:\n.userdata/shared/enable-simple-mode	โหมดง่ายจะซ่อนเครื่องมือ และซ่อนลบ เปลี่ยนชื่อ\nปักหมุด กับตัวเลือกในเมนูเกม\nในเกมจะมีรีเซ็ตแทน Options\n\nตั้งค่ายังอยู่หน้าแรก\nแต่ต้องใส่ PIN ที่ตั้งตอนเปิดโหมดง่าย\n\nลืม PIN? ลบไฟล์นี้ใน SD card:\n.userdata/shared/enable-simple-mode
