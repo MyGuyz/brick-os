@@ -44,6 +44,7 @@ void ModuleCommon_init(void);
 //     controls-help modal). Pass NULL/0 for pages without a context menu.
 //     CTX_ID_QUIT and CTX_ID_CONTROLS are dispatched centrally; any other
 //     selected id is returned in .context_id for the module to handle.
+void ModuleCommon_requestQuit(void); // from the SIGTERM handler: the next handleGlobalInput reports should_quit
 GlobalInputResult ModuleCommon_handleGlobalInput(SDL_Surface* screen, IndicatorType* show_setting, int app_state,
 												 const ContextMenuItem* menu_items, int menu_count);
 

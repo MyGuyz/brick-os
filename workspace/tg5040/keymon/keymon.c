@@ -14,6 +14,7 @@
 #include <sys/inotify.h>
 #include <sys/ioctl.h>
 #include <sys/socket.h>
+#include <dirent.h>
 
 #include <msettings.h>
 
@@ -262,8 +263,89 @@ typedef struct {
 } BosKey;
 static BosKey bos_keys[BOSKEY_COUNT];
 
-// Runs one action. The quick menu and mute keymon does itself; anything else goes to the app in front, but only to
-// one that hands it on (the launcher runs it, a game saves and quits, Settings closes): elsewhere it does nothing.
+// what the launcher is running now (MinUI.pak/launch.sh keeps it in /tmp/next while it runs); empty: the launcher
+static void bos_front_cmd(char* out, size_t size) {
+	out[0] = 0;
+	FILE* f = fopen("/tmp/next", "r");
+	if (!f)
+		return;
+	size_t n = fread(out, 1, size - 1, f);
+	out[n] = 0;
+	fclose(f);
+}
+
+// a game is in front: minarch, or a game file the launcher ran (a standalone emulator, a port)
+static int bos_in_game(void) {
+	if (proc_running("minarch.elf"))
+		return 1;
+	char cmd[1024];
+	bos_front_cmd(cmd, sizeof(cmd));
+	return strstr(cmd, "/Roms/") != NULL;
+}
+
+// the first process whose command line has `has` and not `not` (args joined with spaces), or 0
+static pid_t bos_pid_by_cmd(const char* has, const char* not) {
+	DIR* d = opendir("/proc");
+	if (!d)
+		return 0;
+	pid_t found = 0;
+	struct dirent* e;
+	while (!found && (e = readdir(d))) {
+		if (e->d_name[0] < '0' || e->d_name[0] > '9')
+			continue;
+		char p[64], cmd[512];
+		snprintf(p, sizeof(p), "/proc/%s/cmdline", e->d_name);
+		FILE* f = fopen(p, "r");
+		if (!f)
+			continue;
+		size_t n = fread(cmd, 1, sizeof(cmd) - 1, f);
+		fclose(f);
+		for (size_t i = 0; i < n; i++)
+			if (!cmd[i])
+				cmd[i] = ' ';
+		cmd[n] = 0;
+		if (strstr(cmd, has) && !(not && strstr(cmd, not)))
+			found = (pid_t)atoi(e->d_name);
+	}
+	closedir(d);
+	return found;
+}
+
+// the app in front that can be asked to leave: a kit app (its PWR_init pid), YouTube, PortMaster's menu; 0: none
+static pid_t bos_front_pid(void) {
+	FILE* f = fopen(BOS_FRONT_PID_PATH, "r");
+	if (f) {
+		int pid = 0;
+		if (fscanf(f, "%d", &pid) != 1)
+			pid = 0;
+		fclose(f);
+		char p[64], comm[32] = "";
+		snprintf(p, sizeof(p), "/proc/%d/comm", pid);
+		FILE* c = pid > 0 ? fopen(p, "r") : NULL;
+		if (c) {
+			if (!fgets(comm, sizeof(comm), c))
+				comm[0] = 0;
+			fclose(c);
+			comm[strcspn(comm, "\n")] = 0;
+			if (comm[0] && strcmp(comm, "nextui.elf") && strcmp(comm, "minarch.elf") && strcmp(comm, "settings.elf"))
+				return pid;
+		}
+	}
+	pid_t pid = bos_pid_by_cmd("ytc.aarch64", "--bg");
+	return pid ? pid : bos_pid_by_cmd("python3 pugwash", NULL); // not tee's portmaster_pugwash.txt
+}
+
+static void bos_write(const char* path, const char* v) {
+	FILE* f = fopen(path, "w");
+	if (f) {
+		fprintf(f, "%s\n", v);
+		fclose(f);
+	}
+}
+
+// Runs one action (DESIGN §6.9b). The quick menu, mute and a screenshot keymon does itself. Anything else goes to
+// the launcher: the launcher, a game in minarch (saves and quits) and Settings (closes) take it from BOS_ACTION_PATH;
+// any other app (not a game) is asked to leave first (BOS_LEAVE_PATH + SIGTERM). F1 / F2 never get here in a game.
 static void bos_run(const char* v, uint32_t now, uint32_t* osd_at) {
 	if (!v[0])
 		return;
@@ -275,13 +357,30 @@ static void bos_run(const char* v, uint32_t now, uint32_t* osd_at) {
 		SetSpeakerMute(!GetSpeakerMute());
 		return;
 	}
-	if (!proc_running("nextui.elf") && !proc_running("minarch.elf") && !proc_running("settings.elf"))
+	if (!strcmp(v, "sys:shot")) {
+		system("screenshot.elf --shot >/dev/null 2>&1 &");
 		return;
-	FILE* f = fopen(BOS_ACTION_PATH, "w");
-	if (f) {
-		fprintf(f, "%s\n", v);
-		fclose(f);
 	}
+	if (proc_running("nextui.elf") || proc_running("minarch.elf") || proc_running("settings.elf")) {
+		bos_write(BOS_ACTION_PATH, v);
+		return;
+	}
+	if (bos_in_game())
+		return; // HOME in a standalone emulator or a port: as before, nothing
+	char cmd[1024];
+	bos_front_cmd(cmd, sizeof(cmd));
+	if (!strncmp(v, "app:", 4)) { // the app already in front stays
+		char pak[BOS_KEY_VAL + 16];
+		snprintf(pak, sizeof(pak), "/%s.pak/", v + 4);
+		if (strstr(cmd, pak))
+			return;
+	}
+	pid_t pid = bos_front_pid();
+	if (!pid)
+		return;
+	bos_write(BOS_ACTION_PATH, v);
+	bos_write(BOS_LEAVE_PATH, "1");
+	kill(pid, SIGTERM);
 }
 
 static void bos_key_event(int key, int pressed, uint32_t now, uint32_t* osd_at) {
@@ -784,8 +883,8 @@ int main(int argc, char* argv[]) {
 				if (val != REPEAT) {
 					int code = input_ev.code;
 					int bk = code == CODE_HOME ? BOSKEY_HOME : code == code_f1 ? BOSKEY_F1 : code == code_f2 ? BOSKEY_F2 : -1;
-					// on the Brick the F keys are a game's L3/R3: there they stay the game's
-					if (bk > BOSKEY_HOME && !is_brickpro && proc_running("minarch.elf"))
+					// in a game the F keys stay the game's (its own shortcuts; the Brick's L3/R3): HOME only there
+					if (bk > BOSKEY_HOME && bos_in_game())
 						bk = -1;
 					if (bk >= 0)
 						bos_key_event(bk, val == PRESSED, now, &home_toggle_at);

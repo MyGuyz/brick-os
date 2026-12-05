@@ -70,5 +70,6 @@
 #define BOS_APP_EMUSET 0xAC8E68
 #define BOS_APP_ARTWORK 0xBF5AF2
 #define BOS_APP_PORTMASTER 0x5AC8FA
+#define BOS_APP_RANDOM 0xFF7A45 // สุ่มเกม (§6.12)
 
 #endif

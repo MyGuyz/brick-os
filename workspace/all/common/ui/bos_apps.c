@@ -134,6 +134,14 @@ void BosApps_build(void) {
 		closedir(d);
 	}
 
+	BosApp* r = &bos_apps[bos_napps++]; // สุ่มเกม (§6.12): a page of Home
+	memset(r, 0, sizeof(*r));
+	snprintf(r->id, sizeof(r->id), "random");
+	snprintf(r->name, sizeof(r->name), "Random game");
+	r->icon = "dice";
+	r->color = BOS_APP_RANDOM;
+	r->kind = BOS_APP_KIND_RANDOM;
+
 	bool seen_known = exists((char*)SEEN_PATH); // the very first boot marks nothing as new
 	scanPaks(SDCARD_PATH "/.system/paks/Tools", seen_known);
 	scanPaks(TOOLS_PATH, seen_known); // user-installed (PortMaster …), as the Tools tab reads them

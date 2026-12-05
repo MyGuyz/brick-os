@@ -66,8 +66,44 @@ static int screen_width(void) {
 	return w;
 }
 
+// The toast as a ready-made picture in the OS language (Thai when unset, as the OS): the overlay's own font has no
+// Thai (scripts/design/make_brand.py draws them). 1 when shown.
+static int osd_toast_pic(const char* msg, int duration_ms) {
+	const char* key = !strcmp(msg, "Screenshot saved") ? "saved" : !strcmp(msg, "Screenshot failed") ? "failed" : "na";
+	char lang[8] = "th", pic[96];
+	FILE* f = fopen("/mnt/SDCARD/.userdata/shared/lang", "r");
+	if (f) {
+		if (fscanf(f, "%7s", lang) != 1 || strcmp(lang, "en"))
+			snprintf(lang, sizeof(lang), "th");
+		fclose(f);
+	}
+	snprintf(pic, sizeof(pic), "/usr/trimui/osd/hud/shot_%s_%s.png", key, lang);
+	unsigned char hdr[24];
+	f = fopen(pic, "rb");
+	if (!f)
+		return 0;
+	size_t n = fread(hdr, 1, sizeof(hdr), f);
+	fclose(f);
+	if (n < 24)
+		return 0;
+	int w = hdr[16] << 24 | hdr[17] << 16 | hdr[18] << 8 | hdr[19]; // PNG IHDR
+	int h = hdr[20] << 24 | hdr[21] << 16 | hdr[22] << 8 | hdr[23];
+	f = fopen(OSD_TOAST_PATH, "w");
+	if (!f)
+		return 0;
+	fprintf(f,
+			"{\"type\":\"default\",\"id\":\"com.brickos.screenshot\",\"duration\":%d,\"size\":0,"
+			"\"x\":%d,\"y\":608,\"w\":%d,\"h\":%d,\"message\":\" \",\"font\":\"\",\"bg\":\"%s\",\"icon\":\"\","
+			"\"fontsize\":24,\"fontcolor\":\"FFFFFFFF\"}\n",
+			duration_ms, (screen_width() - w) / 2, w, h, pic);
+	fclose(f);
+	return 1;
+}
+
 // Toast rendered by trimui_osdd (ignored silently if the daemon isn't running)
 static void osd_toast(const char* msg, int duration_ms) {
+	if (osd_toast_pic(msg, duration_ms))
+		return;
 	FILE* f = fopen(OSD_TOAST_PATH, "w");
 	if (!f)
 		return;
@@ -407,11 +443,12 @@ static void usage(const char* argv0) {
 	fprintf(stderr,
 			"usage: %s                    run the L2+R2 capture daemon\n"
 			"       %s --capture [FILE]   take one screenshot now and exit\n"
+			"       %s --shot             take one screenshot now, with the saved toast (ปุ่มพิเศษ)\n"
 			"\n"
 			"FILE defaults to " SCREENSHOT_DIR "/SCR_<timestamp>.jpg;\n"
 			"FILE ending in .bmp is saved lossless, anything else as JPEG\n"
 			"(the device's ffmpeg has no PNG encoder). Prints the saved path.\n",
-			argv0, argv0);
+			argv0, argv0, argv0);
 }
 
 int main(int argc, char* argv[]) {
@@ -437,6 +474,8 @@ int main(int argc, char* argv[]) {
 			fprintf(stderr, "screenshot: capture failed\n");
 			return 1;
 		}
+		if (!strcmp(argv[1], "--shot")) // keymon's ภาพหน้าจอ action: one shot into Screenshots, then the toast
+			return capture_screenshot(NULL, 1) ? 0 : 1;
 		usage(argv[0]);
 		return strcmp(argv[1], "--help") == 0 || strcmp(argv[1], "-h") == 0 ? 0 : 2;
 	}

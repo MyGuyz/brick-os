@@ -2042,10 +2042,24 @@ GameListResult GameList_handleInput(unsigned long now, int currentScreen,
 	tap_select = PAD_tappedSelect(now);
 
 	// ปุ่มพิเศษ (DESIGN §6.9b): a pick Settings asked for takes every press; an action keymon left runs here
-	if (BosPick_poll(dirty)) {
-		if (BosGames_active())
-			BosGames_handleInput(now, dirty, false, tap_select);
-		else if (Home_active() && HomeBos_active())
+	if (BosPick_poll(dirty) && BosPick_searching()) {
+		// เปิดเกม…'s search results: the list moves and B goes back as usual; A answers; nothing else
+		if (PAD_justPressed(BTN_A) && top->entries->count > 0) {
+			BosPick_pickEntry(top->entries->items[top->selected]);
+			*dirty = true;
+			return result;
+		}
+		if (PAD_justPressed(BTN_X) || PAD_justReleased(BTN_Y) || PAD_justPressed(BTN_MENU) || tap_menu || tap_select ||
+			PAD_justPressed(BTN_START) || PAD_justPressed(BTN_L1) || PAD_justPressed(BTN_R1))
+			return result;
+	} else if (BosPick_active()) {
+		if (BosGames_active()) {
+			if (BosGames_handleInput(now, dirty, false, tap_select) == BOSGAMES_SEARCH && Search_open()) {
+				result.animdir = SLIDE_LEFT;
+				result.folderbgchanged = true;
+			}
+			*dirty = true;
+		} else if (Home_active() && HomeBos_active())
 			HomeBos_handleInput(now, dirty, false);
 		return result;
 	}
@@ -2723,6 +2737,13 @@ static void renderHints(SDL_Surface* screen, IndicatorType show_setting) {
 	Entry* entry = total > 0 ? top->entries->items[top->selected] : NULL;
 	char* right_pairs[16] = {NULL};
 	int p = 0;
+
+	if (BosPick_searching()) { // เปิดเกม…'s search results (DESIGN §6.9b): pick or go back, nothing else
+		char* pick[] = {"B", "BACK", total > 0 ? "A" : NULL, "CHOOSE", NULL};
+		UI_renderButtonHintBarAt(screen, pick, 204,
+								 GameList_listShown() ? GameList_textX() : SCALE1(PADDING) + SCALE1(BUTTON_MARGIN));
+		return;
+	}
 
 	// main menu tabs: the Game Switcher first
 	if (stack->count == 1 && CFG_getShowRecentHint()) {

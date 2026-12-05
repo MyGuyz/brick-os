@@ -266,6 +266,12 @@ static bool moving;				 // จัดเรียง: the focused pin is picked u
 static int saved_pins[MAX_APPS]; // the order to restore on B
 static int nsaved;
 static bool lib;				 // แอปทั้งหมด is showing
+static bool rnd;				 // สุ่มเกม is showing (random_bos.inc)
+static void rndOpen(void);
+static void rndClose(void);
+static void rndRender(SDL_Surface* s);
+static HomeBosInput rndInput(bool* dirty);
+static bool rndAnimating(void);
 static int lorder[MAX_APPS], nlorder, lfocus, ltop;
 
 static int byName(const void* a, const void* b) {
@@ -336,7 +342,7 @@ bool HomeBos_pending(void) {
 }
 
 int HomeBos_page(void) {
-	return lib ? 2 : 1;
+	return rnd ? 3 : lib ? 2 : 1;
 }
 
 bool HomeBos_active(void) {
@@ -743,6 +749,10 @@ void HomeBos_render(SDL_Surface* s) {
 		UI_renderToast(s, home_toast, home_toast_at); // its own layer over the page
 	pending = false;
 	launch_rect = (SDL_Rect){0, 0, 0, 0};
+	if (rnd) {
+		rndRender(s);
+		return;
+	}
 	if (lib) {
 		libraryRender(s);
 		return;
@@ -790,7 +800,8 @@ void HomeBos_render(SDL_Surface* s) {
 }
 
 bool HomeBos_animating(void) {
-	return cstart != 0 || pending || HomeArt_checkAsyncLoaded() || GameInfo_checkAsyncLoaded() || BOS_marqueeActive();
+	return cstart != 0 || pending || rndAnimating() || HomeArt_checkAsyncLoaded() || GameInfo_checkAsyncLoaded() ||
+		   BOS_marqueeActive();
 }
 
 // ---- input ----
@@ -798,6 +809,12 @@ static void openApp(int i, bool* dirty) {
 	const App* a = &apps[i];
 	if (a->kind == APP_GAMES) {
 		GameList_openTab(MENU_TAB_CONSOLES, dirty);
+		return;
+	}
+	if (a->kind == BOS_APP_KIND_RANDOM) {
+		GameList_openTab(MENU_TAB_HOME, dirty);
+		rndOpen();
+		*dirty = true;
 		return;
 	}
 	if (!a->path[0] || !exists((char*)a->path))
@@ -917,6 +934,9 @@ HomeBosInput HomeBos_handleInput(unsigned long now, bool* dirty, bool tap_menu) 
 	if (!built)
 		build();
 	UI_tickToast(home_toast, home_toast_at, dirty);
+	if (rnd && !pick_kind) {
+		return rndInput(dirty);
+	}
 	if (pick_kind == PICK_APP && !lib) {
 		buildLibrary();
 		lib = true;
@@ -1115,6 +1135,7 @@ bool BosSwitcher_animating(void) {
 }
 
 #include "bos_games.inc"
+#include "random_bos.inc"
 
 // ---- ปุ่มพิเศษ (DESIGN.md §6.9b) ----
 
@@ -1154,6 +1175,22 @@ static void pickDone(const char* value, const char* label) {
 
 bool BosPick_active(void) {
 	return pick_kind != PICK_NONE;
+}
+
+// เปิดเกม…: Y searches (DESIGN §6.9b); the results are the usual Search list, where A answers instead of playing
+bool BosPick_searching(void) {
+	return pick_kind == PICK_GAME && stack->count > 1 && GameList_isSearch();
+}
+
+void BosPick_pickEntry(Entry* e) {
+	if (!e || e->type != ENTRY_ROM)
+		return;
+	char v[MAX_PATH + 16], name[256];
+	snprintf(v, sizeof(v), "game:%s", e->path);
+	snprintf(name, sizeof(name), "%s", e->name);
+	while (stack->count > 1) // the entry goes with its list: copied above
+		closeDirectory();
+	pickDone(v, name);
 }
 
 // a pick Settings asked for (/tmp/bos_pick): starts on its screen; true while picking
@@ -1198,6 +1235,7 @@ int BosAction_poll(bool* dirty) {
 	char v[BOS_KEY_VAL];
 	BosKeys_readFile(BOS_ACTION_PATH, v, sizeof(v));
 	unlink(BOS_ACTION_PATH);
+	unlink(BOS_LEAVE_PATH); // the app keymon asked to leave has left (one with its own SIGTERM handler never took it)
 	if (pick_kind || !v[0])
 		return 0;
 	*dirty = true;
@@ -1210,8 +1248,12 @@ int BosAction_poll(bool* dirty) {
 	if (!built)
 		build();
 	lib = false;
+	rndClose();
 	if (!strcmp(v, "sys:home")) {
 		GameList_openTab(MENU_TAB_HOME, dirty);
+	} else if (!strcmp(v, "sys:random")) {
+		GameList_openTab(MENU_TAB_HOME, dirty);
+		rndOpen();
 	} else if (!strncmp(v, "app:", 4)) {
 		int i = findApp(v + 4);
 		if (i >= 0)

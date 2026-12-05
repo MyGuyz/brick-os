@@ -6,7 +6,8 @@
 //
 // .userdata/shared/bos_keys.txt holds "key=value" lines: btnhome, btnhomehold, btnf1, btnf1hold, btnf2, btnf2hold,
 // and "<key>.label" (the name Settings shows, taken when the value was picked). A missing key means its default.
-// Values: sys:quick | sys:switcher | sys:home | sys:mute, app:<pak folder name> (or app:games / app:ports),
+// Values: sys:quick | sys:switcher | sys:home | sys:random (สุ่มเกม) | sys:shot (ภาพหน้าจอ) | sys:mute,
+// app:<pak folder name> (or app:games / app:ports),
 // console:<Roms dir path>, game:<rom path>, or empty (ว่าง).
 
 #include <stdbool.h>
@@ -20,6 +21,12 @@
 #endif
 // keymon -> the app in front: the action to run (launcher), or to save/close and leave for the launcher
 #define BOS_ACTION_PATH "/tmp/bos_action"
+// keymon -> any other app in front (not a game): leave now, the launcher runs BOS_ACTION_PATH next. keymon writes it,
+// then sends SIGTERM; an app that would power off on SIGTERM (api.c: SDL_QUIT) exits instead while it is fresh.
+#define BOS_LEAVE_PATH "/tmp/bos_leave"
+#define BOS_LEAVE_FRESH_S 10
+// every kit app's pid (api.c PWR_init): keymon's way to the app in front
+#define BOS_FRONT_PID_PATH "/tmp/bos_front_pid"
 // Settings -> launcher: "<slot>\t<kind>\t<title>" (kind app | console | game), the launcher shows its screen in pick mode
 #define BOS_PICK_PATH "/tmp/bos_pick"
 // launcher -> Settings: "<slot>\tset\t<value>\t<label>" or "<slot>\tcancel"

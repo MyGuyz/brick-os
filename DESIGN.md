@@ -598,7 +598,8 @@ Boards: v2-SettingsShortcuts, v2-ShortcutSheet, v2-ShortcutChoose, v2-PickApp, v
   - กลับหน้าแรก
   - ปิด/เปิดเสียง
   - ว่าง
-- สุ่มเกม, ภาพหน้าจอ and ปิดหน้าจอ wait until each has its own code path that works from every app; they are not offered yet.
+- **Added 2026-12-05 (v7):** สุ่มเกม (opens §6.12) and ภาพหน้าจอ (a screenshot to Images/Screenshots, with the usual
+  toast), between กลับหน้าแรก and ปิด/เปิดเสียง. ปิดหน้าจอ is not offered: the power key already does it (user).
 - The current choice has a ✓.
 - **B** goes back to step 1. **A** on a system row saves it and goes back to step 1.
 
@@ -660,7 +661,9 @@ User request: "like the theme colour page, with colour choice and a colour code"
 - The status bar's left label becomes a `primary` pill "เลือกให้" followed by "ปุ่ม F1 · กดค้าง", so it is clear nothing will launch.
 - The hint bar shows only:
   - Apps and the wheel: **B** ยกเลิก · **A** เลือก.
-  - Games: **B** กลับ · **A** เลือก. (Y ค้นหา in pick mode comes later: search opens the game today.)
+  - Games: **B** กลับ · **A** เลือก · **Y** ค้นหา (เปิดเกม… only; also on its wheel).
+  - **Y ค้นหา** (2026-12-05): the usual search keyboard and results list. On a result **A** เลือก answers with that
+    game (nothing launches); **B** กลับ goes back to the wheel. Nothing else works there.
 - Choosing (or B at the top level) goes back to Settings with step 1 of the popup open, showing the new value.
 - The hand-over costs a short screen switch (about 0.5 s each way). The user accepted this to keep one copy of each screen.
 
@@ -669,12 +672,19 @@ User request: "like the theme colour page, with colour choice and a colour code"
   - กดคลิก fires on release under 0.5 s (HOME already had to act on release, see keymon).
   - With a กดค้าง action, it fires at 0.5 s while the key is still down; the release after it does nothing.
   - With no กดค้าง action, a long press counts as a กดคลิก.
-- HOME, F1 and F2 work in the launcher, in games and in Settings.
+- **v7 (user, 2026-12-05): every app, but not in games.**
+  - In a game (anything started on a ROM or a port: minarch, DraStic, PPSSPP, RetroArch), only HOME works, as before.
+    F1 and F2 do nothing there, so they never clash with the in-game shortcuts.
+  - In any other app (YouTube, Music, Video, Files, the tools, PortMaster's own screen), an action that needs the
+    launcher closes the app first, as B on its first page would: music and YouTube keep playing in the background,
+    the video remembers where it was. Then the launcher runs the action.
+  - ตั้งค่าด่วน, ปิด/เปิดเสียง and ภาพหน้าจอ run where you are, without closing anything.
+- v6: HOME, F1 and F2 work in the launcher, in games and in Settings.
   - On the Brick Pro, F1/F2 are L4/R4 (evdev KEY_F1/KEY_F2). Games use L3/R3, which have their own buttons, so there is no clash.
   - From a game, an app, game, console, home or switcher action first saves the game (as สลับเกม does) and quits it.
   - From Settings, those actions close Settings first.
   - ตั้งค่าด่วน and ปิด/เปิดเสียง work in every app (keymon does them itself).
-  - Other apps (YouTube, music, video, files, PortMaster) do not hand over yet: there the other actions do nothing.
+  - v6 only: other apps (YouTube, music, video, files, PortMaster) did not hand over (v7 above does).
 - MENU keeps its in-game role: tap opens the in-game menu, hold opens สลับเกม.
 - If a target is gone (app removed, ROM deleted), the press does nothing.
 
@@ -830,23 +840,27 @@ User request: "like the theme colour page, with colour choice and a colour code"
   - Needs a small logger that records the battery % every 5 min (the planned M5 battery graph).
 - Hint bar: left **L1 R1** สัปดาห์ (previous / next week); right **B** กลับ.
 
-### 6.12 สุ่มเกม (new app; boards v2-RandomSpin, v2-RandomDone)
-- Opens from its app tile, or from F1/F2 when set to it (ปุ่มลัด).
-- Status bar "สุ่มเกม". Under it, "สุ่มจาก <scope> · <N> เกม" 30 `text2`, centred.
-- **The reel:** the full-size carousel (§5.3) with a `warn` ▼ above the centre slot and a ▲ below it.
+### 6.12 สุ่มเกม v2 (APPROVED 2026-12-05; replaces the v1 boards v2-RandomSpin / v2-RandomDone, never built)
+A page of the launcher, not an app of its own.
+- **Opens from:** its tile in แอปทั้งหมด, or a ปุ่มลัด set to สุ่มเกม (§6.9b, from any app but a game).
+- **Top:** status bar "หน้าแรก"; large title "สุ่มเกม"; under it "จาก <N> เกม" 30 `text2`.
+  - Top right, a `surface` pill "‹ <scope> ›": ทุกเครื่อง, or one console. **L1 R1** change it (remembered).
+- **The reel:** the full-size carousel of Home's เล่นต่อ (§5.3), the same covers and ring.
 - **Spin:**
-  - Starts at ~25 covers/s and slows with ease-out to a stop over **3.5 s**. The result is picked at the start, so the slowdown always lands on it.
-  - A short tick sound plays each time a cover passes the pointer, so the ticks slow down with the reel.
-  - The stop plays a chime.
-  - Sounds follow the system volume and mute. They are two short CC0 WAVs in `res/bos/sfx/`, preloaded.
-  - During the spin, covers are drawn small (pre-scaled once). Only the final cover loads at full size.
+  - The game is picked when the spin starts, so the slowdown always lands on it.
+  - Starts fast and slows with ease-out to a stop in about **2.5 s**.
+  - A short tick each time a cover passes the centre, at the menu-sound level (off, soft, normal).
+  - Covers come from Home's cover cache (§5.3), as in เล่นต่อ; one not loaded yet shows its placeholder.
+  - Under the reel "กำลังสุ่ม…" 30 `text2`. Hint bar: **A** หยุด (jumps to the last 0.4 s) · **B** กลับ.
 - **Stopped:**
-  - The centre gets the picture ring and a soft `warn` glow behind it (28 % → 0).
-  - Caption: name; "<console> · ยังไม่เคยเล่น" or "เล่นล่าสุด …"; a `warn` pill "ได้เกมนี้!" with `onfocus` text.
-- Hint bar while spinning: left **SELECT** <scope>; right **A** หยุดเร็ว (jumps to the last 0.6 s) · **B** ยกเลิก.
-- Hint bar when stopped: left **SELECT** <scope>; right **A** เล่นเลย · **B** กลับ · **Y** สุ่มอีก.
-- **Scope** (SELECT cycles it, remembered): ทุกเครื่อง / เครื่อง <last console> / รายการโปรด.
-- Never picks BIOS files or hidden entries (§6.2 counting rules). It prefers games not played in the last 7 days.
+  - The centre cover takes the ring and bounces a little (1.0 → 1.06 → 1.0, 220 ms).
+  - Caption: the name, then "<console> · ยังไม่เคยเล่น" or "<console> · เล่นล่าสุด …".
+  - Hint bar: left **L1 R1** เครื่อง; right **A** เล่น · **B** กลับ · **Y** สุ่มใหม่.
+- **What it picks:** real games only, by the §6.2 counting rules (no BIOS, no hidden files, no .cue parts).
+  Games in เล่นต่อ (played lately) come last. The same game never comes twice in a row.
+- **B** goes back to where it was opened: แอปทั้งหมด (its tile keeps the focus) or Home.
+- **No games** in the scope: the title, then "ยังไม่มีเกม" 40 `text2` centred; **B** กลับ.
+- **Motion off** (ภาพเคลื่อนไหว ปิด): no spin; the picked game shows at once.
 
 ### 6.13 ส่งไฟล์ผ่าน WiFi (new app; board v2-WifiTransfer)
 - A small web server runs **only while this screen is open**. Leaving the screen stops it.

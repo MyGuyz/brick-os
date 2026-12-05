@@ -25,6 +25,9 @@
 #include "text_shape.h"
 #include "text_thai.h"
 #include "i18n.h"
+#include "bos_keys.h"
+#include <sys/stat.h>
+#include <time.h>
 #include "text_wrap.h"
 #include "rgba.h"
 
@@ -3675,7 +3678,7 @@ FALLBACK_IMPLEMENTATION void PLAT_pollInput(void) {
 			// Dropping it here strands the app until the widget's 10s
 			// poweroff fallback fires.
 			if (drain.type == SDL_QUIT)
-				PWR_powerOff(0);
+				PWR_quitOrLeave();
 		return;
 	}
 
@@ -3968,7 +3971,7 @@ FALLBACK_IMPLEMENTATION void PLAT_pollInput(void) {
 				btn = BTN_NONE;
 			}
 		} else if (event.type == SDL_QUIT) {
-			PWR_powerOff(0);
+			PWR_quitOrLeave();
 		} else if (event.type == SDL_JOYDEVICEADDED || event.type == SDL_JOYDEVICEREMOVED) {
 			PAD_update(&event);
 		}
@@ -4425,6 +4428,12 @@ void PWR_init(void) {
 	PWR_updateBatteryStatus();
 
 	pthread_create(&pwr.battery_pt, NULL, &PWR_monitorBattery, &pwr);
+
+	FILE* pf = fopen(BOS_FRONT_PID_PATH, "w"); // ปุ่มพิเศษ: keymon finds the app in front by it (bos_keys.h)
+	if (pf) {
+		fprintf(pf, "%d\n", (int)getpid());
+		fclose(pf);
+	}
 	LOG_info("PWR_init complete\n");
 }
 void PWR_quit(void) {
@@ -4797,6 +4806,17 @@ static bool PWR_breakAnimation(int reboot) {
 	kill(pid, SIGKILL);
 	waitpid(pid, NULL, 0);
 	return true;
+}
+
+// SIGTERM (SDL_QUIT) powers off, unless keymon just asked the app to leave for a ปุ่มพิเศษ action (bos_keys.h):
+// then the app just ends and the launcher runs the action.
+void PWR_quitOrLeave(void) {
+	struct stat st;
+	if (stat(BOS_LEAVE_PATH, &st) == 0 && time(NULL) - st.st_mtime <= BOS_LEAVE_FRESH_S) {
+		unlink(BOS_LEAVE_PATH);
+		exit(0);
+	}
+	PWR_powerOff(0);
 }
 
 void PWR_powerOff(int reboot) {

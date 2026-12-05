@@ -406,8 +406,9 @@ static void wheelRender(SDL_Surface* s) {
 	}
 	BOS_benchLap("name+dots");
 	if (pick_kind) {
-		BosHint p[] = {{"A", I18N_text(pick_kind == PICK_CONSOLE ? "Choose" : "Open")}, {"B", I18N_text("Cancel")}};
-		BOS_hintBar(s, p, 2, NULL, 0);
+		BosHint p[] = {{"A", I18N_text(pick_kind == PICK_CONSOLE ? "Choose" : "Open")}, {"B", I18N_text("Cancel")},
+					   {"Y", I18N_text("Search")}};
+		BOS_hintBar(s, p, pick_kind == PICK_GAME ? 3 : 2, NULL, 0); // Y ค้นหา: เปิดเกม… only
 		return;
 	}
 	BosHint r[] = {{"A", I18N_text("Open")}, {"B", I18N_text("Back")}, {"Y", I18N_text("Search")}};
@@ -652,8 +653,11 @@ static void gamesRender(SDL_Surface* s) {
 	if (part)
 		return;
 	if (pick_kind) { // nothing to pick in an empty console: only B
-		BosHint p[] = {{"A", I18N_text("Choose")}, {"B", I18N_text("Back")}};
-		BOS_hintBar(s, gamesCount() > 0 ? p : p + 1, gamesCount() > 0 ? 2 : 1, NULL, 0);
+		BosHint p[] = {{"A", I18N_text("Choose")}, {"B", I18N_text("Back")}, {"Y", I18N_text("Search")}};
+		if (gamesCount() > 0)
+			BOS_hintBar(s, p, 3, NULL, 0);
+		else
+			BOS_hintBar(s, p + 1, 2, NULL, 0);
 		return;
 	}
 	BosHint r[] = {{"A", I18N_text("Play")}, {"B", I18N_text("Back")}, {"X", I18N_text("Favorite")}, {"Y", I18N_text("Search")}};
@@ -770,6 +774,8 @@ static void gameStep(int dir, int btn) {
 
 // pick mode (DESIGN §6.9b): the wheel and the games as they are, A picks, B backs out; nothing else
 static BosGamesInput pickGamesInput(bool tap_select) {
+	if (pick_kind == PICK_GAME && PAD_justPressed(BTN_Y))
+		return BOSGAMES_SEARCH; // เปิดเกม…: the usual search, its A picks (BosPick_pickEntry)
 	if (!bg_step2) {
 		if (PAD_justPressed(BTN_B))
 			pickDone(NULL, NULL);

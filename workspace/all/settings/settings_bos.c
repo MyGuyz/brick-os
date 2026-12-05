@@ -1546,7 +1546,8 @@ static const struct {
 } KS_OPTS[] = {
 	{"Open app...", "pick:app"},	   {"Open console...", "pick:console"}, {"Open game...", "pick:game"},
 	{"Quick settings", "sys:quick"},  {"Switch games", "sys:switcher"},   {"Back to Home", "sys:home"},
-	{"Mute / unmute", "sys:mute"},	   {"Nothing", ""},
+	{"Random game", "sys:random"},	   {"Screenshot", "sys:shot"},		   {"Mute / unmute", "sys:mute"},
+	{"Nothing", ""},
 };
 #define KS_NOPTS ((int)(sizeof(KS_OPTS) / sizeof(KS_OPTS[0])))
 #define KS_ROWS2 5 // step 2 rows in view

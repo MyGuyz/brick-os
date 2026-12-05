@@ -50,6 +50,7 @@ Quit App	ออกจากแอป
 BACK	กลับ
 CANCEL	ยกเลิก
 OPEN	เปิด
+CHOOSE	เลือก
 SET	ตั้ง
 RESUME	เล่นต่อ
 EXIT	ออก
@@ -1667,3 +1668,11 @@ Simple Mode hides Tools and the game\nmenu's Delete, Rename, Pin and options,\na
 %d game · Sorted A-Z	%d เกม · เรียง A–Z
 %d game · Recent first	%d เกม · ล่าสุดก่อน
 Total play time · %d game	เวลาเล่นทั้งหมด · %d เกม
+Random game	สุ่มเกม
+from %d games	จาก %d เกม
+from %d game	จาก %d เกม
+All consoles	ทุกเครื่อง
+Picking…	กำลังสุ่ม…
+Spin again	สุ่มใหม่
+Console	เครื่อง
+Not played yet	ยังไม่เคยเล่น

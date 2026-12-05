@@ -686,6 +686,7 @@ void PWR_updateFrequency(int secs, int updateWifi);
 
 void PWR_disablePowerOff(void);
 void PWR_enablePowerOff(void);
+void PWR_quitOrLeave(void); // SDL_QUIT: power off, or leave for a ปุ่มพิเศษ action (bos_keys.h)
 void PWR_powerOff(int reboot);
 
 void PWR_sleep(void);

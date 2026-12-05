@@ -52,6 +52,7 @@ static void sigHandler(int sig) {
 	case SIGINT:
 	case SIGTERM:
 		quit = 1;
+		ModuleCommon_requestQuit(); // the module loops check it (a ปุ่มพิเศษ action asks the app to leave)
 		break;
 	default:
 		break;

@@ -10,9 +10,9 @@
 
 #define BOS_APPS_MAX 40
 
-typedef enum { BOS_APP_KIND_GAMES, BOS_APP_KIND_PORTS, BOS_APP_KIND_PAK } BosAppKind;
+typedef enum { BOS_APP_KIND_GAMES, BOS_APP_KIND_PORTS, BOS_APP_KIND_PAK, BOS_APP_KIND_RANDOM } BosAppKind;
 typedef struct {
-	char id[64];   // "games", "ports", or the pak's folder name ("Music Player")
+	char id[64];   // "games", "ports", "random" (สุ่มเกม, a page of Home), or the pak's folder name ("Music Player")
 	char name[64]; // English key for I18N_text, or the pak name as is
 	const char* icon;
 	uint32_t color;

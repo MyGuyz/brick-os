@@ -1,3 +1,4 @@
+#include <signal.h>
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>
@@ -87,9 +88,20 @@ static void pump_power(GlobalInputResult* result, IndicatorType* show_setting) {
 		result->dirty = true;
 }
 
+static volatile sig_atomic_t quit_requested = 0; // SIGTERM: every module leaves (async-signal-safe)
+
+void ModuleCommon_requestQuit(void) {
+	quit_requested = 1;
+}
+
 GlobalInputResult ModuleCommon_handleGlobalInput(SDL_Surface* screen, IndicatorType* show_setting, int app_state,
 												 const ContextMenuItem* menu_items, int menu_count) {
 	GlobalInputResult result = {false, false, false, 0};
+	if (quit_requested) {
+		result.should_quit = true;
+		result.input_consumed = true;
+		return result;
+	}
 
 	// Volume/brightness/color-temp combos are handled globally by keymon and by
 	// PWR_update (Select + Vol = brightness, Start + Vol = color temp, Vol alone
