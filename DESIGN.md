@@ -426,6 +426,20 @@ User, 2026-12-06: the other pages in the same tone as สุ่มเกม (§6
   either side are made ahead, so a move never slides in an empty card.
 - Hint bar as 6.3.
 
+### 6.3c เกม — video covers (user 2026-12-07: "ปกวิดีโอมีก็ดี", smooth and sharp)
+- **Where:** a game with a clip at `<rom folder>/.media/videos/<rom name>.mp4`. In all three views (ปกใหญ่, ปก + ข้อมูล,
+  รายการ), once the focus has rested **1 s** on it, its clip plays **over its cover, in the cover's place and shape**
+  (cut to the card from the clip's middle, the card's round corners), fading in over 0.3 s, looping, no sound.
+- **Stops** at once when the focus moves (the next one starts after its own 1 s), under a sheet (MENU), on B, when a
+  game starts (before the loading scene), and when the screen sleeps. Back on the page it starts again after 1 s.
+- **The clip:** made on the PC with `scripts/make-video-previews.py` from a scraped video: 12 s, no sound, the
+  console's own picture size (SNES 256×224, GBA 240×160, PS1 320×240, …), 30 fps; about 0.2–0.8 MB each. The Brick
+  doubles each pixel (sharp edges), the GPU scales it to the card.
+- **Smooth:** the launcher keeps 60 fps while a clip plays (not its idle 10 fps), and a new clip frame does not draw
+  the page again: only the clip's picture changes and the screen is shown again. **Cost** while playing: ~25 % CPU
+  (30 fps clip); 60 fps clips work too (`--fps 60`) at ~47 %. Nothing extra while no clip plays.
+- No sound yet (the system's ffmpeg can't play audio on the Brick; it would need mixing into the launcher's sound).
+
 ### 6.4 เกม — step 2, list mode
 - Status bar as 6.3 (no large title).
 - Left column 560: rows (96). The focused row is white. **No `เล่นต่อ` pill on the rows** (user 2026-12-07: the name

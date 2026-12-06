@@ -20,6 +20,8 @@ bool HomeBos_active(void); // Home is showing in the Brick OS layout
 void HomeBos_reset(void);  // rebuild the cards and counts on the next frame
 void HomeBos_render(SDL_Surface* screen);
 bool HomeBos_animating(void);
+bool HomeBos_videoPlaying(void); // a video cover is playing: keep the loop at 60 fps (no idle slow-down)
+bool HomeBos_videoTick(void);	 // its new frame is in its sprite: show the screen again as it is (PLAT_GPU_Flip)
 bool HomeBos_pending(void);                 // the page just drawn is still waiting for a picture
 int HomeBos_page(void);						// 1 Home, 2 แอปทั้งหมด (page changes slide, nextui.c)
 const SDL_Rect* HomeBos_launchRect(void);

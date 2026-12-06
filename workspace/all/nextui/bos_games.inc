@@ -639,7 +639,7 @@ static void coversRender(SDL_Surface* s, int top) {
 			launch_rect = b;
 			Entry* g = bg_games->entries->items[i];
 			if (pic && g->type == ENTRY_ROM)
-				vcDraw(g->path, b, ad < 0.001f && bg_gstart == 0);
+				vcDraw(g->path, b, BOS_px(CV_R), ad < 0.001f && bg_gstart == 0);
 			if (ad < 0.001f && bg_gstart == 0)
 				carRing(s, b, BOS_px(CV_R)); // its ring once it has settled, last (DESIGN 1)
 		}
@@ -718,7 +718,7 @@ static void infoRender(SDL_Surface* s, int top) {
 		if (i == bg_gsel) {
 			launch_rect = b;
 			if (pic && g->type == ENTRY_ROM)
-				vcDraw(g->path, b, fabsf(d) < 0.001f && bg_gstart == 0);
+				vcDraw(g->path, b, BOS_px(CV_R), fabsf(d) < 0.001f && bg_gstart == 0);
 		}
 	}
 	bg_band_y[3] = 0; // the status bar (its "n/N") down to the hint bar
@@ -843,7 +843,7 @@ static void listRender(SDL_Surface* s, int top) { // §6.4: rows of 96 on the le
 		BOS_blit(pic, s, rx + (cw - pic->w) / 2, top, 1);
 		launch_rect = (SDL_Rect){rx + (cw - pic->w) / 2, top, pic->w, pic->h};
 		ch = pic->h;
-		vcDraw(e->path, launch_rect, bg_gstart == 0);
+		vcDraw(e->path, launch_rect, BOS_px(CV_R), bg_gstart == 0);
 	} else {
 		float a = e->type == ENTRY_ROM ? HomeArt_consoleAspect(e->path) : 4 / 3.0f; // its shape while it loads
 		int pw = cw;

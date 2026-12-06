@@ -902,8 +902,10 @@ int main(int argc, char* argv[]) {
 			// want to draw only if needed. getNeedDraw() is an SDL atomic, so it
 			// needs no locking — holding the loader queue mutexes here (across the
 			// idle SDL_Delay below) only blocked the worker threads from dequeuing
-			// pending thumbnail/background loads for up to IDLE_FRAME_MS.
-			if (getNeedDraw()) {
+			// pending thumbnail/background loads for up to IDLE_FRAME_MS. A video cover's new frame is only its
+			// sprite's picture: the screen shown again as it is.
+			bool video_frame = drawScreen == SCREEN_GAMELIST && !ContextMenu_isOpen() && HomeBos_videoTick();
+			if (video_frame || getNeedDraw()) {
 				PLAT_GPU_Flip();
 				setNeedDraw(0);
 			} else {
@@ -914,7 +916,9 @@ int main(int argc, char* argv[]) {
 								   GameList_prefetchIdle((Uint32)now + PREFETCH_IDLE_MS);
 				unsigned long elapsed = SDL_GetTicks() - now;
 				int frame_target =
-					(!prefetching && SDL_GetTicks() - last_active_input > IDLE_TIMEOUT_MS) ? IDLE_FRAME_MS : 16;
+					(!prefetching && !HomeBos_videoPlaying() && SDL_GetTicks() - last_active_input > IDLE_TIMEOUT_MS)
+						? IDLE_FRAME_MS
+						: 16;
 				if (elapsed < frame_target)
 					SDL_Delay(frame_target - elapsed);
 			}
