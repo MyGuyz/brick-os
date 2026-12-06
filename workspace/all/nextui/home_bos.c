@@ -1453,9 +1453,10 @@ int BosAction_poll(bool* dirty) {
 
 // ---- the game loading scene (DESIGN 5.13): every game starts through it ----
 // Blocking, like BOS_launchOut. The screen as it was (with its sprites) is kept as a picture and dims away while the
-// game's cover, whole at its own shape and sharp, grows from where it was (from, else the middle) to the full height of
-// the screen, on the cover's colour; at the bottom a shade with the name, "<console> · กำลังเปิดเกม…" and a bar. At
-// the end it zooms in and fades to black. Reduced motion: no growing, shorter. False: ภาพเคลื่อนไหว ปิด.
+// game's cover, whole at its own shape and sharp, grows from where it was (from, else the middle) to fill the screen
+// exactly (a cover of another shape: full height, the sides a blurred, dark copy of itself); at the bottom a shade with
+// the name, "<console> · กำลังเปิดเกม…" and a bar. At the end it zooms in and fades to black. Reduced motion: no
+// growing, shorter. False: ภาพเคลื่อนไหว ปิด.
 bool HomeBos_launchScene(SDL_Surface* s, const char* rom, const char* name, const SDL_Rect* from) {
 	int m = BOS_motionMs(1000);
 	if (m <= 0 || !s || !rom)
@@ -1468,11 +1469,19 @@ bool HomeBos_launchScene(SDL_Surface* s, const char* rom, const char* name, cons
 		snap = PLAT_textureFromSurface(glass);
 		SDL_FreeSurface(glass);
 	}
-	SDL_Surface* pic = NULL; // the cover (the worker makes it: a moment, then the scene starts)
-	for (int i = 0; i < 30 && HomeArt_coverFit(rom, s->w, s->h, 0, &pic) == HOMEART_LOADING; i++)
+	SDL_Surface *pic = NULL, *wp = NULL; // the cover, and the screen-filling one with the blurred sides (the worker makes them)
+	for (int i = 0; i < 40; i++) {
+		bool a = HomeArt_coverFit(rom, s->w, s->h, 0, &pic) == HOMEART_LOADING;
+		bool b = HomeArt_cover(rom, s->w, s->h, 0, &wp) == HOMEART_LOADING;
+		if (!a && !b)
+			break;
 		SDL_Delay(10);
+	}
 	HomeArt_checkAsyncLoaded();
-	SDL_Surface* cov = pic ? SDL_DuplicateSurface(pic) : NULL; // the cache may drop it: the scene keeps its own
+	HomeArt_coverFit(rom, s->w, s->h, 0, &pic); // again: the second lookup may have pushed the first out
+	SDL_Surface* cov = pic ? SDL_DuplicateSurface(pic) : NULL; // the cache may drop them: the scene keeps its own
+	HomeArt_cover(rom, s->w, s->h, 0, &wp);
+	SDL_Surface* wide = wp ? SDL_DuplicateSurface(wp) : NULL;
 	uint32_t bg = 0; // the cover's colour, dark (as the pages' tone)
 	if (cov && toneOn()) {
 		uint32_t t = toneOf(rom, cov), th = BOS_theme()->bg & 0xFFFFFF;
@@ -1529,6 +1538,12 @@ bool HomeBos_launchScene(SDL_Surface* s, const char* rom, const char* name, cons
 									   (int)(a0.w + (a1.w - a0.w) * g3), (int)(a0.h + (a1.h - a0.h) * g3)}
 						  : a1;
 		b = (SDL_Rect){sw / 2 - (int)((sw / 2 - b.x) * z), s->h / 2 - (int)((s->h / 2 - b.y) * z), (int)(b.w * z), (int)(b.h * z)};
+		SDL_Texture* wt = wide ? PLAT_textureForSurface(wide) : NULL;
+		if (wt && cov) { // the screen-filling picture, its cover part kept on b: the blurred sides come in as it grows
+			float kx = (float)b.w / a1.w, ky = (float)b.h / a1.h;
+			SDL_Rect wr = {b.x - (int)(a1.x * kx), b.y - (int)(a1.y * ky), (int)(sw * kx), (int)(s->h * ky)};
+			PLAT_spriteAddShaded(wt, NULL, &wr, (Uint8)(255 * g3), (Uint8)(255 * lit), NULL);
+		}
 		SDL_Texture* ct = cov ? PLAT_textureForSurface(cov) : NULL;
 		if (ct)
 			PLAT_spriteAddShaded(ct, NULL, &b, (Uint8)(255 * (full ? 1 : g3)), (Uint8)(255 * lit), NULL);
@@ -1550,6 +1565,7 @@ bool HomeBos_launchScene(SDL_Surface* s, const char* rom, const char* name, cons
 	if (snap)
 		PLAT_freeTexture(snap);
 	GFX_freeSurfaceAndTexture(cov);
+	GFX_freeSurfaceAndTexture(wide);
 	GFX_freeSurfaceAndTexture(shade);
 	GFX_freeSurfaceAndTexture(bar);
 	return true;

@@ -17,7 +17,7 @@
 - Status bar: page title left; music, Bluetooth, mute, WiFi, time, battery right; each can be switched off in Settings.
 - Hint bar: white button circles with black letters + a word.
 - Home: a "เล่นต่อ" carousel on top + one row of 6 app icons.
-- Games: console wheel → covers carousel, or a list with a big cover (SELECT switches, remembered per console).
+- Games: console wheel → covers (own shape, big), covers + info, or a list (SELECT goes round them, remembered per console).
 - Console pictures: NX Redux's own console logos for now.
 - Game count: real games only. No file sizes anywhere.
 - Round 1: shared kit, Home, Games, Switcher, Settings. Round 2: YouTube, keyboard, in-game menu, music, video.
@@ -296,9 +296,9 @@ User, 2026-12-06: the other pages in the same tone as สุ่มเกม (§6
   - While a context menu or sheet is open over the page, the page under it keeps the tone it had.
   - Setting: ตั้งค่า › หน้าแรกและเกม › **พื้นหลังตามสีปก** เปิด (default) / ปิด (plain black as before).
 - **Loading scene, every game** (the §6.12 step 4 scene, wherever a game starts: Home, เกม, ค้นหา, สลับเกม,
-  สุ่มเกม, a ปุ่มลัด): v2 (user, 2026-12-06): the game's cover, whole at its own shape and sharp (no dim, no blurred
-  edges), grows from where it was on the page to the full height of the screen (0.4 s), on the cover's colour (the
-  dark tone; black when the tone is off); a black shade at the bottom (210 tall) fades in with the name 40/700,
+  สุ่มเกม, a ปุ่มลัด): v2 (user, 2026-12-06/07): the game's cover, whole at its own shape and sharp (no dim), grows
+  from where it was on the page to fill the screen exactly (0.4 s): a cover of another shape is full height and the
+  sides are a blurred, dark copy of itself (they come in as it grows); a black shade at the bottom (210 tall) fades in with the name 40/700,
   "<console> · กำลังเปิดเกม…" 26 `text2` and a green progress bar; at the end the cover zooms in to 125 % and
   everything fades to black (0.4 s, smooth), and the game starts. 1.4 s; ภาพเคลื่อนไหว น้อย: 0.8 s, no growing; ปิด:
   none. Apps (not games) keep the short §5.7 launch zoom.
@@ -389,25 +389,43 @@ User, 2026-12-06: the other pages in the same tone as สุ่มเกม (§6
   - `.cue`/`.bin` parts a second time, or `.m3u` duplicates
 - Hint bar: **A** เปิด · **B** กลับ · **Y** ค้นหา.
 
-### 6.3 เกม — step 2, cover mode (default, full screen)
-- Status bar "เกม". Large title = console, with "<N> เกม · เรียง A–Z" under it.
-- Carousel (full size) of the console's games (board `v2-GamesMotion`):
-  - The centred cover 500×375 (radius 24) with the ring once it has settled; one step out 58 % at half opacity, two
-    steps 42 % at a quarter, their centres 360 and 360 + 230 from the middle, so they come in close and pass under
-    the centred one (§5.3).
-  - **Each card is the game's cover** (user, 2026-11-30), not a picture of play: `.media/boxart`, else `.media/boxart2d`, else the picture at `.media/<game>.png`, else the scraped screenshot, else the game's abstract picture. Resume frames are only for เล่นต่อ (Home) and สลับเกม (6.5).
-  - **Whole picture, never cut** (board cover-fit, approved 2026-11-30): a picture within 10% of the card's 4:3 fills it; any other (a square GBA/PS1 box, a wide SNES one, a tall Mega Drive one) sits whole in the middle on a blurred, 45%-dark copy of itself filling the card. Made once when the picture loads, never per frame.
-  - Caption: name; "เล่นล่าสุด <when>" when played; `เล่นต่อ` pill.
-  - **No file size.**
-- Hint bar: left **MENU** ตัวเลือก; right **A** เล่น · **B** กลับ · **X** โปรด · **Y** ค้นหา.
-  - SELECT still switches cover/list mode. It is not on the hint bar: two system buttons plus four face buttons do not fit at 30 px.
-  - **Y = ค้นหา** (decided 2026-11-10). In v1, Y started netplay; netplay is now the first item of ตัวเลือกเกม.
+### 6.3 เกม — step 2, cover mode (default, full screen) — v3 "ปกใหญ่" (APPROVED 2026-12-07, mockup brick_games_cover_page_redesign, layout 1)
+- **No large title.** Status bar title = "<console> · <n>/<N>" (the focused game's place); it changes with the focus.
+- **Each card is the game's cover** (user, 2026-11-30), not a picture of play: `.media/boxart`, else `.media/boxart2d`,
+  else the picture at `.media/<game>.png`, else the scraped screenshot, else the game's abstract picture (4:3).
+  Resume frames are only for เล่นต่อ (Home) and สลับเกม (6.5).
+- **Own shape, whole, no blurred edges** (layout A, user 2026-12-07): every card is as high as the others; its width
+  follows its picture (a US NES box is narrow, a JP SNES box wide, PS1 square, a screenshot 4:3). The width is held
+  between 0.6 and 1.8 times the height; a picture beyond that sits whole in the middle of that box, the rest of it
+  the page's own background. The gap between cards is the same for every pair.
+- **Sizes:** the focused card 470 high (63 % of the screen), its top 20 under the status bar, radius 20, the ring once
+  it has settled. One step out 62 % of its size at 55 %; two steps out 45 % at 30 %; gap 28 (scaled with the cards).
+  Moving glides (the §6.2 spring): every card's place is that of the rest layout of the two nearest focuses, mixed.
+- **Caption** under the card (14 below): name 40/600 (marquee §5.10 rules); "เล่นล่าสุด <when>" 30 `text2` and the
+  `เล่นต่อ` pill. **No file size.**
+- **Hint bar: A เล่น · B กลับ only** (cleaner, user 2026-12-07). MENU ตัวเลือก, X โปรด, Y ค้นหา, SELECT มุมมอง still work.
+  Pick mode (§6.9b): A เลือก · B กลับ.
+- **SELECT** goes round the views, remembered per console: ปกใหญ่ (this) → ปก + ข้อมูล (6.3b) → รายการ (6.4) → ปกใหญ่.
+- Background: the cover tone (§5.13) when it is on.
+
+### 6.3b เกม — step 2, "ปก + ข้อมูล" view (APPROVED 2026-12-07, layout 2, an extra view on SELECT)
+- Status bar as 6.3.
+- Left: the focused game's cover in a box 560 × 560 from (40, 84): own shape, contained, centred in the box, radius 20.
+  No ring (it is the only one).
+- Right column x 640 to 984, from y 120: the name 40/700, up to 3 lines (Thai breaks, §5.10); then 30 `text2` lines:
+  "เล่นล่าสุด <when>", "เล่นไป <time>" (when known), the console's short name; then the `เล่นต่อ` pill.
+- Under both, at y 664: "◀ <previous name>" left and "<next name> ▶" right, 26 `text2`, cut with "…".
+- **Moving (animation):** the cover slides out to the side it is left by (40 % of the screen width) while fading, the
+  next one slides in from the other side (the §6.2 spring, so a held direction glides); the right column's words
+  fade out and in (the old ones over the first half, the new ones over the second).
+- Hint bar as 6.3.
 
 ### 6.4 เกม — step 2, list mode
-- Status bar "เกม", with the same large title as 6.3.
+- Status bar as 6.3 (no large title).
 - Left column 560: rows (96). The focused row is white. Rows with a state have a `เล่นต่อ` pill on the right.
-- Right column (gap 32): cover 384×288 (the same picture and whole-picture rule as 6.3), "เล่นล่าสุด …" 30 `text2`, pill.
-- Same hint bar as 6.3. SELECT switches mode; the mode is remembered per console.
+- Right column (gap 32): the cover at its own shape in a box 384 × 400, top aligned, no blurred edges; "เล่นล่าสุด …"
+  30 `text2` under the picture; pill.
+- Same hint bar as 6.3. SELECT goes round the views (6.3); remembered per console.
 
 ### 6.5 สลับเกม (same look as 6.3)
 - Status bar "สลับเกม". Large title "เกมที่เปิดค้าง", with "<N> เกม · ล่าสุดก่อน" under it.

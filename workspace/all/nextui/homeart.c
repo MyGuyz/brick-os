@@ -522,6 +522,12 @@ static SDL_Surface* buildPicture(int kind, const char* rom, const char* preview,
 			GFX_ApplyRoundedCorners_8888(fit, NULL, radius);
 		return fit;
 	}
+	if (kind == KIND_COVERFIT && abstract) { // no picture: the abstract one at 4:3, as large as fits
+		if (w > h * 4 / 3)
+			w = h * 4 / 3;
+		else
+			h = w * 3 / 4;
+	}
 	bool cont = kind == KIND_CONTINUE && !abstract; // the resume frame's zoom and framing are for a game's own picture
 	SDL_Surface* out = !cont && !abstract ? fitWhole(src, keep, w, h) // a cover or screenshot: whole, never cut
 										  : cropFill(src, keep, w, h, cont ? CONTINUE_ZOOM : 1.0f,

@@ -529,7 +529,6 @@ Cancel	ยกเลิก
 Move	ย้าย
 Arrange	จัดเรียง
 No games yet	ยังไม่มีเกม
-%d games · Sorted A-Z	%d เกม · เรียง A–Z
 Favorite	โปรด
 Open games	เกมที่เปิดค้าง
 %d games · Recent first	%d เกม · ล่าสุดก่อน
@@ -1665,7 +1664,6 @@ Joystick L	จอยสติกซ้าย
 Joystick R	จอยสติกขวา
 Logo	โลโก้
 Simple Mode hides Tools and the game\nmenu's Delete, Rename, Pin and options,\nand replaces Options with Reset in-game.\n\nSettings stays on the home screen,\nprotected by a PIN set when enabling\nSimple Mode.\n\nForgot the PIN? On the SD card, delete:\n.userdata/shared/enable-simple-mode	โหมดง่ายจะซ่อนเครื่องมือ และซ่อนลบ เปลี่ยนชื่อ\nปักหมุด กับตัวเลือกในเมนูเกม\nในเกมจะมีรีเซ็ตแทน Options\n\nตั้งค่ายังอยู่หน้าแรก\nแต่ต้องใส่ PIN ที่ตั้งตอนเปิดโหมดง่าย\n\nลืม PIN? ลบไฟล์นี้ใน SD card:\n.userdata/shared/enable-simple-mode
-%d game · Sorted A-Z	%d เกม · เรียง A–Z
 %d game · Recent first	%d เกม · ล่าสุดก่อน
 Total play time · %d game	เวลาเล่นทั้งหมด · %d เกม
 Random game	สุ่มเกม

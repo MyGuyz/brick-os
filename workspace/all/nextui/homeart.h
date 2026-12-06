@@ -27,7 +27,7 @@ HomeArtState HomeArt_pin(const char* rom_path, int w, int h, int radius_px, SDL_
 // abstract picture), whole in w×h as a pin's, corners rounded. Same ownership.
 HomeArtState HomeArt_cover(const char* rom_path, int w, int h, int radius_px, SDL_Surface** out);
 // The game loading scene's cover: as HomeArt_cover's picture, but at its own shape, as large as fits in w x h (the
-// surface is that size, no edges); a game without one gets its abstract picture filling w x h. Same ownership.
+// surface is that size, no edges); a game without one gets its abstract picture at 4:3 (at most w x h). Same ownership.
 HomeArtState HomeArt_coverFit(const char* rom_path, int w, int h, int radius_px, SDL_Surface** out);
 // A Backdrop row item: box art (.media/boxart) fitted (contain, aspect kept) into w×h px with its soft shadow baked in.
 // `art` (BACKDROP_ART_*, Layouts > Backdrop art) picks the picture: 3D box art, or the scraped 2D box art

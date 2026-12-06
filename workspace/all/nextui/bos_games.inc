@@ -1,8 +1,10 @@
-// เกม v2 (DESIGN.md 6.2–6.4), drawn from bos_ui: step 1 the console wheel, step 2 the console's games as a cover
-// carousel or a list (SELECT, remembered per console). Included at the end of home_bos.c (shares tween/cover helpers).
+// เกม v2 (DESIGN.md 6.2–6.4), drawn from bos_ui: step 1 the console wheel, step 2 the console's games as big covers
+// at their own shape (6.3), a cover with its info (6.3b) or a list (6.4) (SELECT goes round them, remembered per
+// console). Included at the end of home_bos.c (shares tween/cover helpers).
 
 #define FAV_PATH COLLECTIONS_PATH "/Favorites.txt"
 #define LISTVIEW_PATH USERDATA_PATH "/bos_games_list.txt" // consoles shown as a list (one folder path per line)
+#define INFOVIEW_PATH USERDATA_PATH "/bos_games_info.txt" // consoles shown as ปก + ข้อมูล (6.3b), the same way
 #define LIST_ROWS 5
 
 typedef struct {
@@ -24,7 +26,7 @@ static int bg_games_for = -1, bg_gsel, bg_gtop;
 static float bg_gpos, bg_gvel;
 static uint32_t bg_gstart, bg_glast;
 static bool bg_step2; // showing the console's games
-static bool bg_listmode;
+static bool bg_listmode, bg_infomode; // the view (6.4 list, 6.3b cover + info; neither: 6.3 covers)
 static bool bg_built;
 static uint32_t bg_menu_down;
 // The game to stand on whenever its console's list is loaded (BosGames_restore). Kept until the first move: the
@@ -126,10 +128,11 @@ static bool listModeFor(const char* path) {
 	return lineInFile(LISTVIEW_PATH, path);
 }
 
-static void setListMode(const char* path, bool on) {
+// file: one console folder per line; on adds path, off takes it out
+static void setViewFile(const char* file, const char* path, bool on) {
 	char lines[128][MAX_PATH];
 	int n = 0;
-	FILE* f = fopen(LISTVIEW_PATH, "r");
+	FILE* f = fopen(file, "r");
 	if (f) {
 		char line[MAX_PATH];
 		while (n < 128 && fgets(line, sizeof(line), f)) {
@@ -141,12 +144,22 @@ static void setListMode(const char* path, bool on) {
 	}
 	if (on && n < 128)
 		snprintf(lines[n++], MAX_PATH, "%s", path);
-	f = fopen(LISTVIEW_PATH, "w");
+	f = fopen(file, "w");
 	if (!f)
 		return;
 	for (int i = 0; i < n; i++)
 		fprintf(f, "%s\n", lines[i]);
 	fclose(f);
+}
+
+// SELECT: ปกใหญ่ -> ปก + ข้อมูล -> รายการ -> ปกใหญ่ (6.3), kept for the console
+static void nextView(void) {
+	bool list = bg_infomode, info = !bg_infomode && !bg_listmode;
+	bg_listmode = list, bg_infomode = info;
+	setViewFile(LISTVIEW_PATH, bg_cons[bg_sel].path, list);
+	setViewFile(INFOVIEW_PATH, bg_cons[bg_sel].path, info);
+	bg_gpos = (float)bg_gsel;
+	bg_gstart = 0;
 }
 
 static void bgLoadGames(void) {
@@ -176,6 +189,7 @@ static void bgLoadGames(void) {
 	bg_gpos = 0;
 	bg_gstart = 0;
 	bg_listmode = bg_ncons > 0 && listModeFor(bg_cons[bg_sel].path);
+	bg_infomode = bg_ncons > 0 && !bg_listmode && lineInFile(INFOVIEW_PATH, bg_cons[bg_sel].path);
 	if (bg_want_rom[0] && bg_games && bg_games->entries) {
 		for (int i = 0; i < bg_games->entries->count; i++) {
 			Entry* e = bg_games->entries->items[i];
@@ -343,8 +357,7 @@ static float wrapD(float d, int n) { // the shortest way round the wheel
 	return d;
 }
 
-static int bg_band_y[3], bg_band_h[3]; // the rows that move: of the wheel, of the covers, of the list
-static int bg_title_h;
+static int bg_band_y[4], bg_band_h[4]; // the rows that move: of the wheel, of the covers, of the list, of ปก + ข้อมูล
 
 // The wheel's pictures at pos, slots 0..n-1 (slot(i): the slot's console, NULL: สุ่มเกม's ทุกเครื่อง), the centre box
 // starting at top. Farthest first, so the nearer ones (and last the centred one) are drawn over them.
@@ -546,30 +559,106 @@ static void heldLetter(SDL_Surface* s, Entry* e, int cx, int cy, bool sprite) {
 	BOS_textMid(s, ch, px, 700, BOS_theme()->onfocus, 1, cx - BOS_textW(ch, px, 700) / 2, cy);
 }
 
-// §6.3 (board v2-GamesMotion): the cover carousel CAR_COVERS (home_bos.c)
+// ---- §6.3 v3 ปกใหญ่: every cover as high as the others, as wide as its own shape ----
+#define CV_H 470	// the focused card's height
+#define CV_GAP 28	// between two cards (scaled with them)
+#define CV_R 20
+#define CV_MINA 0.6f // a card's width: 0.6 to 1.8 times its height; a picture beyond sits whole in the middle
+#define CV_MAXA 1.8f
+
+// e's cover at its own shape, made once at the focused size (NULL while it loads or for a folder); *aspect: its card's
+// width / height (a folder or a picture on its way: square)
+static SDL_Surface* cvPic(Entry* e, float* aspect) {
+	SDL_Surface* pic = NULL;
+	if (e->type == ENTRY_ROM && HomeArt_coverFit(e->path, BOS_px(CV_H * CV_MAXA), BOS_px(CV_H), BOS_px(CV_R), &pic) == HOMEART_LOADING)
+		pending = true;
+	float a = pic && pic->h > 0 ? (float)pic->w / pic->h : 1.0f;
+	*aspect = a < CV_MINA ? CV_MINA : a > CV_MAXA ? CV_MAXA : a;
+	return pic;
+}
+
+static float cvScale(float ad) {
+	return byDist(ad, 1, 0.62f, 0.45f);
+}
+
+// The centre x of game i (from the middle) when f is focused and still: the cards side by side, gap between
+static float cvRest(int f, int i, const float* asp, int lo) {
+	float h = (float)BOS_px(CV_H), x = 0;
+	int dir = i > f ? 1 : -1;
+	for (int j = f; j != i; j += dir) {
+		float w0 = asp[j - lo] * h * cvScale(fabsf((float)(j - f))), w1 = asp[j + dir - lo] * h * cvScale(fabsf((float)(j + dir - f)));
+		float g = BOS_px(CV_GAP) * cvScale(fabsf((float)(j - f)) + 0.5f);
+		x += dir * (w0 / 2 + g + w1 / 2);
+	}
+	return x;
+}
+
 static void coversRender(SDL_Surface* s, int top) {
 	int ng = gamesCount();
-	int cw = BOS_px(CAR_COVERS.cw), ch = BOS_px(CAR_COVERS.ch);
-	gameTone(ng > 0 ? bg_games->entries->items[bg_gsel] : NULL, cw, ch);
-	toneDraw(s, top + ch / 2, ch * 2, 0.45f); // under the covers' sprites
-	int order[8], no = carOrder(bg_gpos, 0, ng - 1, order, 8);
-	for (int k = 0; k < no; k++) { // the farthest first: the centred one over them all
-		int r;
-		float a, d = order[k] - bg_gpos;
-		SDL_Rect b = carBox(&CAR_COVERS, s->w / 2 - BOS_bumpPx(), top, d, &r, &a);
-		coverPic(s, bg_games->entries->items[order[k]], b, r, a, cw, ch);
-		if (fabsf(d) < 0.001f && bg_gstart == 0)
-			carRing(s, b, r); // its ring once it has settled, last (DESIGN 1)
-	}
 	if (ng == 0)
 		return;
 	Entry* e = bg_games->entries->items[bg_gsel];
-	launch_rect = (SDL_Rect){(s->w - cw) / 2, top, cw, ch};
-	bg_band_y[1] = top - 2 * BOS_px(BOS_RING); // the ring, the covers, the caption: down to the hint bar
-	bg_band_h[1] = s->h - BOS_px(BOS_BAR_H) - bg_band_y[1];
-	heldLetter(s, e, s->w / 2, top + ch / 2, true);
+	gameTone(e, BOS_px(CV_H * CV_MAXA), BOS_px(CV_H));
+	int ch = BOS_px(CV_H), cy = top + ch / 2;
+	toneDraw(s, cy, ch * 2, 0.45f); // under the covers' sprites
+	// the games near the position, their pictures and card shapes
+	float p = bg_gpos;
+	int lo = (int)floorf(p) - 5, hi = (int)ceilf(p) + 5;
+	lo = lo < 0 ? 0 : lo, hi = hi > ng - 1 ? ng - 1 : hi;
+	float asp[16];
+	SDL_Surface* pics[16];
+	for (int i = lo; i <= hi; i++)
+		pics[i - lo] = cvPic(bg_games->entries->items[i], &asp[i - lo]);
+	int f0 = (int)floorf(p), f1 = f0 + 1;
+	float t = p - f0;
+	f0 = f0 < lo ? lo : f0 > hi ? hi : f0, f1 = f1 < lo ? lo : f1 > hi ? hi : f1;
+	int order[16], no = 0;
+	for (int i = lo; i <= hi; i++)
+		order[no++] = i;
+	for (int a = 0; a < no; a++) // the farthest first: the centred one over them all
+		for (int b = a + 1; b < no; b++)
+			if (fabsf(order[b] - p) > fabsf(order[a] - p)) {
+				int k = order[a];
+				order[a] = order[b];
+				order[b] = k;
+			}
+	int cx0 = s->w / 2 - BOS_bumpPx();
+	for (int k = 0; k < no; k++) {
+		int i = order[k];
+		float ad = fabsf(i - p), sc = cvScale(ad);
+		if (ad > 4.5f)
+			continue;
+		float x = cvRest(f0, i, asp, lo) * (1 - t) + cvRest(f1, i, asp, lo) * t;
+		if (p < 0 || p > ng - 1) // going round (gameStep): they come in from outside
+			x += (p < 0 ? -p : (ng - 1) - p) * ch;
+		int bw = (int)(asp[i - lo] * ch * sc + 0.5f), bh = (int)(ch * sc + 0.5f);
+		int bx = cx0 + (int)x - bw / 2, by = cy - bh / 2;
+		if (bx > s->w || bx + bw < 0)
+			continue;
+		float a = byDist(ad, 1, 0.55f, 0.30f);
+		SDL_Surface* pic = pics[i - lo];
+		SDL_Rect b = {bx, by, bw, bh};
+		if (pic) { // whole, at its own size in the card (a picture beyond the card's limits keeps the space around it)
+			int pw = (int)(pic->w * sc + 0.5f), ph = (int)(pic->h * sc + 0.5f);
+			b = (SDL_Rect){bx + (bw - pw) / 2, by + (bh - ph) / 2, pw, ph};
+			carPic(s, pic, b, a);
+		} else {
+			Entry* g = bg_games->entries->items[i];
+			int r = (int)(BOS_px(CV_R) * sc);
+			BOS_rrect(s, b.x, b.y, b.w, b.h, r, over(BOS_theme()->surface, a));
+			int ic = b.h / 3;
+			BOS_icon(s, g->type == ENTRY_DIR ? "folder" : "game", BOS_C_TEXTOFF, a, b.x + (b.w - ic) / 2, b.y + (b.h - ic) / 2, ic);
+		}
+		if (i == bg_gsel) {
+			launch_rect = b;
+			if (ad < 0.001f && bg_gstart == 0)
+				carRing(s, b, BOS_px(CV_R)); // its ring once it has settled, last (DESIGN 1)
+		}
+	}
+	bg_band_y[1] = 0; // the status bar (its "n/N"), the cards, the caption: down to the hint bar
+	bg_band_h[1] = s->h - BOS_px(BOS_BAR_H);
+	heldLetter(s, e, s->w / 2, cy, true);
 	int y = top + ch + BOS_px(14);
-	char name[256];
 	centredName(s, e->name, BOS_FS_BODY, 600, BOS_C_TEXT, 1, y);
 	y += BOS_lineH(BOS_FS_BODY) + BOS_px(4);
 	char meta[128];
@@ -577,10 +666,99 @@ static void coversRender(SDL_Surface* s, int top) {
 	bool res = canResume(e);
 	const char* rl = I18N_text("Continue");
 	int mw = BOS_textW(meta, BOS_FS_SMALL, 400), pw = res ? (meta[0] ? BOS_px(16) : 0) + pillW(rl, true) : 0;
-	int x = (s->w - mw - pw) / 2, cy = y + BOS_px(22);
-	BOS_textMid(s, meta, BOS_FS_SMALL, 400, BOS_C_TEXT2, 1, x, cy);
+	int x = (s->w - mw - pw) / 2, my = y + BOS_px(22);
+	BOS_textMid(s, meta, BOS_FS_SMALL, 400, BOS_C_TEXT2, 1, x, my);
 	if (res)
-		pill(s, x + mw + (meta[0] ? BOS_px(16) : 0), cy, rl, BOS_C_OK);
+		pill(s, x + mw + (meta[0] ? BOS_px(16) : 0), my, rl, BOS_C_OK);
+}
+
+// ---- §6.3b ปก + ข้อมูล: the cover on the left, its info on the right; a move slides the covers and fades the words ----
+#define IV_BOX 560
+static void infoRender(SDL_Surface* s, int top) {
+	int ng = gamesCount();
+	if (ng == 0)
+		return;
+	float p = bg_gpos;
+	int box = BOS_px(IV_BOX), bx0 = BOS_px(BOS_PAGE_PAD), by0 = top + BOS_px(20);
+	Entry* e = bg_games->entries->items[bg_gsel];
+	gameTone(e, box, box);
+	toneDraw(s, by0 + box / 2, box * 2, 0.35f);
+	for (int i = (int)floorf(p); i <= (int)ceilf(p); i++) { // the one going and the one coming
+		if (i < 0 || i >= ng)
+			continue;
+		float d = i - p, a = 1 - fabsf(d);
+		if (a <= 0)
+			continue;
+		Entry* g = bg_games->entries->items[i];
+		SDL_Surface* pic = NULL;
+		if (g->type == ENTRY_ROM && HomeArt_coverFit(g->path, box, box, BOS_px(CV_R), &pic) == HOMEART_LOADING)
+			pending = true;
+		int off = (int)(d * s->w * 0.4f);
+		SDL_Rect b = pic ? (SDL_Rect){bx0 + (box - pic->w) / 2 + off, by0 + (box - pic->h) / 2, pic->w, pic->h}
+						 : (SDL_Rect){bx0 + off, by0, box, box * 3 / 4};
+		if (pic)
+			carPic(s, pic, b, a);
+		else {
+			BOS_rrect(s, b.x, b.y, b.w, b.h, BOS_px(CV_R), over(BOS_theme()->surface, a));
+			int ic = b.h / 3;
+			BOS_icon(s, g->type == ENTRY_DIR ? "folder" : "game", BOS_C_TEXTOFF, a, b.x + (b.w - ic) / 2, b.y + (b.h - ic) / 2, ic);
+		}
+		if (i == bg_gsel)
+			launch_rect = b;
+	}
+	bg_band_y[3] = 0; // the status bar (its "n/N") down to the hint bar
+	bg_band_h[3] = s->h - BOS_px(BOS_BAR_H);
+	// the words of the game nearest the position: out over the first half of a move, in over the second
+	int k = (int)floorf(p + 0.5f);
+	k = k < 0 ? 0 : k >= ng ? ng - 1 : k;
+	float ta = fmaxf(0, 1 - 2 * fabsf(p - k));
+	Entry* g = bg_games->entries->items[k];
+	int rx = bx0 + box + BOS_px(40), rw = s->w - BOS_px(BOS_PAGE_PAD) - rx, y = top + BOS_px(56);
+	if (ta > 0) {
+		y += BOS_textWrap(s, g->name, BOS_FS_BODY, 700, BOS_C_TEXT, ta, rx, y, rw, 3) + BOS_px(16);
+		char line[160];
+		lastPlayed(g, line, sizeof(line));
+		if (line[0]) {
+			BOS_text(s, line, BOS_FS_SMALL, 400, BOS_C_TEXT2, ta, rx, y);
+			y += BOS_lineH(BOS_FS_SMALL) + BOS_px(8);
+		}
+		GameInfo gi;
+		if (g->type == ENTRY_ROM && GameInfo_prefetch(g->path, &gi) && gi.has_time && gi.seconds > 0) {
+			char dur[64]; // "%d ชม. %d นาที" as สถิติ says it
+			int hr = gi.seconds / 3600, mn = gi.seconds % 3600 / 60;
+			if (hr > 0)
+				snprintf(dur, sizeof(dur), I18N_text("%d hr %d min"), hr, mn);
+			else if (mn > 0)
+				snprintf(dur, sizeof(dur), I18N_text("%d min"), mn);
+			else
+				snprintf(dur, sizeof(dur), I18N_text("%d s"), gi.seconds);
+			snprintf(line, sizeof(line), I18N_text("Played %s"), dur);
+			BOS_text(s, line, BOS_FS_SMALL, 400, BOS_C_TEXT2, ta, rx, y);
+			y += BOS_lineH(BOS_FS_SMALL) + BOS_px(8);
+		}
+		char tag[32];
+		tagOf(g->path, tag, sizeof(tag));
+		if (tag[0]) {
+			BOS_text(s, tag, BOS_FS_SMALL, 400, BOS_C_TEXT2, ta, rx, y);
+			y += BOS_lineH(BOS_FS_SMALL) + BOS_px(8);
+		}
+		if (canResume(g) && ta >= 1)
+			pill(s, rx, y + BOS_px(26), I18N_text("Continue"), BOS_C_OK);
+	}
+	// the games on either side, by name
+	int ny = by0 + box + BOS_px(40), half = (s->w - 2 * BOS_px(BOS_PAGE_PAD)) / 2 - BOS_px(16);
+	char nm[256], t2[300];
+	if (bg_gsel > 0) {
+		BOS_fit(((Entry*)bg_games->entries->items[bg_gsel - 1])->name, 26, 400, half - BOS_px(30), nm, sizeof(nm));
+		snprintf(t2, sizeof(t2), "\xE2\x80\xB9  %s", nm);
+		BOS_textMid(s, t2, 26, 400, BOS_C_TEXT2, 1, BOS_px(BOS_PAGE_PAD), ny);
+	}
+	if (bg_gsel < ng - 1) {
+		BOS_fit(((Entry*)bg_games->entries->items[bg_gsel + 1])->name, 26, 400, half - BOS_px(30), nm, sizeof(nm));
+		snprintf(t2, sizeof(t2), "%s  \xE2\x80\xBA", nm);
+		BOS_textMid(s, t2, 26, 400, BOS_C_TEXT2, 1, s->w - BOS_px(BOS_PAGE_PAD) - BOS_textW(t2, 26, 400), ny);
+	}
+	heldLetter(s, e, bx0 + box / 2, by0 + box / 2, true);
 }
 
 static void listRowText(SDL_Surface* s, Entry* e, int x, int y, int w, int h, bool on, bool marquee) {
@@ -621,10 +799,10 @@ static void listRender(SDL_Surface* s, int top) { // §6.4: rows of 96 on the le
 	int bump = BOS_bumpPx();
 	bool still = !BOS_glideMoving(&bg_gl_top) && !BOS_glideMoving(&bg_gl_sel) && !bump;
 	SDL_Rect area = {0, top - gh, lx + lw + gw, LIST_ROWS * rh + 2 * gh};
-	bg_band_y[2] = area.y;
-	bg_band_h[2] = area.h;
+	bg_band_y[2] = 0; // the status bar (its "n/N") down to the hint bar: the rows, the cover and its words
+	bg_band_h[2] = s->h - BOS_px(BOS_BAR_H);
 	int first = (int)ftop;
-	gameTone(ng > 0 ? bg_games->entries->items[bg_gsel] : NULL, BOS_px(384), BOS_px(288));
+	gameTone(ng > 0 ? bg_games->entries->items[bg_gsel] : NULL, BOS_px(384), BOS_px(400));
 	toneDraw(s, 0, 0, 0); // the background only: the cover here is drawn into the page, a glow would wash it
 	BOS_clip(s, &area);
 	for (int i = first < 0 ? 0 : first; i <= first + LIST_ROWS && i < ng; i++) {
@@ -654,10 +832,20 @@ static void listRender(SDL_Surface* s, int top) { // §6.4: rows of 96 on the le
 	if (ng == 0)
 		return;
 	Entry* e = bg_games->entries->items[bg_gsel];
-	int rx = lx + lw + BOS_px(32), cw = BOS_px(384), ch = BOS_px(288);
-	gamePic(s, e, rx, top, cw, ch, BOS_px(24), 1, false);
+	int rx = lx + lw + BOS_px(32), cw = BOS_px(384), ch = BOS_px(400);
+	SDL_Surface* pic = NULL; // its own shape in cw x ch, top aligned (6.4)
+	if (e->type == ENTRY_ROM && HomeArt_coverFit(e->path, cw, ch, BOS_px(CV_R), &pic) == HOMEART_LOADING)
+		pending = true;
+	if (pic) {
+		BOS_blit(pic, s, rx + (cw - pic->w) / 2, top, 1);
+		launch_rect = (SDL_Rect){rx + (cw - pic->w) / 2, top, pic->w, pic->h};
+		ch = pic->h;
+	} else {
+		ch = cw * 3 / 4;
+		gamePic(s, e, rx, top, cw, ch, BOS_px(CV_R), 1, false);
+		launch_rect = (SDL_Rect){rx, top, cw, ch};
+	}
 	BOS_benchLap("pic");
-	launch_rect = (SDL_Rect){rx, top, cw, ch};
 	char meta[128];
 	lastPlayed(e, meta, sizeof(meta));
 	int y = top + ch + BOS_px(12);
@@ -672,36 +860,42 @@ static void listRender(SDL_Surface* s, int top) { // §6.4: rows of 96 on the le
 static void gamesRender(SDL_Surface* s) {
 	bool part = BOS_partialOn(); // only the rows of the covers (or the list): the bars and the title stay as they are
 	int top = BOS_px(BOS_BAR_H);
-	if (!part) {
-		barTitle(s, bg_from_home ? "Ports" : I18N_text("Games")); // opened from Home's Ports: its name, as on Home
-		BgConsole* c = &bg_cons[bg_sel];
-		char sub[96];
-		snprintf(sub, sizeof(sub), I18N_text(gamesCount() == 1 ? "%d game · Sorted A-Z" : "%d games · Sorted A-Z"), gamesCount());
-		bg_title_h = BOS_largeTitle(s, top, c->name, sub);
+	{ // the status bar's title: "<console> · n/N" (6.3), in every frame (it is in the moving band)
+		char t[200];
+		const char* cn = bg_from_home ? "Ports" : bg_cons[bg_sel].name; // opened from Home's Ports: its name, as on Home
+		if (gamesCount() > 0)
+			snprintf(t, sizeof(t), "%s · %d/%d", cn, bg_gsel + 1, gamesCount());
+		else
+			snprintf(t, sizeof(t), "%s", cn);
+		barTitle(s, t);
 	}
-	top += bg_title_h;
 	BOS_benchLap("title");
 	if (gamesCount() == 0) {
 		const char* t = I18N_text("No games yet");
 		BOS_text(s, t, BOS_FS_BODY, 400, BOS_C_TEXT2, 1, (s->w - BOS_textW(t, BOS_FS_BODY, 400)) / 2, top + BOS_px(120));
 	} else if (bg_listmode)
-		listRender(s, top);
+		listRender(s, top + BOS_px(20));
+	else if (bg_infomode)
+		infoRender(s, top);
 	else
-		coversRender(s, top);
+		coversRender(s, top + BOS_px(20));
 	BOS_benchLap("body");
 	if (part)
 		return;
 	if (pick_kind) { // nothing to pick in an empty console: only B
-		BosHint p[] = {{"A", I18N_text("Choose")}, {"B", I18N_text("Back")}, {"Y", I18N_text("Search")}};
+		BosHint p[] = {{"A", I18N_text("Choose")}, {"B", I18N_text("Back")}};
 		if (gamesCount() > 0)
-			BOS_hintBar(s, p, 3, NULL, 0);
+			BOS_hintBar(s, p, 2, NULL, 0);
 		else
-			BOS_hintBar(s, p + 1, 2, NULL, 0);
+			BOS_hintBar(s, p + 1, 1, NULL, 0);
 		return;
 	}
-	BosHint r[] = {{"A", I18N_text("Play")}, {"B", I18N_text("Back")}, {"X", I18N_text("Favorite")}, {"Y", I18N_text("Search")}};
-	BosHint l[] = {{"MENU", I18N_text("Options")}};
-	BOS_hintBar(s, r, 4, l, gamesCount() > 0 ? 1 : 0);
+	// A and B only (6.3, cleaner): MENU, X, Y and SELECT still work
+	BosHint r[] = {{"A", I18N_text("Play")}, {"B", I18N_text("Back")}};
+	if (gamesCount() > 0)
+		BOS_hintBar(s, r, 2, NULL, 0);
+	else
+		BOS_hintBar(s, r + 1, 1, NULL, 0);
 	BOS_benchLap("hint");
 }
 
@@ -726,7 +920,7 @@ void BosGames_render(SDL_Surface* s) {
 		bgLoadGames();
 		can = gamesCount() > 0 && moving;
 	}
-	int kind = !bg_step2 ? 0 : bg_listmode ? 2 : 1;
+	int kind = !bg_step2 ? 0 : bg_listmode ? 2 : bg_infomode ? 3 : 1;
 	// (the focused game shows only inside the games' rows; the minute is in the bar they leave out)
 	uint32_t key = BOS_keyMix(BOS_keyMix(BOS_keyMix(20 + kind, bg_sel), bg_step2 ? (uint32_t)(time(NULL) / 60) : 0), pick_kind);
 	key = BOS_keyMix(BOS_keyMix(key, bg_step2 ? gamesCount() : bg_ncons), bg_ncons > 0 ? bg_cons[bg_sel].count : 0);
@@ -843,10 +1037,7 @@ static BosGamesInput pickGamesInput(bool tap_select) {
 	if (PAD_justPressed(BTN_B))
 		bg_step2 = false;
 	else if (tap_select) {
-		bg_listmode = !bg_listmode;
-		setListMode(bg_cons[bg_sel].path, bg_listmode);
-		bg_gpos = (float)bg_gsel;
-		bg_gstart = 0;
+		nextView();
 	} else if (PAD_justRepeated(prev))
 		gameStep(-1, prev);
 	else if (PAD_justRepeated(next))
@@ -916,10 +1107,7 @@ BosGamesInput BosGames_handleInput(unsigned long now, bool* dirty, bool tap_menu
 		return BOSGAMES_HANDLED;
 	}
 	if (tap_select) {
-		bg_listmode = !bg_listmode;
-		setListMode(bg_cons[bg_sel].path, bg_listmode);
-		bg_gpos = (float)bg_gsel;
-		bg_gstart = 0;
+		nextView();
 		return BOSGAMES_HANDLED;
 	}
 	int prev = bg_listmode ? BTN_UP : BTN_LEFT, next = bg_listmode ? BTN_DOWN : BTN_RIGHT;
