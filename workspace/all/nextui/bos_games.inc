@@ -309,11 +309,13 @@ static void wheelItem(SDL_Surface* s, BgConsole* c, float ad, int cx, int top) {
 	int bw = BOS_px((int)WBOX_W(ad)), bh = BOS_px((int)WBOX_H(ad));
 	float a = WALPHA(ad);
 	int bx = cx - bw / 2;
-	if (c->fav) { // ★ card: surface, radius 32, 62 % x 90 % of the box, the star half its height in warn
+	// a card: ★ รายการโปรด (the star in warn), or สุ่มเกม's ทุกเครื่อง (c NULL: the dice in BOS_APP_RANDOM, §6.12);
+	// surface, radius 32, 69 % x 90 % of the box, the icon half its height
+	if (!c || c->fav) {
 		int h = bh * 90 / 100, w = h * 69 / 100, x = cx - w / 2, y = top + (bh - h) / 2;
 		BOS_rrect(s, x, y, w, h, h * 32 / 311, over(BOS_theme()->surface, a));
 		int ic = h / 2;
-		BOS_icon(s, "star", BOS_C_WARN, a, cx - ic / 2, y + (h - ic) / 2, ic);
+		BOS_icon(s, c ? "star" : "dice", c ? BOS_C_WARN : BOS_APP_RANDOM, a, cx - ic / 2, y + (h - ic) / 2, ic);
 		return;
 	}
 	SDL_Surface* p = consoleBig(c);
@@ -344,23 +346,19 @@ static float wrapD(float d, int n) { // the shortest way round the wheel
 static int bg_band_y[3], bg_band_h[3]; // the rows that move: of the wheel, of the covers, of the list
 static int bg_title_h;
 
-static void wheelRender(SDL_Surface* s) {
-	barTitle(s, I18N_text("Games"));
-	int top = BOS_px(BOS_BAR_H) + BOS_px(18);
-	bg_band_y[0] = 0;
-	bg_band_h[0] = top + BOS_px(WSLOT[0].h); // no console hangs lower than the centre one
-	int n = bg_ncons;
-	// farthest first, so the nearer ones (and last the centred one) are drawn over them
+// The wheel's pictures at pos, slots 0..n-1 (slot(i): the slot's console, NULL: สุ่มเกม's ทุกเครื่อง), the centre box
+// starting at top. Farthest first, so the nearer ones (and last the centred one) are drawn over them.
+static void wheelPics(SDL_Surface* s, int n, float pos, BgConsole* (*slot)(int), int top) {
 	int order[64], no = 0;
 	for (int i = 0; i < n && no < 64; i++) {
-		float d = n > 4 ? wrapD(i - bg_pos, n) : i - bg_pos;
+		float d = n > 4 ? wrapD(i - pos, n) : i - pos;
 		if (fabsf(d) <= 2.6f)
 			order[no++] = i;
 	}
 	for (int a1 = 0; a1 < no; a1++)
 		for (int b1 = a1 + 1; b1 < no; b1++) {
-			float da = fabsf(n > 4 ? wrapD(order[a1] - bg_pos, n) : order[a1] - bg_pos);
-			float db = fabsf(n > 4 ? wrapD(order[b1] - bg_pos, n) : order[b1] - bg_pos);
+			float da = fabsf(n > 4 ? wrapD(order[a1] - pos, n) : order[a1] - pos);
+			float db = fabsf(n > 4 ? wrapD(order[b1] - pos, n) : order[b1] - pos);
 			if (db > da) {
 				int t = order[a1];
 				order[a1] = order[b1];
@@ -369,22 +367,50 @@ static void wheelRender(SDL_Surface* s) {
 		}
 	for (int k = 0; k < no; k++) {
 		int i = order[k];
-		float d = n > 4 ? wrapD(i - bg_pos, n) : i - bg_pos, ad = fabsf(d);
+		float d = n > 4 ? wrapD(i - pos, n) : i - pos, ad = fabsf(d);
 		float off = ad <= 1 ? ad * WSTEP1 : WSTEP1 + (ad - 1) * WSTEP2;
 		int cx = s->w / 2 + BOS_px((int)(d < 0 ? -off : off));
 		int bh = BOS_px((int)WBOX_H(ad));
 		// every box centred on the centre one's middle, the side ones lower by their drop
 		int y = top + (BOS_px(WSLOT[0].h) - bh) / 2 + BOS_px((int)byDist(ad, WSLOT[0].drop, WSLOT[1].drop, WSLOT[2].drop));
-		wheelItem(s, &bg_cons[i], ad, cx, y);
+		wheelItem(s, slot(i), ad, cx, y);
 	}
+}
+
+// Under the wheel: the centred slot's name 56/700 and its count 30 text2; the page dots of n slots, sel the current
+// one, centred 12 above the hint bar (only while they fit)
+static void wheelCaption(SDL_Surface* s, const char* name, const char* cnt, int n, int sel, int top) {
+	int ny = top + BOS_px(WSLOT[0].h) + BOS_px(20);
+	centredName(s, name, BOS_FS_TITLE, 700, BOS_C_TEXT, 1, ny);
+	ny += (int)(BOS_FS_TITLE * 1.15f) + BOS_px(2);
+	BOS_text(s, cnt, BOS_FS_SMALL, 400, BOS_C_TEXT2, 1, (s->w - BOS_textW(cnt, BOS_FS_SMALL, 400)) / 2, ny);
+	int dw = BOS_px(10), cur = BOS_px(28), gap = BOS_px(8), total = (n - 1) * (dw + gap) + cur;
+	if (total < s->w - 2 * BOS_px(BOS_PAGE_PAD)) {
+		int x = (s->w - total) / 2, y = s->h - BOS_px(BOS_BAR_H) - BOS_px(12) - dw;
+		for (int i = 0; i < n; i++) {
+			int w = i == sel ? cur : dw;
+			BOS_rrect(s, x, y, w, dw, dw / 2, i == sel ? BOS_C_TEXT : BOS_theme()->surface2);
+			x += w + gap;
+		}
+	}
+}
+
+static BgConsole* wheelCons(int i) {
+	return &bg_cons[i];
+}
+
+static void wheelRender(SDL_Surface* s) {
+	barTitle(s, I18N_text("Games"));
+	int top = BOS_px(BOS_BAR_H) + BOS_px(18);
+	bg_band_y[0] = 0;
+	bg_band_h[0] = top + BOS_px(WSLOT[0].h); // no console hangs lower than the centre one
+	int n = bg_ncons;
+	wheelPics(s, n, bg_pos, wheelCons, top);
 	BOS_benchLap("wheel");
 	if (n == 0 || BOS_partialOn())
 		return;
-	// the centred console's name under its picture: 56/700, then "<N> เกม" 30 text2
+	// the centred console's name under its picture, then "<N> เกม"
 	BgConsole* c = &bg_cons[bg_sel];
-	int ny = top + BOS_px(WSLOT[0].h) + BOS_px(20);
-	char name[128];
-	centredName(s, c->name, BOS_FS_TITLE, 700, BOS_C_TEXT, 1, ny);
 	char cnt[64];
 	if (c->count > 0)
 		snprintf(cnt, sizeof(cnt), I18N_text(c->count == 1 ? "%d game" : "%d games"), c->count);
@@ -392,18 +418,7 @@ static void wheelRender(SDL_Surface* s) {
 		snprintf(cnt, sizeof(cnt), "%s", I18N_text("No games yet"));
 	else
 		cnt[0] = '\0';
-	ny += (int)(BOS_FS_TITLE * 1.15f) + BOS_px(2);
-	BOS_text(s, cnt, BOS_FS_SMALL, 400, BOS_C_TEXT2, 1, (s->w - BOS_textW(cnt, BOS_FS_SMALL, 400)) / 2, ny);
-	// page dots, centred 12 above the hint bar (only while they fit)
-	int dw = BOS_px(10), cur = BOS_px(28), gap = BOS_px(8), total = (n - 1) * (dw + gap) + cur;
-	if (total < s->w - 2 * BOS_px(BOS_PAGE_PAD)) {
-		int x = (s->w - total) / 2, y = s->h - BOS_px(BOS_BAR_H) - BOS_px(12) - dw;
-		for (int i = 0; i < n; i++) {
-			int w = i == bg_sel ? cur : dw;
-			BOS_rrect(s, x, y, w, dw, dw / 2, i == bg_sel ? BOS_C_TEXT : BOS_theme()->surface2);
-			x += w + gap;
-		}
-	}
+	wheelCaption(s, c->name, cnt, n, bg_sel, top);
 	BOS_benchLap("name+dots");
 	if (pick_kind) {
 		BosHint p[] = {{"A", I18N_text(pick_kind == PICK_CONSOLE ? "Choose" : "Open")}, {"B", I18N_text("Cancel")},

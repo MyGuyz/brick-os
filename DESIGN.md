@@ -840,27 +840,44 @@ User request: "like the theme colour page, with colour choice and a colour code"
   - Needs a small logger that records the battery % every 5 min (the planned M5 battery graph).
 - Hint bar: left **L1 R1** สัปดาห์ (previous / next week); right **B** กลับ.
 
-### 6.12 สุ่มเกม v2 (APPROVED 2026-12-05; replaces the v1 boards v2-RandomSpin / v2-RandomDone, never built)
-A page of the launcher, not an app of its own.
+### 6.12 สุ่มเกม v4 (APPROVED 2026-12-06, mockup random_game_v4_wheel_gacha; replaces v2 of 2026-12-05)
+A page of the launcher, not an app of its own. User, 2026-12-06: choose the console first, on the เกม page's wheel;
+a slow spin like opening a gacha (fast, then slower and slower); a celebration; a loading scene into the game. All at
+60 fps without costing much battery or heat.
 - **Opens from:** its tile in แอปทั้งหมด, or a ปุ่มลัด set to สุ่มเกม (§6.9b, from any app but a game).
-- **Top:** status bar "หน้าแรก"; large title "สุ่มเกม"; under it "จาก <N> เกม" 30 `text2`.
-  - Top right, a `surface` pill "‹ <scope> ›": ทุกเครื่อง, or one console. **L1 R1** change it (remembered).
-- **The reel:** the full-size carousel of Home's เล่นต่อ (§5.3), the same covers and ring.
-- **Spin:**
-  - The game is picked when the spin starts, so the slowdown always lands on it.
-  - Starts fast and slows with ease-out to a stop in about **2.5 s**.
-  - A short tick each time a cover passes the centre, at the menu-sound level (off, soft, normal).
-  - Covers come from Home's cover cache (§5.3), as in เล่นต่อ; one not loaded yet shows its placeholder.
-  - Under the reel "กำลังสุ่ม…" 30 `text2`. Hint bar: **A** หยุด (jumps to the last 0.4 s) · **B** กลับ.
-- **Stopped:**
-  - The centre cover takes the ring and bounces a little (1.0 → 1.06 → 1.0, 220 ms).
-  - Caption: the name, then "<console> · ยังไม่เคยเล่น" or "<console> · เล่นล่าสุด …".
-  - Hint bar: left **L1 R1** เครื่อง; right **A** เล่น · **B** กลับ · **Y** สุ่มใหม่.
+- **Step 1, choose (the §6.2 wheel):** status bar "สุ่มเกม", then the console wheel exactly as on เกม (sizes, drops,
+  fades, spring, floor glow, name 56/700 with "<N> เกม" under it, page dots).
+  - Slots: **ทุกเครื่อง** first (a `surface` card like ★'s, the dice icon in `BOS_APP_RANDOM`, "<N> เกม จาก <M> เครื่อง"),
+    then ★ รายการโปรด, then the consoles A–Z. Slots with no games are left out. The wheel wraps.
+  - It opens on the slot used last (remembered). Hint bar: **A** สุ่มเลย · **B** กลับ.
+- **Step 2, spin (gacha):**
+  - The game is picked when the spin starts, so the slowdown always lands on it. The reel is 12 games of the scope
+    (the picked one among them) over and over, so only 12 covers are loaded.
+  - The centre cover is big, 560×420 (radius 24), 40 px under the status bar; one step out 58 % at half light, two
+    steps 42 % at a quarter (the §6.3 look, larger).
+  - **About 6.5 s, out-quart:** ~25 covers a second at first, then slower and slower; the last covers creep in. It
+    passes ~42 covers.
+  - Behind the covers a soft glow in the centre cover's colour (its average colour, made once a cover). Thin speed
+    lines while it is fast; they fade as it slows.
+  - Each cover that reaches the centre: a short tick (menu-sound level) and a white ring that pulses out and fades.
+  - Under the reel "กำลังสุ่ม…" 34/700 (one text the whole time). Hint bar: **A** ข้าม (to the last 0.6 s) · **B** กลับ.
+- **Step 3, stopped:** a white flash (0.8 → 0 in 0.25 s); the cover punches to 1.12 and back (0.5 s); three confetti
+  bursts (left, right, top; 0, 0.25, 0.5 s; 90 pieces at most); the name 48/700 and "<console> · ยังไม่เคยเล่น" /
+  "· เล่นล่าสุด …" rise 30 px into place and fade in (0.5 s). Then nothing moves and nothing is drawn.
+  - Hint bar: left **L1 R1** เครื่อง (the next / previous slot, spins again at once); right **A** เล่น ·
+    **B** เลือกเครื่อง (back to step 1) · **Y** สุ่มใหม่.
+- **Step 4, A เล่น (loading scene, 1.2 s):** the cover grows to fill the screen and dims to 35 % (0.4 s); a `surface`
+  card (600×170, radius 24) fades in with the name, "<console> · กำลังเปิดเกม…", a progress bar (green, fills in
+  0.75 s) and one tip in `text2`; then everything fades to black and the game starts. The emulator's own loading after
+  that is black (the screen belongs to one program at a time).
 - **What it picks:** real games only, by the §6.2 counting rules (no BIOS, no hidden files, no .cue parts).
   Games in เล่นต่อ (played lately) come last. The same game never comes twice in a row.
-- **B** goes back to where it was opened: แอปทั้งหมด (its tile keeps the focus) or Home.
-- **No games** in the scope: the title, then "ยังไม่มีเกม" 40 `text2` centred; **B** กลับ.
-- **Motion off** (ภาพเคลื่อนไหว ปิด): no spin; the picked game shows at once.
+- **B** on step 1 goes back to where it was opened: แอปทั้งหมด (its tile keeps the focus) or Home.
+- **ภาพเคลื่อนไหว น้อย:** the spin is 1.5 s with no glow pulse, lines or confetti; stop and loading are fades only.
+  **ปิด:** no spin, the picked game shows at once; A starts it at once.
+- **Power:** everything that moves is a GPU sprite (covers, glow, lines, ring, confetti, captions, card); the page
+  under them (bars, "กำลังสุ่ม…") is drawn once per step and not uploaded again. Each cover is scaled once at the
+  centre size. Nothing is drawn once it has stopped.
 
 ### 6.13 ส่งไฟล์ผ่าน WiFi (new app; board v2-WifiTransfer)
 - A small web server runs **only while this screen is open**. Leaving the screen stops it.
