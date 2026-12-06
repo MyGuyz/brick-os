@@ -149,6 +149,8 @@ static void rrect(SDL_Surface* s, int x, int y, int w, int h, int r, uint32_t c,
 #define MAX_CARDS 12
 
 static bool pending; // a picture or a game's info still loading: keep drawing
+static void vcStop(void); // video covers (vidcover.inc)
+static bool vcWants(void);
 
 static void tagOf(const char* path, char* out, size_t size) { // "Roms/Super Nintendo ES (SFC)/x.sfc" -> "SFC"
 	out[0] = '\0';
@@ -945,7 +947,7 @@ void HomeBos_render(SDL_Surface* s) {
 }
 
 bool HomeBos_animating(void) {
-	return cstart != 0 || pending || rndAnimating() || toneMoving() || HomeArt_checkAsyncLoaded() || GameInfo_checkAsyncLoaded() ||
+	return cstart != 0 || pending || vcWants() || rndAnimating() || toneMoving() || HomeArt_checkAsyncLoaded() || GameInfo_checkAsyncLoaded() ||
 		   BOS_marqueeActive();
 }
 
@@ -1289,6 +1291,7 @@ bool BosSwitcher_animating(void) {
 	return pending || sw_start != 0 || BOS_marqueeActive() || toneMoving();
 }
 
+#include "vidcover.inc"
 #include "bos_games.inc"
 #include "random_bos.inc"
 
@@ -1444,6 +1447,7 @@ int BosAction_poll(bool* dirty) {
 // the name, "<console> · กำลังเปิดเกม…" and a bar. At the end it zooms in and fades to black. Reduced motion: no
 // growing, shorter. False: ภาพเคลื่อนไหว ปิด.
 bool HomeBos_launchScene(SDL_Surface* s, const char* rom, const char* name, const SDL_Rect* from) {
+	vcStop(); // a video cover's ffmpeg must not outlive the launcher
 	int m = BOS_motionMs(1000);
 	if (m <= 0 || !s || !rom)
 		return false;

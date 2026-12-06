@@ -1,6 +1,7 @@
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <ctype.h>
 #include <string.h>
 #include <unistd.h>
 #include "defines.h"
@@ -478,6 +479,37 @@ static SDL_Surface* buildBackdrop(const char* rom, int w, int h) {
 	return out;
 }
 
+// A console's usual box shape, width / height (DESIGN 6.3, user 2026-12-07): a game with no picture gets its abstract
+// one at this shape. By the console's folder name; the first match wins (so "Portable" before "PlayStation").
+float HomeArt_consoleAspect(const char* rom_path) {
+	static const struct {
+		const char* key;
+		float a;
+	} T[] = {{"Playstation Portable", 0.57f}, {"PlayStation", 1.0f}, {"Super Nintendo", 1.38f}, {"Super Famicom", 1.38f},
+			 {"Nintendo 64", 1.38f}, {"Nintendo DS", 0.9f}, {"Game Boy", 1.0f}, {"Famicom Disk", 0.71f},
+			 {"Nintendo ES", 0.71f}, {"Famicom", 0.71f}, {"Sega CD", 1.0f}, {"DreamCast", 1.0f}, {"Genesis", 0.71f},
+			 {"Mega Drive", 0.71f}, {"Master System", 0.71f}, {"Game Gear", 0.71f}, {"32X", 0.71f}, {"SG-1000", 0.71f},
+			 {"TurboGrafx", 0.9f}, {"PC Engine", 0.9f}, {"Neo Geo Pocket", 1.0f}, {"Wonderswan", 1.0f}};
+	if (!rom_path)
+		return 0.75f;
+	char dir[MAX_PATH];
+	snprintf(dir, sizeof(dir), "%s", rom_path);
+	char* slash = strrchr(dir, '/');
+	if (slash)
+		*slash = ' ';
+	for (char* c = dir; *c; c++) // compare without case
+		*c = tolower((unsigned char)*c);
+	for (size_t i = 0; i < sizeof(T) / sizeof(T[0]); i++) {
+		char key[32];
+		snprintf(key, sizeof(key), "%s", T[i].key);
+		for (char* c = key; *c; c++)
+			*c = tolower((unsigned char)*c);
+		if (strstr(dir, key))
+			return T[i].a;
+	}
+	return 0.75f; // arcade flyers, home computers, ports: a 3:4 card
+}
+
 static SDL_Surface* buildPicture(int kind, const char* rom, const char* preview, int w, int h, int radius, int* ox,
 								 int* oy) {
 	if (kind == KIND_BOXART || kind == KIND_BOXART_2D || kind == KIND_WHEEL)
@@ -522,11 +554,12 @@ static SDL_Surface* buildPicture(int kind, const char* rom, const char* preview,
 			GFX_ApplyRoundedCorners_8888(fit, NULL, radius);
 		return fit;
 	}
-	if (kind == KIND_COVERFIT && abstract) { // no picture: the abstract one at 4:3, as large as fits
-		if (w > h * 4 / 3)
-			w = h * 4 / 3;
+	if (kind == KIND_COVERFIT && abstract) { // no picture: the abstract one at the console's usual shape, as large as fits
+		float a = HomeArt_consoleAspect(rom);
+		if (w > (int)(h * a))
+			w = (int)(h * a + 0.5f);
 		else
-			h = w * 3 / 4;
+			h = (int)(w / a + 0.5f);
 	}
 	bool cont = kind == KIND_CONTINUE && !abstract; // the resume frame's zoom and framing are for a game's own picture
 	SDL_Surface* out = !cont && !abstract ? fitWhole(src, keep, w, h) // a cover or screenshot: whole, never cut

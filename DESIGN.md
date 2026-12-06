@@ -392,7 +392,10 @@ User, 2026-12-06: the other pages in the same tone as สุ่มเกม (§6
 ### 6.3 เกม — step 2, cover mode (default, full screen) — v3 "ปกใหญ่" (APPROVED 2026-12-07, mockup brick_games_cover_page_redesign, layout 1)
 - **No large title.** Status bar title = "<console> · <n>/<N>" (the focused game's place); it changes with the focus.
 - **Each card is the game's cover** (user, 2026-11-30), not a picture of play: `.media/boxart`, else `.media/boxart2d`,
-  else the picture at `.media/<game>.png`, else the scraped screenshot, else the game's abstract picture (4:3).
+  else the picture at `.media/<game>.png`, else the scraped screenshot, else the game's abstract picture at **its
+  console's usual box shape** (user, 2026-12-07; by the console's folder name, width / height): FC/NES, Mega Drive,
+  Master System, Game Gear 0.71 · SNES/SFC, N64 1.38 · GB/GBC/GBA, PS1, DreamCast, Sega CD, NGP, WonderSwan 1.0 ·
+  NDS, PC Engine 0.9 · PSP 0.57 · anything else (arcade, ports) 0.75. A picture still loading takes that shape too.
   Resume frames are only for เล่นต่อ (Home) and สลับเกม (6.5).
 - **Own shape, whole, no blurred edges** (layout A, user 2026-12-07): every card is as high as the others; its width
   follows its picture (a US NES box is narrow, a JP SNES box wide, PS1 square, a screenshot 4:3). The width is held
@@ -901,8 +904,10 @@ a slow spin like opening a gacha (fast, then slower and slower); a celebration; 
 - **Step 2, spin (gacha):**
   - The game is picked when the spin starts, so the slowdown always lands on it. The reel is 12 games of the scope
     (the picked one among them) over and over, so only 12 covers are loaded.
-  - The centre cover is big, 560×420 (radius 24), 40 px under the status bar; one step out 58 % at half light, two
-    steps 42 % at a quarter (the §6.3 look, larger).
+  - **Own-shape reel (layout A, user 2026-12-07):** the covers side by side at §6.3's own shape (the same pictures,
+    radius 20; a game with no cover at its console's shape), **all 400 high**, the same gap (28) between every pair;
+    the centre one at full light, one step out half, two steps a quarter. The reel's middle line is 28 px under the
+    status bar plus half of §6.3's 470.
   - **About 6.5 s, out-quart:** ~25 covers a second at first, then slower and slower; the last covers creep in. It
     passes ~42 covers.
   - **The background is the centre cover's colour** (user, 2026-12-06): the whole screen in it at about a third of
@@ -912,8 +917,9 @@ a slow spin like opening a gacha (fast, then slower and slower); a celebration; 
   - Each cover that reaches the centre: a short tick (menu-sound level) and a white ring that pulses out and fades.
   - Under the reel "กำลังสุ่ม…" 34/700 (one text the whole time). Hint bar: **A** ข้าม (to the last 0.6 s) · **B** กลับ.
 - **Step 3, stopped:** a fanfare (the sound "win", §5.10); a white flash (0.8 → 0 in 0.25 s); light rays (12, in
-  the cover's colour lightened) turn slowly behind the cover and settle at a softer light that stays; the cover
-  punches to 1.12 and back (0.5 s); three confetti
+  the cover's colour lightened) turn slowly behind the cover and settle at a softer light that stays; **the cover
+  grows to §6.3's big size (470 high, its own shape) with a small overshoot (0.45 s) while the others fade away**;
+  three confetti
   bursts (left, right, top; 0, 0.25, 0.5 s; 90 pieces at most); the name 48/700 and "<console> · ยังไม่เคยเล่น" /
   "· เล่นล่าสุด …" rise 30 px into place and fade in (0.5 s). Then nothing moves and nothing is drawn.
   - Hint bar: left **L1 R1** เครื่อง (the next / previous slot, spins again at once); right **A** เล่น ·
@@ -926,8 +932,8 @@ a slow spin like opening a gacha (fast, then slower and slower); a celebration; 
 - **ภาพเคลื่อนไหว น้อย:** the spin is 1.5 s with no glow pulse, lines or confetti; stop and loading are fades only.
   **ปิด:** no spin, the picked game shows at once; A starts it at once.
 - **Power:** everything that moves is a GPU sprite (covers, glow, lines, ring, confetti, captions, card); the page
-  under them (bars, "กำลังสุ่ม…") is drawn once per step and not uploaded again. Each cover is scaled once at the
-  centre size. Nothing is drawn once it has stopped.
+  under them (bars, "กำลังสุ่ม…") is drawn once per step and not uploaded again. The covers are §6.3's pictures (made
+  once at 470 high, shared with the เกม page). Nothing is drawn once it has stopped.
 
 ### 6.13 ส่งไฟล์ผ่าน WiFi (new app; board v2-WifiTransfer)
 - A small web server runs **only while this screen is open**. Leaving the screen stops it.

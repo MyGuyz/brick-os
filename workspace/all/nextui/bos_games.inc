@@ -558,7 +558,7 @@ static SDL_Surface* cvPic(Entry* e, float* aspect) {
 	SDL_Surface* pic = NULL;
 	if (e->type == ENTRY_ROM && HomeArt_coverFit(e->path, BOS_px(CV_H * CV_MAXA), BOS_px(CV_H), BOS_px(CV_R), &pic) == HOMEART_LOADING)
 		pending = true;
-	float a = pic && pic->h > 0 ? (float)pic->w / pic->h : 1.0f;
+	float a = pic && pic->h > 0 ? (float)pic->w / pic->h : e->type == ENTRY_ROM ? HomeArt_consoleAspect(e->path) : 1.0f;
 	*aspect = a < CV_MINA ? CV_MINA : a > CV_MAXA ? CV_MAXA : a;
 	return pic;
 }
@@ -637,6 +637,9 @@ static void coversRender(SDL_Surface* s, int top) {
 		}
 		if (i == bg_gsel) {
 			launch_rect = b;
+			Entry* g = bg_games->entries->items[i];
+			if (pic && g->type == ENTRY_ROM)
+				vcDraw(g->path, b, ad < 0.001f && bg_gstart == 0);
 			if (ad < 0.001f && bg_gstart == 0)
 				carRing(s, b, BOS_px(CV_R)); // its ring once it has settled, last (DESIGN 1)
 		}
@@ -692,8 +695,16 @@ static void infoRender(SDL_Surface* s, int top) {
 		if (g->type == ENTRY_ROM && HomeArt_coverFit(g->path, box, box, BOS_px(CV_R), &pic) == HOMEART_LOADING)
 			pending = true;
 		int off = (int)(d * s->w * 0.4f);
+		int pw = box, ph = box; // no picture yet: the console's usual shape
+		if (!pic) {
+			float sa = g->type == ENTRY_ROM ? HomeArt_consoleAspect(g->path) : 4 / 3.0f;
+			if (sa >= 1)
+				ph = (int)(box / sa);
+			else
+				pw = (int)(box * sa);
+		}
 		SDL_Rect b = pic ? (SDL_Rect){bx0 + (box - pic->w) / 2 + off, by0 + (box - pic->h) / 2, pic->w, pic->h}
-						 : (SDL_Rect){bx0 + off, by0, box, box * 3 / 4};
+						 : (SDL_Rect){bx0 + (box - pw) / 2 + off, by0 + (box - ph) / 2, pw, ph};
 		SDL_Texture* tx = pic && carSprites() ? PLAT_textureForSurface(pic) : NULL;
 		if (tx) // faded by its alpha, not darkened: the one under shows through (no dark block over it)
 			PLAT_spriteAdd(tx, NULL, &b, (Uint8)(255 * a + 0.5f), NULL);
@@ -704,8 +715,11 @@ static void infoRender(SDL_Surface* s, int top) {
 			int ic = b.h / 3;
 			BOS_icon(s, g->type == ENTRY_DIR ? "folder" : "game", BOS_C_TEXTOFF, a, b.x + (b.w - ic) / 2, b.y + (b.h - ic) / 2, ic);
 		}
-		if (i == bg_gsel)
+		if (i == bg_gsel) {
 			launch_rect = b;
+			if (pic && g->type == ENTRY_ROM)
+				vcDraw(g->path, b, fabsf(d) < 0.001f && bg_gstart == 0);
+		}
 	}
 	bg_band_y[3] = 0; // the status bar (its "n/N") down to the hint bar
 	bg_band_h[3] = s->h - BOS_px(BOS_BAR_H);
@@ -829,10 +843,16 @@ static void listRender(SDL_Surface* s, int top) { // §6.4: rows of 96 on the le
 		BOS_blit(pic, s, rx + (cw - pic->w) / 2, top, 1);
 		launch_rect = (SDL_Rect){rx + (cw - pic->w) / 2, top, pic->w, pic->h};
 		ch = pic->h;
+		vcDraw(e->path, launch_rect, bg_gstart == 0);
 	} else {
-		ch = cw * 3 / 4;
-		gamePic(s, e, rx, top, cw, ch, BOS_px(CV_R), 1, false);
-		launch_rect = (SDL_Rect){rx, top, cw, ch};
+		float a = e->type == ENTRY_ROM ? HomeArt_consoleAspect(e->path) : 4 / 3.0f; // its shape while it loads
+		int pw = cw;
+		if ((int)(cw / a) < ch)
+			ch = (int)(cw / a);
+		else
+			pw = (int)(ch * a);
+		gamePic(s, e, rx + (cw - pw) / 2, top, pw, ch, BOS_px(CV_R), 1, false);
+		launch_rect = (SDL_Rect){rx + (cw - pw) / 2, top, pw, ch};
 	}
 	BOS_benchLap("pic");
 	char meta[128];
@@ -940,7 +960,7 @@ void BosGames_render(SDL_Surface* s) {
 }
 
 bool BosGames_animating(void) {
-	return pending || bg_letter_shown || bg_start != 0 || bg_gstart != 0 || toneMoving() || BOS_marqueeActive() || HomeArt_checkAsyncLoaded() || GameInfo_checkAsyncLoaded();
+	return pending || vcWants() || bg_letter_shown || bg_start != 0 || bg_gstart != 0 || toneMoving() || BOS_marqueeActive() || HomeArt_checkAsyncLoaded() || GameInfo_checkAsyncLoaded();
 }
 
 Entry* BosGames_focusedGame(void) {

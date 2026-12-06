@@ -14,8 +14,7 @@
 #define RND_SPIN_LESS_MS 1500	   // ภาพเคลื่อนไหว น้อย
 #define RND_SKIP_MS 600			   // A while it spins: to the end in this long
 #define RND_DONE_MS 2600		   // the stop's motion (flash, punch, bursts, confetti, the name) is over by then
-#define RND_CW 560				   // the centre cover
-#define RND_CH 420
+#define RND_H 400				   // the reel: every cover this high, at its own shape (6.3's pictures, CV_*)
 #define RND_CONF 90 // confetti pieces at most
 
 enum { RND_PICK, RND_SPIN, RND_DONE };
@@ -49,7 +48,9 @@ static struct {
 } rnd_conf[RND_CONF];
 static int rnd_nconf;
 // sprites made once: white (lines, flash, confetti), the glow, the pulse ring, a cover's placeholder, the captions
-static SDL_Surface *rnd_white, *rnd_ring, *rnd_ph, *rnd_name, *rnd_meta;
+static SDL_Surface *rnd_white, *rnd_ph, *rnd_name, *rnd_meta;
+static SDL_Surface* rnd_ring[RND_UNIQ]; // the pulse ring of each game on the reel, made at its card's shape
+static SDL_Rect rnd_mid;				// the centre card, as last drawn
 // the light rays behind the cover once it stops, made a frame at a time while it spins (the GPU can't turn a sprite: 15
 // pictures, 2 degrees apart, cover the 30 degrees between two of the 12 rays)
 #define RND_RAYS 15
@@ -60,6 +61,13 @@ static void rndFreePics(void) {
 	for (int i = 0; i < 2; i++) {
 		GFX_freeSurfaceAndTexture(*all[i]);
 		*all[i] = NULL;
+	}
+}
+
+static void rndFreeRings(void) {
+	for (int i = 0; i < RND_UNIQ; i++) {
+		GFX_freeSurfaceAndTexture(rnd_ring[i]);
+		rnd_ring[i] = NULL;
 	}
 }
 
@@ -79,6 +87,7 @@ static void rndFree(void) {
 	rnd_nslots = 0;
 	rnd_nuniq = 0;
 	rndFreePics();
+	rndFreeRings();
 }
 
 static void rndClose(void) {
@@ -184,6 +193,7 @@ static bool rndSpin(void) {
 		return false;
 	snprintf(rnd_prev, sizeof(rnd_prev), "%s", got->path);
 	// 12 games: the picked one and others of the scope, each once, in a random order
+	rndFreeRings();
 	rnd_nuniq = 0;
 	rnd_uniq[rnd_nuniq++] = got;
 	for (int t = 0; t < 200 && rnd_nuniq < RND_UNIQ && rnd_nuniq < rnd_npool; t++) {
@@ -318,11 +328,8 @@ static SDL_Surface* rndSurf(int w, int h) {
 static void rndMakeStatic(void) {
 	if (!rnd_white && (rnd_white = rndSurf(8, 8)))
 		SDL_FillRect(rnd_white, NULL, 0xFFFFFFFF);
-	int cw = BOS_px(RND_CW), ch = BOS_px(RND_CH), r = BOS_px(24), q = BOS_px(8);
-	if (!rnd_ring)
-		rnd_ring = carShape(cw + 2 * q, ch + 2 * q, r + q, BOS_px(5), 0xFFFFFF);
-	if (!rnd_ph)
-		rnd_ph = carShape(cw, ch, r, 0, BOS_theme()->surface);
+	if (!rnd_ph) // stretched to each card's shape while its picture loads
+		rnd_ph = carShape(BOS_px(RND_H), BOS_px(RND_H), BOS_px(CV_R), 0, BOS_theme()->surface);
 }
 
 // one picture of the rays a call (cheap enough for a frame): 12 soft rays from the middle, turned by i * 2 degrees
@@ -391,13 +398,10 @@ static SDL_Surface* rndTextPic(const char* t, int px, int weight, int max_w) {
 	return d;
 }
 
-// the cover of e in box b: its picture made once at the centre size; the placeholder card until it is there
-static SDL_Surface* rndCoverPic(Entry* e) {
-	SDL_Surface* pic = NULL;
-	HomeArtState st = HomeArt_cover(e->path, BOS_px(RND_CW), BOS_px(RND_CH), BOS_px(24), &pic);
-	if (st == HOMEART_LOADING)
-		pending = true;
-	if (pic && !pic->userdata && car_tex_made++ > 0) { // one new texture a frame (a big one costs a few ms)
+// a cover about to be drawn: its picture, or the placeholder until it is there. One new texture a frame (a big one
+// costs a few ms), so only pictures really drawn ask, the centre one first.
+static SDL_Surface* rndDrawable(SDL_Surface* pic) {
+	if (pic && !pic->userdata && car_tex_made++ > 0) {
 		pending = true;
 		return rnd_ph;
 	}
@@ -406,34 +410,97 @@ static SDL_Surface* rndCoverPic(Entry* e) {
 
 // ---- drawing ----
 static int rndTop(void) {
-	return BOS_px(BOS_BAR_H) + BOS_px(40);
+	return BOS_px(BOS_BAR_H) + BOS_px(28);
 }
 
-// the reel at pos: the covers (§6.3's look at 560 x 420), farthest first
-static void rndReel(SDL_Surface* s, float pos, float punch) {
-	int top = rndTop(), cw = BOS_px(RND_CW), ch = BOS_px(RND_CH);
-	int order[8], no = carOrder(pos, 0, RND_REEL - 1, order, 8);
-	for (int k = 0; k < no; k++) {
-		float d = order[k] - pos, ad = fabsf(d);
-		float sc = byDist(ad, 1, 0.58f, 0.42f), off = ad <= 1 ? ad * 390 : 390 + (ad - 1) * 230;
-		float a = byDist(ad, 1, 0.5f, 0.25f);
-		if (ad > 2)
-			a *= fmaxf(0, 2.6f - ad) / 0.6f;
-		if (ad < 0.5f)
-			sc *= punch;
-		int w = (int)(cw * sc + 0.5f), h = (int)(ch * sc + 0.5f);
-		int cx = s->w / 2 + BOS_px((int)(d < 0 ? -off : off));
-		rndSprite(rndCoverPic(rnd_reel[order[k]]), (SDL_Rect){cx - w / 2, top + (ch - h) / 2, w, h}, 1, a);
+static int rndCy(void) { // the reel's middle line
+	return rndTop() + BOS_px(CV_H) / 2;
+}
+
+// The reel at pos (DESIGN 6.12): the covers side by side at their own shape, all RND_H high, the centre one big times
+// that, the others side_a seen and darker away from the middle. Pictures wider or narrower than CV_MINA..CV_MAXA sit
+// whole in their card's middle.
+static void rndReel(SDL_Surface* s, float pos, float big, float side_a) {
+	enum { N = 24 };
+	int idx[N], w[N], n = 0, H = BOS_px(RND_H), gap = BOS_px(CV_GAP), cy = rndCy();
+	int mid = (int)floorf(pos + 0.5f), f = (int)floorf(pos);
+	float t = pos - f, asp[N];
+	SDL_Surface* pic[N];
+	float x[N];
+	for (int i = f - 6; i <= f + 7 && n < N; i++) {
+		if (i < 0 || i >= RND_REEL)
+			continue;
+		idx[n] = i;
+		pic[n] = cvPic(rnd_reel[i], &asp[n]);
+		w[n] = (int)((i == mid ? H * big : H) * asp[n] + 0.5f);
+		n++;
 	}
+	int k0 = -1;
+	for (int k = 0; k < n; k++)
+		if (idx[k] == f)
+			k0 = k;
+	if (k0 < 0)
+		return;
+	float x0 = s->w / 2.0f;
+	if (k0 + 1 < n)
+		x0 -= t * (w[k0] / 2.0f + gap + w[k0 + 1] / 2.0f);
+	x[k0] = x0;
+	for (int k = k0 + 1; k < n; k++)
+		x[k] = x[k - 1] + w[k - 1] / 2.0f + gap + w[k] / 2.0f;
+	for (int k = k0 - 1; k >= 0; k--)
+		x[k] = x[k + 1] - w[k + 1] / 2.0f - gap - w[k] / 2.0f;
+	for (int k = 0; k < n; k++) // the centre picture asks for its texture first
+		if (idx[k] == mid)
+			pic[k] = rndDrawable(pic[k]);
+	for (int pass = 0; pass < 2; pass++) // the side cards, then the centre one over them
+		for (int k = 0; k < n; k++) {
+			bool c = idx[k] == mid;
+			if (c != (pass == 1) || x[k] + w[k] / 2.0f < 0 || x[k] - w[k] / 2.0f > s->w || (!c && side_a <= 0))
+				continue;
+			if (!c)
+				pic[k] = rndDrawable(pic[k]);
+			int h = c ? (int)(H * big + 0.5f) : H;
+			SDL_Rect b = {(int)(x[k] - w[k] / 2.0f + 0.5f), cy - h / 2, w[k], h};
+			if (c)
+				rnd_mid = b;
+			SDL_Surface* p = pic[k];
+			if (p != rnd_ph && p->h > 0) { // the picture whole at its own shape in the card
+				int pw = (int)((float)h * p->w / p->h + 0.5f);
+				if (pw > b.w) {
+					int ph = (int)((float)b.w * p->h / p->w + 0.5f);
+					b = (SDL_Rect){b.x, b.y + (b.h - ph) / 2, b.w, ph};
+				} else
+					b = (SDL_Rect){b.x + (b.w - pw) / 2, b.y, pw, b.h};
+			}
+			float ad = fabsf(idx[k] - pos);
+			rndSprite(p, b, c ? 1 : side_a, byDist(ad, 1, 0.5f, 0.25f));
+		}
+}
+
+// the pulse ring of the centre card (its own shape), made once a game, one a frame
+static SDL_Surface* rndRing(Entry* e, int w, int h) {
+	int k = 0;
+	while (k < rnd_nuniq && rnd_uniq[k] != e)
+		k++;
+	if (k >= rnd_nuniq)
+		return NULL;
+	int q = BOS_px(8);
+	SDL_Surface* r = rnd_ring[k];
+	if (r && (r->w != w + 2 * q || r->h != h + 2 * q)) { // its picture came after the ring was made
+		GFX_freeSurfaceAndTexture(r);
+		r = rnd_ring[k] = NULL;
+	}
+	if (!r && car_tex_made++ == 0)
+		r = rnd_ring[k] = carShape(w + 2 * q, h + 2 * q, BOS_px(CV_R) + q, BOS_px(5), 0xFFFFFF);
+	return r;
 }
 
 static void rndGlow(SDL_Surface* s, Entry* e, float a) { // the cover tone (DESIGN 5.13) of e
-	SDL_Surface* pic = NULL;
-	HomeArt_cover(e->path, BOS_px(RND_CW), BOS_px(RND_CH), BOS_px(24), &pic);
-	uint32_t c = toneOf(e->path, pic);
+	float asp;
+	uint32_t c = toneOf(e->path, cvPic(e, &asp));
 	if (c)
 		toneTarget(c);
-	toneDraw(s, rndTop() + BOS_px(RND_CH) / 2, BOS_px(RND_CH) * 2, a);
+	toneDraw(s, rndCy(), BOS_px(CV_H) * 2, a);
 }
 
 // the page under the sprites: drawn whole once a step, then only the status bar (its clock) and never uploaded again
@@ -516,14 +583,13 @@ static void rndSpinRender(SDL_Surface* s) {
 		BOS_sfx(BOS_SFX_MOVE);
 	}
 	for (int k = 0; k < rnd_nuniq; k++) { // ask for all 12 covers now: the reel comes round to them soon
-		SDL_Surface* p = NULL;
-		if (HomeArt_cover(rnd_uniq[k]->path, BOS_px(RND_CW), BOS_px(RND_CH), BOS_px(24), &p) == HOMEART_LOADING)
-			pending = true;
+		float asp;
+		cvPic(rnd_uniq[k], &asp);
 	}
 	if (rndPage(s, 1)) {
 		BOS_statusBar(s, I18N_text("Random game"));
 		const char* t = I18N_text("Picking…");
-		int y = rndTop() + BOS_px(RND_CH) + BOS_px(36);
+		int y = rndTop() + BOS_px(CV_H) + BOS_px(36);
 		BOS_text(s, t, 34, 700, BOS_C_TEXT, 1, (s->w - BOS_textW(t, 34, 700)) / 2, y);
 		BosHint r[] = {{"A", I18N_text("Skip")}, {"B", I18N_text("Back")}};
 		BOS_hintBar(s, r, 2, NULL, 0);
@@ -537,18 +603,21 @@ static void rndSpinRender(SDL_Surface* s) {
 		float la = fminf(0.22f, speed / 90); // speed lines: thin streaks moving with the reel, gone as it slows
 		if (la > 0.01f)
 			for (int i = 0; i < 12; i++) {
-				int lw = BOS_px(120 + (i * 97) % 200), y = rndTop() - BOS_px(20) + (i * BOS_px(41)) % BOS_px(RND_CH + 40);
+				int lw = BOS_px(120 + (i * 97) % 200), y = rndTop() - BOS_px(20) + (i * BOS_px(41)) % BOS_px(CV_H + 40);
 				int span = s->w + lw;
 				int x = (int)fmodf(i * 173.0f - rnd_pos * 260.0f * (1 + (i % 3) * 0.3f), (float)span);
 				x = (x + span) % span - lw;
 				rndSprite(rnd_white, (SDL_Rect){x, y, lw, BOS_px(2)}, la, 1);
 			}
 	}
-	rndReel(s, rnd_pos, 1);
+	rndReel(s, rnd_pos, 1, 1);
 	if (m == 0 && rnd_pulse_t0 && now - rnd_pulse_t0 < 250) { // the ring pulses out from the centre cover
 		float e = (now - rnd_pulse_t0) / 250.0f;
-		int cw = BOS_px(RND_CW), ch = BOS_px(RND_CH), q = BOS_px(8) + (int)(BOS_px(10) * e);
-		rndSprite(rnd_ring, (SDL_Rect){(s->w - cw) / 2 - q, rndTop() - q, cw + 2 * q, ch + 2 * q}, 0.9f * (1 - e), 1);
+		SDL_Rect b = rnd_mid;
+		int q = BOS_px(8) + (int)(BOS_px(10) * e);
+		SDL_Surface* ring = rndRing(rnd_reel[at < 0 ? 0 : at >= RND_REEL ? RND_REEL - 1 : at], b.w, b.h);
+		if (ring)
+			rndSprite(ring, (SDL_Rect){b.x - q, b.y - q, b.w + 2 * q, b.h + 2 * q}, 0.9f * (1 - e), 1);
 	}
 }
 
@@ -597,7 +666,6 @@ static void rndDoneRender(SDL_Surface* s) {
 		BOS_statusBar(s, I18N_text("Random game"));
 	rndPageEnd(s);
 	rndMakeRays();
-	launch_rect = (SDL_Rect){(s->w - BOS_px(RND_CW)) / 2, rndTop(), BOS_px(RND_CW), BOS_px(RND_CH)};
 	if (m == 0) {
 		float dt = rnd_frame_t ? fminf((now - rnd_frame_t) / 1000.0f, 0.05f) : 1 / 60.0f;
 		rnd_frame_t = now;
@@ -616,13 +684,14 @@ static void rndDoneRender(SDL_Surface* s) {
 			int fi = (int)(te * 0.5f / ((float)M_PI / 90)) % RND_RAYS;
 			if (fi >= nr)
 				fi = 0;
-			int sz = BOS_px(1150), cy = rndTop() + BOS_px(RND_CH) / 2;
+			int sz = BOS_px(1150), cy = rndCy();
 			uint32_t lc = ((uint32_t)fminf(255, tone_cur[0] * 0.5f + 128) << 16) |
 						  ((uint32_t)fminf(255, tone_cur[1] * 0.5f + 128) << 8) | (uint32_t)fminf(255, tone_cur[2] * 0.5f + 128);
 			rndTinted(rnd_rays[fi], (SDL_Rect){(s->w - sz) / 2, cy - sz / 2, sz, sz}, a, lc);
 		}
-		float punch = e < 0.15f ? 1 + 0.12f * e / 0.15f : e < 0.5f ? 1.12f - 0.12f * (e - 0.15f) / 0.35f : 1;
-		rndReel(s, RND_LAND, punch);
+		// the winner grows to the big cover size (6.3's CV_H) with a little overshoot; the others fade away
+		float g = fminf(1, e / 0.45f), back = 1 + 2.2f * (g - 1) * (g - 1) * (g - 1) + 1.2f * (g - 1) * (g - 1);
+		rndReel(s, RND_LAND, 1 + (CV_H / (float)RND_H - 1) * back, 1 - g * (2 - g));
 		int w = 0;
 		for (int i = 0; i < rnd_nconf; i++) {
 			typeof(rnd_conf[0])* c = &rnd_conf[i];
@@ -638,10 +707,11 @@ static void rndDoneRender(SDL_Surface* s) {
 		rnd_nconf = w;
 	} else {
 		rndGlow(s, g, 0.55f);
-		rndReel(s, RND_LAND, 1);
+		rndReel(s, RND_LAND, CV_H / (float)RND_H, 0);
 	}
 	float in = m == 2 ? 1 : fminf(1, e / 0.4f), rise = m == 0 ? (1 - fminf(1, e / 0.5f)) : 0;
-	int y = rndTop() + BOS_px(RND_CH) + BOS_px(14) + (int)(BOS_px(30) * rise * (2 - rise));
+	launch_rect = rnd_mid; // the loading scene (5.13) grows from it
+	int y = rndTop() + BOS_px(CV_H) + BOS_px(14) + (int)(BOS_px(30) * rise * (2 - rise));
 	if (rnd_name)
 		rndTinted(rnd_name, (SDL_Rect){(s->w - rnd_name->w) / 2, y, rnd_name->w, rnd_name->h}, in, BOS_C_TEXT);
 	if (rnd_meta)
