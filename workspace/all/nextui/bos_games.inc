@@ -1,10 +1,9 @@
 // เกม v2 (DESIGN.md 6.2–6.4), drawn from bos_ui: step 1 the console wheel, step 2 the console's games as big covers
-// at their own shape (6.3), a cover with its info (6.3b) or a list (6.4) (SELECT goes round them, remembered per
-// console). Included at the end of home_bos.c (shares tween/cover helpers).
+// at their own shape (6.3), a cover with its info (6.3b) or a list (6.4). SELECT goes round them; the last one
+// chosen is the view of every console. Included at the end of home_bos.c (shares tween/cover helpers).
 
 #define FAV_PATH COLLECTIONS_PATH "/Favorites.txt"
-#define LISTVIEW_PATH USERDATA_PATH "/bos_games_list.txt" // consoles shown as a list (one folder path per line)
-#define INFOVIEW_PATH USERDATA_PATH "/bos_games_info.txt" // consoles shown as ปก + ข้อมูล (6.3b), the same way
+#define VIEW_PATH USERDATA_PATH "/bos_games_view.txt" // the view of every console, the last one chosen: 0 1 2 (6.3)
 #define LIST_ROWS 5
 
 typedef struct {
@@ -124,40 +123,27 @@ static void bgBuild(void) {
 	bg_built = true;
 }
 
-static bool listModeFor(const char* path) {
-	return lineInFile(LISTVIEW_PATH, path);
-}
-
-// file: one console folder per line; on adds path, off takes it out
-static void setViewFile(const char* file, const char* path, bool on) {
-	char lines[128][MAX_PATH];
-	int n = 0;
-	FILE* f = fopen(file, "r");
+static int viewRead(void) { // 0 ปกใหญ่, 1 ปก + ข้อมูล, 2 รายการ
+	FILE* f = fopen(VIEW_PATH, "r");
+	int v = 0;
 	if (f) {
-		char line[MAX_PATH];
-		while (n < 128 && fgets(line, sizeof(line), f)) {
-			line[strcspn(line, "\r\n")] = '\0';
-			if (line[0] && strcmp(line, path))
-				snprintf(lines[n++], MAX_PATH, "%s", line);
-		}
+		if (fscanf(f, "%d", &v) != 1)
+			v = 0;
 		fclose(f);
 	}
-	if (on && n < 128)
-		snprintf(lines[n++], MAX_PATH, "%s", path);
-	f = fopen(file, "w");
-	if (!f)
-		return;
-	for (int i = 0; i < n; i++)
-		fprintf(f, "%s\n", lines[i]);
-	fclose(f);
+	return v < 0 || v > 2 ? 0 : v;
 }
 
-// SELECT: ปกใหญ่ -> ปก + ข้อมูล -> รายการ -> ปกใหญ่ (6.3), kept for the console
+// SELECT: ปกใหญ่ -> ปก + ข้อมูล -> รายการ -> ปกใหญ่ (6.3), the same for every console from then on
 static void nextView(void) {
-	bool list = bg_infomode, info = !bg_infomode && !bg_listmode;
-	bg_listmode = list, bg_infomode = info;
-	setViewFile(LISTVIEW_PATH, bg_cons[bg_sel].path, list);
-	setViewFile(INFOVIEW_PATH, bg_cons[bg_sel].path, info);
+	int v = (bg_infomode ? 1 : bg_listmode ? 2 : 0) + 1;
+	v = v > 2 ? 0 : v;
+	bg_infomode = v == 1, bg_listmode = v == 2;
+	FILE* f = fopen(VIEW_PATH, "w");
+	if (f) {
+		fprintf(f, "%d\n", v);
+		fclose(f);
+	}
 	bg_gpos = (float)bg_gsel;
 	bg_gstart = 0;
 }
@@ -188,8 +174,8 @@ static void bgLoadGames(void) {
 	bg_gsel = bg_gtop = 0;
 	bg_gpos = 0;
 	bg_gstart = 0;
-	bg_listmode = bg_ncons > 0 && listModeFor(bg_cons[bg_sel].path);
-	bg_infomode = bg_ncons > 0 && !bg_listmode && lineInFile(INFOVIEW_PATH, bg_cons[bg_sel].path);
+	int view = viewRead();
+	bg_listmode = view == 2, bg_infomode = view == 1;
 	if (bg_want_rom[0] && bg_games && bg_games->entries) {
 		for (int i = 0; i < bg_games->entries->count; i++) {
 			Entry* e = bg_games->entries->items[i];
@@ -683,7 +669,19 @@ static void infoRender(SDL_Surface* s, int top) {
 	Entry* e = bg_games->entries->items[bg_gsel];
 	gameTone(e, box, box);
 	toneDraw(s, by0 + box / 2, box * 2, 0.35f);
-	for (int i = (int)floorf(p); i <= (int)ceilf(p); i++) { // the one going and the one coming
+	for (int i = bg_gsel - 2; i <= bg_gsel + 2; i++) { // the games either side, made ahead: a move slides in a picture
+		Entry* g = i >= 0 && i < ng ? bg_games->entries->items[i] : NULL;
+		SDL_Surface* no;
+		if (g && g->type == ENTRY_ROM && i != bg_gsel)
+			HomeArt_coverFit(g->path, box, box, BOS_px(CV_R), &no);
+	}
+	int two[2] = {(int)floorf(p), (int)ceilf(p)}; // the one going and the one coming: the fainter first, see-through
+	if (two[1] != two[0] && fabsf(two[0] - p) < fabsf(two[1] - p)) {
+		int k = two[0];
+		two[0] = two[1], two[1] = k;
+	}
+	for (int n = 0; n < (two[1] != two[0] ? 2 : 1); n++) {
+		int i = two[n];
 		if (i < 0 || i >= ng)
 			continue;
 		float d = i - p, a = 1 - fabsf(d);
@@ -696,7 +694,10 @@ static void infoRender(SDL_Surface* s, int top) {
 		int off = (int)(d * s->w * 0.4f);
 		SDL_Rect b = pic ? (SDL_Rect){bx0 + (box - pic->w) / 2 + off, by0 + (box - pic->h) / 2, pic->w, pic->h}
 						 : (SDL_Rect){bx0 + off, by0, box, box * 3 / 4};
-		if (pic)
+		SDL_Texture* tx = pic && carSprites() ? PLAT_textureForSurface(pic) : NULL;
+		if (tx) // faded by its alpha, not darkened: the one under shows through (no dark block over it)
+			PLAT_spriteAdd(tx, NULL, &b, (Uint8)(255 * a + 0.5f), NULL);
+		else if (pic)
 			carPic(s, pic, b, a);
 		else {
 			BOS_rrect(s, b.x, b.y, b.w, b.h, BOS_px(CV_R), over(BOS_theme()->surface, a));
@@ -745,31 +746,13 @@ static void infoRender(SDL_Surface* s, int top) {
 		if (canResume(g) && ta >= 1)
 			pill(s, rx, y + BOS_px(26), I18N_text("Continue"), BOS_C_OK);
 	}
-	// the games on either side, by name
-	int ny = by0 + box + BOS_px(40), half = (s->w - 2 * BOS_px(BOS_PAGE_PAD)) / 2 - BOS_px(16);
-	char nm[256], t2[300];
-	if (bg_gsel > 0) {
-		BOS_fit(((Entry*)bg_games->entries->items[bg_gsel - 1])->name, 26, 400, half - BOS_px(30), nm, sizeof(nm));
-		snprintf(t2, sizeof(t2), "\xE2\x80\xB9  %s", nm);
-		BOS_textMid(s, t2, 26, 400, BOS_C_TEXT2, 1, BOS_px(BOS_PAGE_PAD), ny);
-	}
-	if (bg_gsel < ng - 1) {
-		BOS_fit(((Entry*)bg_games->entries->items[bg_gsel + 1])->name, 26, 400, half - BOS_px(30), nm, sizeof(nm));
-		snprintf(t2, sizeof(t2), "%s  \xE2\x80\xBA", nm);
-		BOS_textMid(s, t2, 26, 400, BOS_C_TEXT2, 1, s->w - BOS_px(BOS_PAGE_PAD) - BOS_textW(t2, 26, 400), ny);
-	}
 	heldLetter(s, e, bx0 + box / 2, by0 + box / 2, true);
 }
 
 static void listRowText(SDL_Surface* s, Entry* e, int x, int y, int w, int h, bool on, bool marquee) {
-	int pad = BOS_px(24), pill_w = 0;
-	float a = on ? 1.0f : BOS_DIM;
+	int pad = BOS_px(24), pill_w = 0; // no เล่นต่อ pill on the rows (user, 2026-12-07): the name has the room; the
+	float a = on ? 1.0f : BOS_DIM;	   // focused game's pill is under its cover
 	uint32_t fg = on ? BOS_theme()->onfocus : BOS_C_TEXT;
-	if (canResume(e)) {
-		const char* rl = I18N_text("Continue");
-		pill_w = pillW(rl, true) + BOS_px(12);
-		pill(s, x + w - pad - pillW(rl, true), y + h / 2, rl, BOS_C_OK);
-	}
 	if (marquee) // the focused row's long name scrolls
 		BOS_textMarquee(s, e->name, BOS_FS_BODY, 600, fg, a, x + pad, y + h / 2, w - 2 * pad - pill_w);
 	else {
@@ -833,6 +816,12 @@ static void listRender(SDL_Surface* s, int top) { // §6.4: rows of 96 on the le
 		return;
 	Entry* e = bg_games->entries->items[bg_gsel];
 	int rx = lx + lw + BOS_px(32), cw = BOS_px(384), ch = BOS_px(400);
+	for (int i = bg_gsel - 3; i <= bg_gsel + 3; i++) { // the rows near it, made ahead: fast scrolling finds them ready
+		Entry* g = i >= 0 && i < ng && i != bg_gsel ? bg_games->entries->items[i] : NULL;
+		SDL_Surface* no;
+		if (g && g->type == ENTRY_ROM)
+			HomeArt_coverFit(g->path, cw, ch, BOS_px(CV_R), &no);
+	}
 	SDL_Surface* pic = NULL; // its own shape in cw x ch, top aligned (6.4)
 	if (e->type == ENTRY_ROM && HomeArt_coverFit(e->path, cw, ch, BOS_px(CV_R), &pic) == HOMEART_LOADING)
 		pending = true;
@@ -883,19 +872,16 @@ static void gamesRender(SDL_Surface* s) {
 	if (part)
 		return;
 	if (pick_kind) { // nothing to pick in an empty console: only B
-		BosHint p[] = {{"A", I18N_text("Choose")}, {"B", I18N_text("Back")}};
+		BosHint p[] = {{"A", I18N_text("Choose")}, {"B", I18N_text("Back")}, {"Y", I18N_text("Search")}};
 		if (gamesCount() > 0)
-			BOS_hintBar(s, p, 2, NULL, 0);
+			BOS_hintBar(s, p, 3, NULL, 0);
 		else
-			BOS_hintBar(s, p + 1, 1, NULL, 0);
+			BOS_hintBar(s, p + 1, 2, NULL, 0);
 		return;
 	}
-	// A and B only (6.3, cleaner): MENU, X, Y and SELECT still work
-	BosHint r[] = {{"A", I18N_text("Play")}, {"B", I18N_text("Back")}};
-	if (gamesCount() > 0)
-		BOS_hintBar(s, r, 2, NULL, 0);
-	else
-		BOS_hintBar(s, r + 1, 1, NULL, 0);
+	BosHint r[] = {{"A", I18N_text("Play")}, {"B", I18N_text("Back")}, {"X", I18N_text("Favorite")}, {"Y", I18N_text("Search")}};
+	BosHint l[] = {{"MENU", I18N_text("Options")}};
+	BOS_hintBar(s, r, 4, l, gamesCount() > 0 ? 1 : 0);
 	BOS_benchLap("hint");
 }
 

@@ -247,20 +247,6 @@ typedef BosApp App;
 #define markSeen BosApps_markSeen
 #define buildApps BosApps_build
 
-static bool lineInFile(const char* path, const char* s) { // bos_games.inc: is this exact line in the file
-	FILE* f = fopen(path, "r");
-	if (!f)
-		return false;
-	char line[1024];
-	bool found = false;
-	while (!found && fgets(line, sizeof(line), f)) {
-		line[strcspn(line, "\r\n")] = 0;
-		found = !strcmp(line, s);
-	}
-	fclose(f);
-	return found;
-}
-
 static float gdim = 1.0f;		 // the เล่นต่อ block's alpha (0.35 while reordering)
 static bool moving;				 // จัดเรียง: the focused pin is picked up
 static int saved_pins[MAX_APPS]; // the order to restore on B

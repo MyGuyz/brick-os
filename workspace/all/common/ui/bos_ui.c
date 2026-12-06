@@ -1,3 +1,4 @@
+#include <ctype.h>
 // Brick OS UI 2.0 shared kit — see bos_ui.h. Every number here is a token (bos_tokens.h) or a DESIGN.md §5 size.
 
 #include "bos_ui.h"
@@ -459,8 +460,12 @@ static int wrapImpl(SDL_Surface* dst, const char* s, int px, int weight, uint32_
 				p++;
 			continue;
 		}
-		// the longest head that fits, ending at a space if there is one, else at a legal Thai break
-		const char *q = p, *fit = NULL, *space = NULL, *stop = p + seg;
+		// the longest head that fits, ending at the best kind of break it has (user, 2026-12-07: "TurboTableTenni / s"):
+		// a space; else a soft one inside a word (camelCase, after - _ / . , :, before "(", letters/digits); else a Thai
+		// cluster; only then anywhere in a Latin word, and never leaving fewer than 3 letters of it for the next line
+		const char *q = p, *space = NULL, *soft = NULL, *thai = NULL, *stop = p + seg;
+		const char* any[128];
+		int nany = 0;
 		unsigned prev = 0;
 		while (q < stop) {
 			int n;
@@ -469,16 +474,37 @@ static int wrapImpl(SDL_Surface* dst, const char* s, int px, int weight, uint32_
 				int len = (int)(q - p);
 				if (len >= (int)sizeof(line))
 					break;
-				memcpy(line, p, len), line[len] = '\0';
+				memcpy(line, p, len), line[len] = ' ';
 				if (BOS_textW(line, px, weight) > max_w)
 					break;
-				fit = q;
+				bool lo = prev < 128 && islower((int)prev), up = cp < 128 && isupper((int)cp);
+				bool dg0 = prev < 128 && isdigit((int)prev), dg1 = cp < 128 && isdigit((int)cp);
+				bool al0 = prev < 128 && isalnum((int)prev), al1 = cp < 128 && isalnum((int)cp);
 				if (prev == ' ')
 					space = q;
+				else if ((lo && up) || (prev < 128 && strchr("-_/.,:;)", (int)prev)) || cp == '(' || (al0 && al1 && dg0 != dg1))
+					soft = q;
+				else if ((prev >= 0x0E00 && prev <= 0x0E7F) || (cp >= 0x0E00 && cp <= 0x0E7F))
+					thai = q;
+				else if (nany < 128)
+					any[nany++] = q;
 			}
 			prev = cp;
 			q += n;
 		}
+		const char* fit = NULL;
+		for (int i = nany - 1; i >= 0 && !fit; i--) { // a cut inside a Latin word: at least 3 letters go on
+			int left = 0;
+			for (const char* r = any[i]; r < stop && *r != ' ' && left < 3; r++)
+				if (((unsigned char)*r & 0xC0) != 0x80)
+					left++;
+			if (left >= 3)
+				fit = any[i];
+		}
+		if (soft)
+			fit = soft;
+		if (thai && (!soft || thai > soft))
+			fit = thai;
 		const char* end = space ? space : fit ? fit : stop;
 		if (end == p)
 			end = stop;

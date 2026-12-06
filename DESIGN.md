@@ -17,7 +17,7 @@
 - Status bar: page title left; music, Bluetooth, mute, WiFi, time, battery right; each can be switched off in Settings.
 - Hint bar: white button circles with black letters + a word.
 - Home: a "เล่นต่อ" carousel on top + one row of 6 app icons.
-- Games: console wheel → covers (own shape, big), covers + info, or a list (SELECT goes round them, remembered per console).
+- Games: console wheel → covers (own shape, big), covers + info, or a list (SELECT goes round them; the last one chosen is every console's view).
 - Console pictures: NX Redux's own console logos for now.
 - Game count: real games only. No file sizes anywhere.
 - Round 1: shared kit, Home, Games, Switcher, Settings. Round 2: YouTube, keyboard, in-game menu, music, video.
@@ -403,9 +403,10 @@ User, 2026-12-06: the other pages in the same tone as สุ่มเกม (§6
   Moving glides (the §6.2 spring): every card's place is that of the rest layout of the two nearest focuses, mixed.
 - **Caption** under the card (14 below): name 40/600 (marquee §5.10 rules); "เล่นล่าสุด <when>" 30 `text2` and the
   `เล่นต่อ` pill. **No file size.**
-- **Hint bar: A เล่น · B กลับ only** (cleaner, user 2026-12-07). MENU ตัวเลือก, X โปรด, Y ค้นหา, SELECT มุมมอง still work.
-  Pick mode (§6.9b): A เลือก · B กลับ.
-- **SELECT** goes round the views, remembered per console: ปกใหญ่ (this) → ปก + ข้อมูล (6.3b) → รายการ (6.4) → ปกใหญ่.
+- **Hint bar (user 2026-12-07: back as it was):** left **MENU** ตัวเลือก; right **A** เล่น · **B** กลับ · **X** โปรด ·
+  **Y** ค้นหา. SELECT is not on it (no room). Pick mode (§6.9b): A เลือก · B กลับ · Y ค้นหา.
+- **SELECT** goes round the views: ปกใหญ่ (this) → ปก + ข้อมูล (6.3b) → รายการ (6.4) → ปกใหญ่. **One view for every
+  console**: the last one chosen (user 2026-12-07; it was per console).
 - Background: the cover tone (§5.13) when it is on.
 
 ### 6.3b เกม — step 2, "ปก + ข้อมูล" view (APPROVED 2026-12-07, layout 2, an extra view on SELECT)
@@ -414,18 +415,22 @@ User, 2026-12-06: the other pages in the same tone as สุ่มเกม (§6
   No ring (it is the only one).
 - Right column x 640 to 984, from y 120: the name 40/700, up to 3 lines (Thai breaks, §5.10); then 30 `text2` lines:
   "เล่นล่าสุด <when>", "เล่นไป <time>" (when known), the console's short name; then the `เล่นต่อ` pill.
-- Under both, at y 664: "◀ <previous name>" left and "<next name> ▶" right, 26 `text2`, cut with "…".
+- No names of the games on either side (user 2026-12-07: removed).
 - **Moving (animation):** the cover slides out to the side it is left by (40 % of the screen width) while fading, the
   next one slides in from the other side (the §6.2 spring, so a held direction glides); the right column's words
-  fade out and in (the old ones over the first half, the new ones over the second).
+  fade out and in (the old ones over the first half, the new ones over the second). The fade is see-through (alpha),
+  never darkening: a darkened picture over the other one showed as a black block (bug, 2026-12-07). The covers two
+  either side are made ahead, so a move never slides in an empty card.
 - Hint bar as 6.3.
 
 ### 6.4 เกม — step 2, list mode
 - Status bar as 6.3 (no large title).
-- Left column 560: rows (96). The focused row is white. Rows with a state have a `เล่นต่อ` pill on the right.
+- Left column 560: rows (96). The focused row is white. **No `เล่นต่อ` pill on the rows** (user 2026-12-07: the name
+  gets the room); the focused game's pill is under its cover. The covers of the rows 3 either side are made ahead
+  (fast scrolling finds them ready).
 - Right column (gap 32): the cover at its own shape in a box 384 × 400, top aligned, no blurred edges; "เล่นล่าสุด …"
   30 `text2` under the picture; pill.
-- Same hint bar as 6.3. SELECT goes round the views (6.3); remembered per console.
+- Same hint bar as 6.3. SELECT goes round the views (6.3); one view for every console.
 
 ### 6.5 สลับเกม (same look as 6.3)
 - Status bar "สลับเกม". Large title "เกมที่เปิดค้าง", with "<N> เกม · ล่าสุดก่อน" under it.
@@ -456,6 +461,9 @@ User, 2026-12-06: the other pages in the same tone as สุ่มเกม (§6
 - Thai at 600/700 uses a real SemiBold (`res/font1-thai-semibold.ttf`, from IBM Plex Sans Thai SemiBold via `scripts/font/gen_thai_font.py`), never SDL_ttf's synthetic bold, which blurs and clips Thai.
 - The status bar is drawn after the columns, so a scrolled category never shows through it.
 - A row's description (26 `textoff` under the group) wraps to two lines (`BOS_textWrap`: at spaces, else between Thai clusters, never before a vowel or tone mark); only a third line is cut with "…".
+- **Line breaks (all screens, `BOS_textWrap`, user 2026-12-07: "TurboTableTenni / s"):** a line ends at a space; in a
+  word with none, at a soft place (camelCase, after - _ / . , : ;, before "(", between letters and digits); in Thai,
+  between clusters; only then anywhere in a Latin word, and never leaving fewer than 3 letters for the next line.
 - **Long text (all screens, user request 2026-11-10):** focused text that still doesn't fit scrolls instead of ending in "…" (`BOS_textMarquee`: hold 0.5 s, 120 px/s, hold 1 s, back (user, 2026-11-10)). After two runs it rests at the start, cut with "…", so a still page uses no power (user, 2026-12-06: it used ~25 % CPU for ever). It covers the focused row's name and value, the focused category, the value list's focused row, a description's last line, and the game names under Home's / เกม's / สลับเกม's covers and in เกม's list. Unfocused rows keep "…".
 
 ### 6.7 ตั้งค่า — categories (the old OS's options regrouped; nothing dropped silently)
