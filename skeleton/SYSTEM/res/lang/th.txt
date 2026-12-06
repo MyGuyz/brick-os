@@ -1683,4 +1683,3 @@ Skip	ข้าม
 Choose console	เลือกเครื่อง
 Opening game…	กำลังเปิดเกม…
 %d games from %d consoles	%d เกม จาก %d เครื่อง
-Tip: a Special button can open Random game from any app (Settings › Special buttons)	เคล็ดลับ: ตั้งปุ่มพิเศษให้เปิดสุ่มเกมได้จากทุกแอป (ตั้งค่า › ปุ่มพิเศษ)

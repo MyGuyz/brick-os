@@ -296,9 +296,11 @@ User, 2026-12-06: the other pages in the same tone as สุ่มเกม (§6
   - While a context menu or sheet is open over the page, the page under it keeps the tone it had.
   - Setting: ตั้งค่า › หน้าแรกและเกม › **พื้นหลังตามสีปก** เปิด (default) / ปิด (plain black as before).
 - **Loading scene, every game** (the §6.12 step 4 scene, wherever a game starts: Home, เกม, ค้นหา, สลับเกม,
-  สุ่มเกม, a ปุ่มลัด): the game's cover grows from where it was on the page to fill the screen and dims to 35 %
-  (0.4 s); a `surface` card (600×170, radius 24) fades in with the name, "<console> · กำลังเปิดเกม…", a green progress
-  bar and one tip in `text2`; then black, and the game starts. 1.2 s; ภาพเคลื่อนไหว น้อย: 0.7 s, fades only; ปิด:
+  สุ่มเกม, a ปุ่มลัด): v2 (user, 2026-12-06): the game's cover, whole at its own shape and sharp (no dim, no blurred
+  edges), grows from where it was on the page to the full height of the screen (0.4 s), on the cover's colour (the
+  dark tone; black when the tone is off); a black shade at the bottom (210 tall) fades in with the name 40/700,
+  "<console> · กำลังเปิดเกม…" 26 `text2` and a green progress bar; at the end the cover zooms in to 125 % and
+  everything fades to black (0.4 s, smooth), and the game starts. 1.4 s; ภาพเคลื่อนไหว น้อย: 0.8 s, no growing; ปิด:
   none. Apps (not games) keep the short §5.7 launch zoom.
 - **Power:** the tone is a GPU picture under the page (the page's own `bg` pixels are made clear once a frame that is
   drawn), the glow a GPU sprite; nothing more is drawn while a page is still.
@@ -436,7 +438,7 @@ User, 2026-12-06: the other pages in the same tone as สุ่มเกม (§6
 - Thai at 600/700 uses a real SemiBold (`res/font1-thai-semibold.ttf`, from IBM Plex Sans Thai SemiBold via `scripts/font/gen_thai_font.py`), never SDL_ttf's synthetic bold, which blurs and clips Thai.
 - The status bar is drawn after the columns, so a scrolled category never shows through it.
 - A row's description (26 `textoff` under the group) wraps to two lines (`BOS_textWrap`: at spaces, else between Thai clusters, never before a vowel or tone mark); only a third line is cut with "…".
-- **Long text (all screens, user request 2026-11-10):** focused text that still doesn't fit scrolls instead of ending in "…" (`BOS_textMarquee`: hold 0.5 s, 120 px/s, hold 1 s, back (user, 2026-11-10)). It covers the focused row's name and value, the focused category, the value list's focused row, a description's last line, and the game names under Home's / เกม's / สลับเกม's covers and in เกม's list. Unfocused rows keep "…".
+- **Long text (all screens, user request 2026-11-10):** focused text that still doesn't fit scrolls instead of ending in "…" (`BOS_textMarquee`: hold 0.5 s, 120 px/s, hold 1 s, back (user, 2026-11-10)). After two runs it rests at the start, cut with "…", so a still page uses no power (user, 2026-12-06: it used ~25 % CPU for ever). It covers the focused row's name and value, the focused category, the value list's focused row, a description's last line, and the game names under Home's / เกม's / สลับเกม's covers and in เกม's list. Unfocused rows keep "…".
 
 ### 6.7 ตั้งค่า — categories (the old OS's options regrouped; nothing dropped silently)
 
@@ -890,10 +892,8 @@ a slow spin like opening a gacha (fast, then slower and slower); a celebration; 
   "· เล่นล่าสุด …" rise 30 px into place and fade in (0.5 s). Then nothing moves and nothing is drawn.
   - Hint bar: left **L1 R1** เครื่อง (the next / previous slot, spins again at once); right **A** เล่น ·
     **B** เลือกเครื่อง (back to step 1) · **Y** สุ่มใหม่.
-- **Step 4, A เล่น (loading scene, 1.2 s):** the cover grows to fill the screen and dims to 35 % (0.4 s); a `surface`
-  card (600×170, radius 24) fades in with the name, "<console> · กำลังเปิดเกม…", a progress bar (green, fills in
-  0.75 s) and one tip in `text2`; then everything fades to black and the game starts. The emulator's own loading after
-  that is black (the screen belongs to one program at a time).
+- **Step 4, A เล่น:** the game loading scene of §5.13 (the same for every game start). The emulator's own loading
+  after that is black (the screen belongs to one program at a time).
 - **What it picks:** real games only, by the §6.2 counting rules (no BIOS, no hidden files, no .cue parts).
   Games in เล่นต่อ (played lately) come last. The same game never comes twice in a row.
 - **B** on step 1 goes back to where it was opened: แอปทั้งหมด (its tile keeps the focus) or Home.

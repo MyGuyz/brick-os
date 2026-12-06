@@ -1453,82 +1453,94 @@ int BosAction_poll(bool* dirty) {
 
 // ---- the game loading scene (DESIGN 5.13): every game starts through it ----
 // Blocking, like BOS_launchOut. The screen as it was (with its sprites) is kept as a picture and dims away while the
-// game's cover grows from where it was (from, else the middle) to fill the screen and dims to 35 %; a card with the
-// name, "<console> · กำลังเปิดเกม…", a bar and a tip fades in; the last 0.2 s go to black. False: ภาพเคลื่อนไหว ปิด.
+// game's cover, whole at its own shape and sharp, grows from where it was (from, else the middle) to the full height of
+// the screen, on the cover's colour; at the bottom a shade with the name, "<console> · กำลังเปิดเกม…" and a bar. At
+// the end it zooms in and fades to black. Reduced motion: no growing, shorter. False: ภาพเคลื่อนไหว ปิด.
 bool HomeBos_launchScene(SDL_Surface* s, const char* rom, const char* name, const SDL_Rect* from) {
 	int m = BOS_motionMs(1000);
 	if (m <= 0 || !s || !rom)
 		return false;
 	bool full = m >= 1000;
-	float total = full ? 1.2f : 0.7f;
-	int cw = BOS_px(560), ch = BOS_px(420), r = BOS_px(24);
+	float grow = full ? 0.4f : 0.15f, outd = full ? 0.4f : 0.3f, total = full ? 1.4f : 0.8f;
 	SDL_Texture* snap = NULL;
 	SDL_Surface* glass = GFX_captureRendererToSurface();
 	if (glass) {
 		snap = PLAT_textureFromSurface(glass);
 		SDL_FreeSurface(glass);
 	}
-	// the card: name 40/700, "<console> · กำลังเปิดเกม…" 26 text2, the bar's track
-	int kw = BOS_px(600), kh = BOS_px(170);
-	SDL_Surface* card = carShape(kw, kh, BOS_px(24), 0, BOS_theme()->surface);
-	if (card) {
+	SDL_Surface* pic = NULL; // the cover (the worker makes it: a moment, then the scene starts)
+	for (int i = 0; i < 30 && HomeArt_coverFit(rom, s->w, s->h, 0, &pic) == HOMEART_LOADING; i++)
+		SDL_Delay(10);
+	HomeArt_checkAsyncLoaded();
+	SDL_Surface* cov = pic ? SDL_DuplicateSurface(pic) : NULL; // the cache may drop it: the scene keeps its own
+	uint32_t bg = 0; // the cover's colour, dark (as the pages' tone)
+	if (cov && toneOn()) {
+		uint32_t t = toneOf(rom, cov), th = BOS_theme()->bg & 0xFFFFFF;
+		for (int sh = 0; sh <= 16; sh += 8)
+			bg |= (uint32_t)fminf(255, fmaxf(((t >> sh) & 255) * 0.36f, (th >> sh) & 255)) << sh;
+	}
+	// the shade at the bottom: name 40/700, "<console> · กำลังเปิดเกม…" 26 text2, the bar's track
+	int sw = s->w, shh = BOS_px(210), pad = BOS_px(BOS_PAGE_PAD), bx = pad * 2, bwf = sw - 4 * pad, by = BOS_px(178);
+	SDL_Surface* shade = SDL_CreateRGBSurfaceWithFormat(0, sw, shh, 32, SDL_PIXELFORMAT_ARGB8888);
+	if (shade) {
+		SDL_SetSurfaceBlendMode(shade, SDL_BLENDMODE_BLEND);
+		for (int y = 0; y < shh; y++) {
+			float f = (float)y / shh;
+			SDL_FillRect(shade, &(SDL_Rect){0, y, sw, 1}, (uint32_t)(220 * fminf(1, f * 1.6f)) << 24);
+		}
 		char tag[32], sub[160], nm[256];
 		tagOf(rom, tag, sizeof(tag));
 		snprintf(sub, sizeof(sub), tag[0] ? "%s · %s" : "%s%s", tag, I18N_text("Opening game…"));
-		BOS_fit(name && name[0] ? name : rom, 40, 700, kw - BOS_px(48), nm, sizeof(nm));
-		BOS_text(card, nm, 40, 700, BOS_C_TEXT, 1, (kw - BOS_textW(nm, 40, 700)) / 2, BOS_px(24));
-		BOS_text(card, sub, 26, 400, BOS_C_TEXT2, 1, (kw - BOS_textW(sub, 26, 400)) / 2, BOS_px(80));
-		BOS_rrect(card, BOS_px(50), BOS_px(132), BOS_px(500), BOS_px(10), BOS_px(5), BOS_theme()->surface2);
+		BOS_fit(name && name[0] ? name : rom, 40, 700, bwf, nm, sizeof(nm));
+		BOS_text(shade, nm, 40, 700, BOS_C_TEXT, 1, (sw - BOS_textW(nm, 40, 700)) / 2, BOS_px(70));
+		BOS_text(shade, sub, 26, 400, BOS_C_TEXT2, 1, (sw - BOS_textW(sub, 26, 400)) / 2, BOS_px(124));
+		BOS_rrect(shade, bx, by, bwf, BOS_px(8), BOS_px(4), BOS_theme()->surface2);
 	}
-	SDL_Surface* bar = carShape(BOS_px(500), BOS_px(10), BOS_px(5), 0, 0x30D158);
-	SDL_Surface* tip = rndTextPic(I18N_text("Tip: a Special button can open Random game from any app (Settings › Special buttons)"),
-								  22, 400, s->w - 2 * BOS_px(BOS_PAGE_PAD));
-	SDL_Surface* ph = carShape(cw, ch, r, 0, BOS_theme()->surface);
-	SDL_Rect a0 = from && from->w > 0 ? *from : (SDL_Rect){(s->w - cw) / 2, (s->h - ch) / 2, cw, ch};
-	int fw = s->w * 115 / 100, fh = fw * 3 / 4; // the cover over the whole screen (4:3, a little larger)
-	SDL_Rect a1 = {(s->w - fw) / 2, (s->h - fh) / 2, fw, fh};
-	SDL_FillRect(s, NULL, SDL_MapRGBA(s->format, 0, 0, 0, 255));
+	SDL_Surface* bar = carShape(bwf, BOS_px(8), BOS_px(4), 0, 0x30D158);
+	int cw = cov ? cov->w : s->h * 4 / 3, ch = cov ? cov->h : s->h;
+	SDL_Rect a1 = {(sw - cw) / 2, (s->h - ch) / 2, cw, ch};
+	SDL_Rect a0 = from && from->w > 0 ? *from : (SDL_Rect){(sw - cw / 2) / 2, (s->h - ch / 2) / 2, cw / 2, ch / 2};
+	if (from && from->w > 0 && cov) { // from the card's box: the cover's shape inside it
+		float k = fminf((float)from->w / cw, (float)from->h / ch);
+		a0 = (SDL_Rect){from->x + (from->w - (int)(cw * k)) / 2, from->y + (from->h - (int)(ch * k)) / 2, (int)(cw * k), (int)(ch * k)};
+	}
+	uint32_t filled = 0xFFFFFFFF;
 	uint32_t t0 = SDL_GetTicks();
 	for (;;) {
 		float e = (SDL_GetTicks() - t0) / 1000.0f;
 		if (e > total)
 			e = total;
-		SDL_Surface* pic = NULL;
-		HomeArt_cover(rom, cw, ch, r, &pic); // loading: the placeholder card until it is there
-		HomeArt_checkAsyncLoaded();
+		float u = fminf(1, e / grow), v = 1 - u, g3 = 1 - v * v * v;  // in: out-cubic
+		float o = fmaxf(0, (e - (total - outd)) / outd), oz = o * o * (3 - 2 * o); // out: smooth
+		float lit = 1 - oz;
+		uint32_t c = 0; // the screen under it all: the cover's colour, going black with the rest
+		for (int sh = 0; sh <= 16; sh += 8)
+			c |= (uint32_t)(((bg >> sh) & 255) * lit) << sh;
+		if (c != filled) {
+			SDL_FillRect(s, NULL, SDL_MapRGBA(s->format, (c >> 16) & 255, (c >> 8) & 255, c & 255, 255));
+			filled = c;
+		}
 		GFX_startFrame();
 		PLAT_spritesClear();
-		float out = e < total - 0.2f ? 1 : fmaxf(0, (total - e) / 0.2f);
-		float u = fminf(1, e / (full ? 0.4f : 0.25f)), v = 1 - u, g3 = 1 - v * v * v;
-		if (snap) // the page as it was, dimming away
-			PLAT_spriteAddShaded(snap, NULL, &(SDL_Rect){0, 0, s->w, s->h}, 255, (Uint8)(255 * (1 - g3)), NULL);
-		SDL_Rect b = a0;
-		if (full)
-			b = (SDL_Rect){(int)(a0.x + (a1.x - a0.x) * g3), (int)(a0.y + (a1.y - a0.y) * g3),
-						   (int)(a0.w + (a1.w - a0.w) * g3), (int)(a0.h + (a1.h - a0.h) * g3)};
-		else
-			b = a1;
-		SDL_Surface* cp = pic ? pic : ph;
-		SDL_Texture* ct = cp ? PLAT_textureForSurface(cp) : NULL;
+		if (snap && g3 < 1) // the page as it was, dimming away
+			PLAT_spriteAddShaded(snap, NULL, &(SDL_Rect){0, 0, sw, s->h}, (Uint8)(255 * (1 - g3)), 255, NULL);
+		float z = 1 + 0.25f * oz; // the zoom in at the end, about the middle
+		SDL_Rect b = full ? (SDL_Rect){(int)(a0.x + (a1.x - a0.x) * g3), (int)(a0.y + (a1.y - a0.y) * g3),
+									   (int)(a0.w + (a1.w - a0.w) * g3), (int)(a0.h + (a1.h - a0.h) * g3)}
+						  : a1;
+		b = (SDL_Rect){sw / 2 - (int)((sw / 2 - b.x) * z), s->h / 2 - (int)((s->h / 2 - b.y) * z), (int)(b.w * z), (int)(b.h * z)};
+		SDL_Texture* ct = cov ? PLAT_textureForSurface(cov) : NULL;
 		if (ct)
-			PLAT_spriteAddShaded(ct, NULL, &b, (Uint8)(255 * (full ? 1 : g3)), (Uint8)(255 * (1 - 0.65f * g3) * out), NULL);
-		float ca = fminf(1, fmaxf(0, (e - 0.25f) / 0.25f)) * out;
-		if (card && ca > 0) {
-			int x = (s->w - kw) / 2, y = BOS_px(480);
-			SDL_Texture* kt = PLAT_textureForSurface(card);
-			if (kt)
-				PLAT_spriteAdd(kt, NULL, &(SDL_Rect){x, y, kw, kh}, (Uint8)(255 * ca), NULL);
-			int bw = (int)(BOS_px(500) * fminf(1, fmaxf(0, (e - 0.25f) / (total - 0.45f))));
+			PLAT_spriteAddShaded(ct, NULL, &b, (Uint8)(255 * (full ? 1 : g3)), (Uint8)(255 * lit), NULL);
+		float ka = fminf(1, fmaxf(0, (e - grow * 0.6f) / 0.2f)) * (1 - fminf(1, o * 2)); // the shade: in, then out first
+		SDL_Texture* kt = shade ? PLAT_textureForSurface(shade) : NULL;
+		if (kt && ka > 0) {
+			int y = s->h - shh;
+			PLAT_spriteAdd(kt, NULL, &(SDL_Rect){0, y, sw, shh}, (Uint8)(255 * ka), NULL);
+			int bw = (int)(bwf * fminf(1, fmaxf(0, (e - grow) / (total - outd - grow))));
 			SDL_Texture* bt = bar ? PLAT_textureForSurface(bar) : NULL;
 			if (bt && bw > 0)
-				PLAT_spriteAdd(bt, &(SDL_Rect){0, 0, bw, bar->h}, &(SDL_Rect){x + BOS_px(50), y + BOS_px(132), bw, bar->h},
-							   (Uint8)(255 * ca), NULL);
-			SDL_Texture* tt = tip ? PLAT_textureForSurface(tip) : NULL;
-			if (tt) {
-				SDL_Color c2 = {(BOS_C_TEXT2 >> 16) & 255, (BOS_C_TEXT2 >> 8) & 255, BOS_C_TEXT2 & 255, 255};
-				PLAT_spriteAddTinted(tt, NULL, &(SDL_Rect){(s->w - tip->w) / 2, BOS_px(690), tip->w, tip->h},
-									 (Uint8)(255 * ca), c2, NULL);
-			}
+				PLAT_spriteAdd(bt, &(SDL_Rect){0, 0, bw, bar->h}, &(SDL_Rect){bx, y + by, bw, bar->h}, (Uint8)(255 * ka), NULL);
 		}
 		GFX_flip(s);
 		if (e >= total)
@@ -1537,9 +1549,8 @@ bool HomeBos_launchScene(SDL_Surface* s, const char* rom, const char* name, cons
 	PLAT_spritesClear();
 	if (snap)
 		PLAT_freeTexture(snap);
-	GFX_freeSurfaceAndTexture(card);
+	GFX_freeSurfaceAndTexture(cov);
+	GFX_freeSurfaceAndTexture(shade);
 	GFX_freeSurfaceAndTexture(bar);
-	GFX_freeSurfaceAndTexture(tip);
-	GFX_freeSurfaceAndTexture(ph);
 	return true;
 }

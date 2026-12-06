@@ -38,7 +38,8 @@ enum { KIND_CONTINUE,
 	   KIND_BOXART_2D, // ... 2D box art, else the 3D box art (its own kind: an art type never reuses another's picture)
 	   KIND_WHEEL,	   // ... the wheel, else the 3D box art
 	   KIND_BACKDROP,
-	   KIND_BOXPH }; // the placeholder case's abstract plate (box-art pool)
+	   KIND_BOXPH,	   // the placeholder case's abstract plate (box-art pool)
+	   KIND_COVERFIT }; // the game loading scene: the cover at its own shape, as large as fits (no edges)
 
 #define SHADOW_ALPHA 0.5f // the shadow is the art's alpha at 50%
 #define SHADOW_OFFSET_DP 4
@@ -503,7 +504,7 @@ static SDL_Surface* buildPicture(int kind, const char* rom, const char* preview,
 			}
 		}
 	}
-	if (!src && kind == KIND_COVER)
+	if (!src && (kind == KIND_COVER || kind == KIND_COVERFIT))
 		src = coverFor(rom, &keep);
 	if (!src)
 		src = screenshotFor(rom, &keep);
@@ -512,6 +513,15 @@ static SDL_Surface* buildPicture(int kind, const char* rom, const char* preview,
 		src = placeholderFor(rom, false, &keep);
 	if (!src || dropIfCancelled(src))
 		return NULL;
+	if (kind == KIND_COVERFIT && !abstract && keep.w > 0 && keep.h > 0) { // its own shape, contained in w x h
+		float sc = fminf((float)w / keep.w, (float)h / keep.h);
+		w = (int)(keep.w * sc + 0.5f), h = (int)(keep.h * sc + 0.5f);
+		w = w < 1 ? 1 : w, h = h < 1 ? 1 : h;
+		SDL_Surface* fit = cropFill(src, keep, w, h, 1.0f, 0.5f);
+		if (fit && radius > 0)
+			GFX_ApplyRoundedCorners_8888(fit, NULL, radius);
+		return fit;
+	}
 	bool cont = kind == KIND_CONTINUE && !abstract; // the resume frame's zoom and framing are for a game's own picture
 	SDL_Surface* out = !cont && !abstract ? fitWhole(src, keep, w, h) // a cover or screenshot: whole, never cut
 										  : cropFill(src, keep, w, h, cont ? CONTINUE_ZOOM : 1.0f,
@@ -684,6 +694,10 @@ HomeArtState HomeArt_pin(const char* rom_path, int w, int h, int radius_px, SDL_
 
 HomeArtState HomeArt_cover(const char* rom_path, int w, int h, int radius_px, SDL_Surface** out) {
 	return lookup(KIND_COVER, rom_path, NULL, w, h, radius_px, out, NULL, NULL);
+}
+
+HomeArtState HomeArt_coverFit(const char* rom_path, int w, int h, int radius_px, SDL_Surface** out) {
+	return lookup(KIND_COVERFIT, rom_path, NULL, w, h, radius_px, out, NULL, NULL);
 }
 
 HomeArtState HomeArt_boxart(const char* rom_path, int art, int w, int h, SDL_Surface** out, int* ox, int* oy) {

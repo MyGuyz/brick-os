@@ -342,13 +342,15 @@ void BOS_fit(const char* s, int px, int weight, int max_w, char* out, int size) 
 }
 
 // ---- marquee: a focused text too long for its room scrolls instead of being cut (§5.3) ----
-// hold 0.5 s at the start, scroll at 120 px/s to its end, hold 1 s, jump back. Up to 4 at once (a row's name and value).
+// hold 0.5 s at the start, scroll at 120 px/s to its end, hold 1 s, jump back; after two runs it rests at the start,
+// cut with "…", and stops asking for frames (power: a still page stays idle). Up to 4 at once (a row's name and value).
 typedef struct {
 	unsigned key;
 	uint32_t start, seen;
 } MarqueeSlot;
 static MarqueeSlot marquees[4];
 static uint32_t marquee_at; // the last time one was drawn scrolling
+#define MARQUEE_RUNS 2
 
 bool BOS_marqueeActive(void) {
 	return marquee_at && SDL_GetTicks() - marquee_at < 300;
@@ -378,8 +380,14 @@ int BOS_textMarquee(SDL_Surface* dst, const char* s, int px, int weight, uint32_
 		sl->key = key, sl->start = now;
 	sl->seen = now;
 	int over = w - max_w, speed = BOS_px(120), hold = 500, end_hold = 1000; // user: start at 0.5 s, faster
-	int run = over * 1000 / (speed > 0 ? speed : 1);
-	int t = (int)((now - sl->start) % (uint32_t)(hold + run + end_hold));
+	int run = over * 1000 / (speed > 0 ? speed : 1), pass = hold + run + end_hold;
+	if (now - sl->start >= (uint32_t)pass * MARQUEE_RUNS) { // done: the start of it, cut
+		char cut[512];
+		BOS_fit(s, px, weight, max_w, cut, sizeof(cut));
+		BOS_textMid(dst, cut, px, weight, rgb, alpha, x, cy);
+		return max_w;
+	}
+	int t = (int)((now - sl->start) % (uint32_t)pass);
 	int off = t < hold ? 0 : t < hold + run ? (t - hold) * speed / 1000 : over;
 	SDL_Rect old, r = {x, cy - BOS_lineH(px), max_w, 2 * BOS_lineH(px)}, clip;
 	SDL_GetClipRect(dst, &old);
