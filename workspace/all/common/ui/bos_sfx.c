@@ -19,13 +19,14 @@
 						  // Brick Pro, so it stays open while the menus are in use and is opened ahead at start)
 #define SFX_LATE_MS 250	 // a sound that waited longer than this for the device is dropped, not played late
 #define SFX_USER_DIR SHARED_USERDATA_PATH "/sounds"
+#define SFX_TONES 8 // tones in one sound at most
 
 typedef struct {
 	float f, d, g, to, at; // Hz, seconds, gain 0..1, slide to Hz (0 = none), start offset seconds
 } Tone;
 typedef struct {
 	int wave; // 0 sine, 1 triangle, 2 square
-	Tone t[BOS_SFX_COUNT][5];
+	Tone t[BOS_SFX_COUNT][SFX_TONES];
 } Pack;
 
 // The tables are the ones approved in design/v2-MotionSound.html.
@@ -39,6 +40,9 @@ static const Pack packs[3] = {
 			[BOS_SFX_OFF] = {{1050, .07f, .14f, 700}},
 			[BOS_SFX_OPEN] = {{440, .10f, .12f, 660}},
 			[BOS_SFX_LAUNCH] = {{523, .09f, .16f}, {659, .09f, .16f, 0, .07f}, {784, .09f, .16f, 0, .14f}, {1047, .22f, .18f, 0, .21f}},
+			// a fanfare: G C E up, a held C+G chord, two sparkles on top
+			[BOS_SFX_WIN] = {{784, .09f, .15f}, {1047, .09f, .15f, 0, .08f}, {1319, .09f, .15f, 0, .16f}, {1047, .45f, .13f, 0, .24f},
+							 {1568, .45f, .13f, 0, .24f}, {2093, .16f, .08f, 0, .40f}, {2637, .22f, .07f, 0, .50f}},
 		}},
 	{1, {
 			[BOS_SFX_MOVE] = {{1800, .012f, .20f}},
@@ -49,6 +53,8 @@ static const Pack packs[3] = {
 			[BOS_SFX_OFF] = {{2200, .02f, .22f, 1600}},
 			[BOS_SFX_OPEN] = {{1200, .03f, .20f, 1700}},
 			[BOS_SFX_LAUNCH] = {{1400, .02f, .25f}, {2100, .02f, .25f, 0, .05f}, {2800, .12f, .22f, 0, .10f}},
+			[BOS_SFX_WIN] = {{1400, .02f, .25f}, {1800, .02f, .25f, 0, .05f}, {2100, .02f, .25f, 0, .10f}, {2800, .15f, .22f, 0, .15f},
+							 {3500, .12f, .15f, 0, .26f}},
 		}},
 	{2, {
 			[BOS_SFX_MOVE] = {{740, .03f, .05f}},
@@ -59,9 +65,11 @@ static const Pack packs[3] = {
 			[BOS_SFX_OFF] = {{880, .05f, .07f}, {587, .06f, .07f, 0, .05f}},
 			[BOS_SFX_OPEN] = {{440, .05f, .07f}, {660, .06f, .07f, 0, .05f}},
 			[BOS_SFX_LAUNCH] = {{392, .07f, .08f}, {523, .07f, .08f, 0, .07f}, {659, .07f, .08f, 0, .14f}, {784, .07f, .08f, 0, .21f}, {1047, .2f, .08f, 0, .28f}},
+			[BOS_SFX_WIN] = {{523, .06f, .07f}, {659, .06f, .07f, 0, .07f}, {784, .06f, .07f, 0, .14f}, {1047, .25f, .07f, 0, .21f},
+							 {1319, .25f, .06f, 0, .21f}},
 		}},
 };
-static const char* names[BOS_SFX_COUNT] = {"", "move", "ok", "back", "bump", "on", "off", "open", "launch"};
+static const char* names[BOS_SFX_COUNT] = {"", "move", "ok", "back", "bump", "on", "off", "open", "launch", "win"};
 
 typedef struct {
 	int16_t* pcm; // mono, SFX_RATE
@@ -127,7 +135,7 @@ static bool clipFromFile(Clip* c, const char* name) {
 
 static void clipFromTones(Clip* c, const Pack* p, const Tone* t) {
 	float end = 0;
-	for (int i = 0; i < 5 && t[i].f > 0; i++)
+	for (int i = 0; i < SFX_TONES && t[i].f > 0; i++)
 		if (t[i].at + t[i].d > end)
 			end = t[i].at + t[i].d;
 	int n = (int)(end * SFX_RATE) + 1;
@@ -138,7 +146,7 @@ static void clipFromTones(Clip* c, const Pack* p, const Tone* t) {
 		clipFree(c);
 		return;
 	}
-	for (int i = 0; i < 5 && t[i].f > 0; i++) {
+	for (int i = 0; i < SFX_TONES && t[i].f > 0; i++) {
 		int at = (int)(t[i].at * SFX_RATE), len = (int)(t[i].d * SFX_RATE), attack = SFX_RATE * 4 / 1000;
 		double phase = 0;
 		for (int k = 0; k < len && at + k < n; k++) {

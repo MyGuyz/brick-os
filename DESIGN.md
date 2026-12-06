@@ -261,7 +261,7 @@ TrimUI's overlay daemon (`trimui_osdd`) draws over every app, games and YouTube 
 - Not ours yet: the daemon's own text font, and the toast wording (English).
 
 ### 5.10 Menu sounds (2026-11-13; board `design/v2-MotionSound.html`, kit `common/ui/bos_sfx.c`)
-- Eight sounds: move, ok (A), back (B), bump (end of a list), on, off (switches), open (a sheet), launch (a game or app).
+- Nine sounds: move, ok (A), back (B), bump (end of a list), on, off (switches), open (a sheet), launch (a game or app), win (สุ่มเกม landed, a short fanfare: up three notes, a held chord, two sparkles; added 2026-12-06).
 - Short tones made in code, no files. Three sets, **ตั้งค่า › เสียง › ชุดเสียง:** Soft (default), Click, Retro. **เสียงเมนู:** ปิด / เบา / ปกติ.
 - They follow the system volume and mute, and mix over background music.
 - A held direction ticks once per step; at the wall it knocks once, then stays silent.
@@ -857,11 +857,15 @@ a slow spin like opening a gacha (fast, then slower and slower); a celebration; 
     steps 42 % at a quarter (the §6.3 look, larger).
   - **About 6.5 s, out-quart:** ~25 covers a second at first, then slower and slower; the last covers creep in. It
     passes ~42 covers.
-  - Behind the covers a soft glow in the centre cover's colour (its average colour, made once a cover). Thin speed
-    lines while it is fast; they fade as it slows.
+  - **The background is the centre cover's colour** (user, 2026-12-06): the whole screen in it at about a third of
+    its light, and a soft brighter glow behind the covers. The colour is the cover's strongest one (pixels weighed by
+    how colourful they are, so a white box with a red logo gives red), made once a cover; it follows the centre cover
+    smoothly. Thin speed lines while it is fast; they fade as it slows.
   - Each cover that reaches the centre: a short tick (menu-sound level) and a white ring that pulses out and fades.
   - Under the reel "กำลังสุ่ม…" 34/700 (one text the whole time). Hint bar: **A** ข้าม (to the last 0.6 s) · **B** กลับ.
-- **Step 3, stopped:** a white flash (0.8 → 0 in 0.25 s); the cover punches to 1.12 and back (0.5 s); three confetti
+- **Step 3, stopped:** a fanfare (the sound "win", §5.10); a white flash (0.8 → 0 in 0.25 s); light rays (12, in
+  the cover's colour lightened) turn slowly behind the cover and settle at a softer light that stays; the cover
+  punches to 1.12 and back (0.5 s); three confetti
   bursts (left, right, top; 0, 0.25, 0.5 s; 90 pieces at most); the name 48/700 and "<console> · ยังไม่เคยเล่น" /
   "· เล่นล่าสุด …" rise 30 px into place and fade in (0.5 s). Then nothing moves and nothing is drawn.
   - Hint bar: left **L1 R1** เครื่อง (the next / previous slot, spins again at once); right **A** เล่น ·

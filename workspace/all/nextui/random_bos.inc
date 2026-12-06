@@ -52,6 +52,12 @@ static struct {
 static int rnd_nconf;
 // sprites made once: white (lines, flash, confetti), the glow, the pulse ring, a cover's placeholder, the captions
 static SDL_Surface *rnd_white, *rnd_glowpic, *rnd_ring, *rnd_ph, *rnd_name, *rnd_meta, *rnd_card, *rnd_bar, *rnd_tip;
+// the background: an 8 x 8 picture in the cover's dark colour under the page (seen through its clear pixels), and the
+// light rays behind the cover once it stops, made a frame at a time while it spins (the GPU can't turn a sprite: 15
+// pictures, 2 degrees apart, cover the 30 degrees between two of the 12 rays)
+#define RND_RAYS 15
+static SDL_Surface *rnd_bgpix, *rnd_rays[RND_RAYS];
+static uint32_t rnd_bgrgb = 0xFFFFFFFF; // the colour rnd_bgpix holds (none yet)
 
 static void rndFreePics(void) {
 	SDL_Surface** all[] = {&rnd_name, &rnd_meta, &rnd_card, &rnd_tip};
@@ -80,6 +86,13 @@ static void rndFree(void) {
 }
 
 static void rndClose(void) {
+	for (int i = 0; i < RND_RAYS; i++) { // the rays and the background are only this page's: 4 MB
+		GFX_freeSurfaceAndTexture(rnd_rays[i]);
+		rnd_rays[i] = NULL;
+	}
+	GFX_freeSurfaceAndTexture(rnd_bgpix);
+	rnd_bgpix = NULL;
+	rnd_bgrgb = 0xFFFFFFFF;
 	rnd = false;
 	rnd_step = RND_PICK;
 	rnd_t0 = rnd_wstart = 0;
@@ -172,7 +185,7 @@ static void rndStop(void) {
 	rnd_nconf = 0;
 	rndFreePics();
 	if (rndMotion() < 2)
-		BOS_sfx(BOS_SFX_ON);
+		BOS_sfx(BOS_SFX_WIN);
 }
 
 // a new spin of the scope: the game is picked now, so the slowdown always lands on it
@@ -335,6 +348,62 @@ static void rndMakeStatic(void) {
 		rnd_ph = carShape(cw, ch, r, 0, BOS_theme()->surface);
 	if (!rnd_bar)
 		rnd_bar = carShape(BOS_px(500), BOS_px(10), BOS_px(5), 0, 0x30D158);
+	if (!rnd_bgpix)
+		rnd_bgpix = rndSurf(8, 8);
+}
+
+// one picture of the rays a call (cheap enough for a frame): 12 soft rays from the middle, turned by i * 2 degrees
+static void rndMakeRays(void) {
+	for (int i = 0; i < RND_RAYS; i++) {
+		if (rnd_rays[i])
+			continue;
+		SDL_Surface* d = rndSurf(256, 256);
+		if (!d)
+			return;
+		float turn = i * (float)M_PI / 90;
+		for (int y = 0; y < 256; y++) {
+			uint32_t* row = (uint32_t*)((uint8_t*)d->pixels + y * d->pitch);
+			for (int x = 0; x < 256; x++) {
+				float dx = (x + 0.5f - 128) / 128, dy = (y + 0.5f - 128) / 128, r = sqrtf(dx * dx + dy * dy);
+				float k = 0;
+				if (r < 1 && r > 0.02f) {
+					float v = 0.5f + 0.5f * cosf(12 * (atan2f(dy, dx) + turn));
+					k = v * v * v * (1 - r) * (1 - r) * fminf(1, r * 4);
+				}
+				row[x] = ((uint32_t)(k * 255 + 0.5f) << 24) | 0xFFFFFF;
+			}
+		}
+		rnd_rays[i] = d;
+		return;
+	}
+}
+
+// the page's own background colour made clear in r, so what is under the page (rnd_bgpix) shows through it
+static void rndClearBg(SDL_Surface* s, SDL_Rect r) {
+	uint32_t bg = BOS_map(s, BOS_theme()->bg);
+	SDL_Rect all = {0, 0, s->w, s->h};
+	if (s->format->format != SDL_PIXELFORMAT_ARGB8888 || !SDL_IntersectRect(&r, &all, &r))
+		return;
+	for (int y = r.y; y < r.y + r.h; y++) {
+		uint32_t* row = (uint32_t*)((uint8_t*)s->pixels + y * s->pitch);
+		for (int x = r.x; x < r.x + r.w; x++)
+			if (row[x] == bg)
+				row[x] = 0;
+	}
+}
+
+// under the page: the whole screen in c (a dark colour of the cover)
+static void rndBackground(SDL_Surface* s, uint32_t c) {
+	if (!rnd_bgpix)
+		return;
+	if (c != rnd_bgrgb) {
+		SDL_FillRect(rnd_bgpix, NULL, 0xFF000000 | c);
+		PLAT_textureRefresh(rnd_bgpix);
+		rnd_bgrgb = c;
+	}
+	SDL_Texture* t = PLAT_textureForSurface(rnd_bgpix);
+	if (t)
+		PLAT_spriteAddUnder(t, NULL, &(SDL_Rect){0, 0, s->w, s->h}, 255, NULL);
 }
 
 static SDL_Texture* rndTex(SDL_Surface* p) {
@@ -405,20 +474,30 @@ static uint32_t rndRgb(Entry* e) {
 	SDL_Surface* pic = NULL;
 	if (HomeArt_cover(e->path, BOS_px(RND_CW), BOS_px(RND_CH), BOS_px(24), &pic) != HOMEART_READY || !pic)
 		return 0x505058;
-	uint32_t sr = 0, sg = 0, sb = 0, n = 0;
-	for (int y = pic->h / 16; y < pic->h; y += pic->h / 8 > 0 ? pic->h / 8 : 1) {
+	// the cover's strongest colour: every sampled pixel weighed by how colourful it is (white, black and grey count
+	// little), so a white box with a red logo gives red, not grey
+	float sr = 0, sg = 0, sb = 0, n = 0;
+	int stepy = pic->h / 24 > 0 ? pic->h / 24 : 1, stepx = pic->w / 24 > 0 ? pic->w / 24 : 1;
+	for (int y = stepy / 2; y < pic->h; y += stepy) {
 		const uint32_t* row = (const uint32_t*)((const uint8_t*)pic->pixels + y * pic->pitch);
-		for (int x = pic->w / 16; x < pic->w; x += pic->w / 8 > 0 ? pic->w / 8 : 1) {
+		for (int x = stepx / 2; x < pic->w; x += stepx) {
 			uint32_t p = row[x];
 			if ((p >> 24) < 128)
 				continue;
-			sr += (p >> 16) & 255, sg += (p >> 8) & 255, sb += p & 255, n++;
+			float pr = (p >> 16) & 255, pg = (p >> 8) & 255, pb = p & 255;
+			float mx = fmaxf(pr, fmaxf(pg, pb)), mn = fminf(pr, fminf(pg, pb)), sat = (mx - mn) / 255;
+			float w = 0.02f + sat * sat * (mx / 255);
+			sr += pr * w, sg += pg * w, sb += pb * w, n += w;
 		}
 	}
-	if (!n)
+	if (n <= 0)
 		return 0x505058;
-	float r = sr / (float)n, g = sg / (float)n, b = sb / (float)n, m = fmaxf(r, fmaxf(g, b));
-	float k2 = m > 1 ? 210 / m : 1;
+	float r = sr / n, g = sg / n, b = sb / n, m = fmaxf(r, fmaxf(g, b)), lo = fminf(r, fminf(g, b));
+	// richer: pushed away from its own grey by half again
+	float mid = (m + lo) / 2;
+	r = fmaxf(0, mid + (r - mid) * 1.5f), g = fmaxf(0, mid + (g - mid) * 1.5f), b = fmaxf(0, mid + (b - mid) * 1.5f);
+	m = fmaxf(r, fmaxf(g, b));
+	float k2 = m > 1 ? 220 / m : 1;
 	uint32_t c = ((uint32_t)(r * k2) << 16) | ((uint32_t)(g * k2) << 8) | (uint32_t)(b * k2);
 	rnd_rgb[k] = c ? c : 1;
 	return rnd_rgb[k];
@@ -453,6 +532,9 @@ static void rndGlow(SDL_Surface* s, Entry* e, float a) {
 	for (int i = 0; i < 3; i++) // follows the centre cover's colour quickly, never in a jump
 		rnd_glow[i] = rnd_glow[i] == 0 ? want[i] : rnd_glow[i] + (want[i] - rnd_glow[i]) * 0.18f;
 	uint32_t g = ((uint32_t)rnd_glow[0] << 16) | ((uint32_t)rnd_glow[1] << 8) | (uint32_t)rnd_glow[2];
+	// the whole screen in the cover's colour, dark (as the mockup: about a third of its light)
+	rndBackground(s, ((uint32_t)(rnd_glow[0] * 0.36f) << 16) | ((uint32_t)(rnd_glow[1] * 0.36f) << 8) |
+						 (uint32_t)(rnd_glow[2] * 0.36f));
 	int w = s->w * 13 / 10, h = BOS_px(RND_CH) * 2, cy = rndTop() + BOS_px(RND_CH) / 2;
 	rndTinted(rnd_glowpic, (SDL_Rect){(s->w - w) / 2, cy - h / 2, w, h}, a, g);
 }
@@ -463,6 +545,13 @@ static bool rndPage(SDL_Surface* s, int step_key) {
 	BOS_partialBegin(s, key, true, 0, BOS_px(BOS_BAR_H));
 	SDL_FillRect(s, NULL, BOS_map(s, BOS_theme()->bg));
 	return !BOS_partialOn();
+}
+
+// after the page is drawn: its background made clear (all of it, or the status bar on a partial frame)
+static void rndPageEnd(SDL_Surface* s) {
+	bool part = BOS_partialOn();
+	BOS_partialEnd(s);
+	rndClearBg(s, (SDL_Rect){0, 0, s->w, part ? BOS_px(BOS_BAR_H) : s->h});
 }
 
 static void rndPickRender(SDL_Surface* s) {
@@ -542,10 +631,11 @@ static void rndSpinRender(SDL_Surface* s) {
 		BOS_hintBar(s, r, 2, NULL, 0);
 	} else
 		BOS_statusBar(s, I18N_text("Random game"));
-	BOS_partialEnd(s);
+	rndPageEnd(s);
+	rndMakeRays();
 	Entry* mid = rnd_reel[at < 0 ? 0 : at >= RND_REEL ? RND_REEL - 1 : at];
+	rndGlow(s, mid, m == 0 ? 0.55f : 0.4f);
 	if (m == 0) {
-		rndGlow(s, mid, 0.55f);
 		float la = fminf(0.22f, speed / 90); // speed lines: thin streaks moving with the reel, gone as it slows
 		if (la > 0.01f)
 			for (int i = 0; i < 12; i++) {
@@ -607,7 +697,8 @@ static void rndDoneRender(SDL_Surface* s) {
 		BOS_hintBar(s, r, 3, l, rnd_nslots > 1 ? 1 : 0);
 	} else
 		BOS_statusBar(s, I18N_text("Random game"));
-	BOS_partialEnd(s);
+	rndPageEnd(s);
+	rndMakeRays();
 	launch_rect = (SDL_Rect){(s->w - BOS_px(RND_CW)) / 2, rndTop(), BOS_px(RND_CW), BOS_px(RND_CH)};
 	if (m == 0) {
 		float dt = rnd_frame_t ? fminf((now - rnd_frame_t) / 1000.0f, 0.05f) : 1 / 60.0f;
@@ -618,6 +709,20 @@ static void rndDoneRender(SDL_Surface* s) {
 			rnd_bursts++;
 		}
 		rndGlow(s, g, 0.55f + 0.25f * fmaxf(0, 1 - e / 1.5f));
+		// the rays turn behind the cover (0.5 rad a second) and settle at a softer light once it is all over
+		int nr = 0;
+		while (nr < RND_RAYS && rnd_rays[nr])
+			nr++;
+		if (nr > 0) {
+			float te = fminf(e, RND_DONE_MS / 1000.0f), a = fminf(1, e / 0.3f) * (0.7f - 0.3f * fminf(1, te / 2.6f));
+			int fi = (int)(te * 0.5f / ((float)M_PI / 90)) % RND_RAYS;
+			if (fi >= nr)
+				fi = 0;
+			int sz = BOS_px(1150), cy = rndTop() + BOS_px(RND_CH) / 2;
+			uint32_t lc = ((uint32_t)fminf(255, rnd_glow[0] * 0.5f + 128) << 16) |
+						  ((uint32_t)fminf(255, rnd_glow[1] * 0.5f + 128) << 8) | (uint32_t)fminf(255, rnd_glow[2] * 0.5f + 128);
+			rndTinted(rnd_rays[fi], (SDL_Rect){(s->w - sz) / 2, cy - sz / 2, sz, sz}, a, lc);
+		}
 		float punch = e < 0.15f ? 1 + 0.12f * e / 0.15f : e < 0.5f ? 1.12f - 0.12f * (e - 0.15f) / 0.35f : 1;
 		rndReel(s, RND_LAND, punch);
 		int w = 0;
@@ -633,8 +738,10 @@ static void rndDoneRender(SDL_Surface* s) {
 			rndTinted(rnd_white, (SDL_Rect){(int)c->x - cw / 2, (int)c->y - chh / 2, cw, chh}, c->life, c->rgb);
 		}
 		rnd_nconf = w;
-	} else
+	} else {
+		rndGlow(s, g, 0.55f);
 		rndReel(s, RND_LAND, 1);
+	}
 	float in = m == 2 ? 1 : fminf(1, e / 0.4f), rise = m == 0 ? (1 - fminf(1, e / 0.5f)) : 0;
 	int y = rndTop() + BOS_px(RND_CH) + BOS_px(14) + (int)(BOS_px(30) * rise * (2 - rise));
 	if (rnd_name)

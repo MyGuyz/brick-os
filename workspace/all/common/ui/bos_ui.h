@@ -108,6 +108,7 @@ typedef enum {
 	BOS_SFX_OFF,	// a switch went off
 	BOS_SFX_OPEN,	// a sheet came up
 	BOS_SFX_LAUNCH, // a game or app starts
+	BOS_SFX_WIN,	// สุ่มเกม landed on its game (a short fanfare)
 	BOS_SFX_COUNT
 } BosSfx;
 void BOS_sfxInit(void);		   // after PAD_init. From then every press makes its usual sound by itself
