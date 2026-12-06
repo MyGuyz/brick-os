@@ -22,7 +22,9 @@ void HomeBos_render(SDL_Surface* screen);
 bool HomeBos_animating(void);
 bool HomeBos_pending(void);                 // the page just drawn is still waiting for a picture
 int HomeBos_page(void);						// 1 Home, 2 แอปทั้งหมด (page changes slide, nextui.c)
-const SDL_Rect* HomeBos_launchRect(void); // the focused cover or tile of the page last drawn, NULL if none
+const SDL_Rect* HomeBos_launchRect(void);
+// the game loading scene (DESIGN 5.13), blocking; false: ภาพเคลื่อนไหว ปิด (nothing shown)
+bool HomeBos_launchScene(SDL_Surface* s, const char* rom, const char* name, const SDL_Rect* from); // the focused cover or tile of the page last drawn, NULL if none
 int BosGames_page(void);					// 10 the wheel, 11 a console's games
 HomeBosInput HomeBos_handleInput(unsigned long now, bool* dirty, bool tap_menu);
 void HomeBos_quit(void);

@@ -155,6 +155,7 @@ bool BOS_partialBeginR(SDL_Surface* s, uint32_t key, bool ok, const SDL_Rect* r)
 void BOS_partialEnd(SDL_Surface* s);
 void BOS_partialCancel(void); // something else is drawn over the page this frame: the whole screen goes up
 bool BOS_partialOn(void);
+bool BOS_partialBand(SDL_Rect* r); // the last frame was partial: the band it drew (kept after BOS_partialEnd)
 void BOS_clip(SDL_Surface* s, const SDL_Rect* r); // NULL: back to the band (or the whole surface)
 uint32_t BOS_keyMix(uint32_t key, uint32_t v);
 // A picture (ARGB8888, with its own alpha) onto the page at opacity a, inside the page's clip

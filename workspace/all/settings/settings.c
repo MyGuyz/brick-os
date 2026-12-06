@@ -669,6 +669,24 @@ static void reset_extra_info(void) {
 	CFG_setExtraInfo(CFG_DEFAULT_EXTRAINFO);
 }
 
+/* Background in cover colour (DESIGN 5.13): a file in userdata turns it off; nextui reads it when it starts */
+#define COVER_TONE_OFF_PATH USERDATA_PATH "/bos_cover_tone_off"
+static int get_cover_tone(void) {
+	return access(COVER_TONE_OFF_PATH, F_OK) != 0 ? 1 : 0;
+}
+static void set_cover_tone(int v) {
+	if (v)
+		unlink(COVER_TONE_OFF_PATH);
+	else {
+		FILE* f = fopen(COVER_TONE_OFF_PATH, "w");
+		if (f)
+			fclose(f);
+	}
+}
+static void reset_cover_tone(void) {
+	set_cover_tone(1);
+}
+
 /* Grid selection ring */
 static int get_grid_ring(void) {
 	return CFG_getGridRing() ? 1 : 0;
@@ -2257,6 +2275,9 @@ static void build_menu_tree(const DeviceInfo* dev) {
 		"Game Switcher games", "Which recently played games appear in the Game Switcher.",
 		switcher_games_labels, SWITCHER_GAMES_COUNT, switcher_games_values, get_switcher_resumable_only,
 		set_switcher_resumable_only, reset_switcher_resumable_only);
+	homegames_items[idx++] = (SettingItem)ITEM_CYCLE_INIT(
+		"Background in cover colour", "Home, Games, the Game Switcher and Random game take the colour of the selected picture.",
+		on_off_labels, 2, on_off_values, get_cover_tone, set_cover_tone, reset_cover_tone);
 	homegames_items[idx++] = (SettingItem)ITEM_CYCLE_INIT(
 		"Extra info", "A game's play time and achievements, in the menus and the Game Switcher.",
 		hide_show_labels, 2, on_off_values, get_extra_info, set_extra_info, reset_extra_info);

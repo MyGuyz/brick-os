@@ -395,6 +395,25 @@ static void wheelCaption(SDL_Surface* s, const char* name, const char* cnt, int 
 	}
 }
 
+// the cover tone (DESIGN 5.13) of the centred slot: its picture's colour; ★ in warn, ทุกเครื่อง in its app colour
+static void wheelTone(SDL_Surface* s, BgConsole* c, int top) {
+	uint32_t rgb = !c ? BOS_APP_RANDOM : c->fav ? 0xFFD60A : 0;
+	if (c && !c->fav)
+		rgb = toneOf(c->path, consoleBig(c));
+	toneTarget(rgb);
+	toneDraw(s, top + BOS_px(WSLOT[0].h) / 2, BOS_px(WSLOT[0].h) * 2, 0.45f);
+}
+
+// the cover tone of a game: its cover (the one the page draws at w x h); none for a folder
+static void gameTone(Entry* e, int w, int h) {
+	SDL_Surface* pic = NULL;
+	if (e && e->type == ENTRY_ROM)
+		HomeArt_cover(e->path, w, h, BOS_px(24), &pic);
+	uint32_t c = e && e->type == ENTRY_ROM ? toneOf(e->path, pic) : 0;
+	if (c || !e || e->type != ENTRY_ROM)
+		toneTarget(c);
+}
+
 static BgConsole* wheelCons(int i) {
 	return &bg_cons[i];
 }
@@ -405,6 +424,7 @@ static void wheelRender(SDL_Surface* s) {
 	bg_band_y[0] = 0;
 	bg_band_h[0] = top + BOS_px(WSLOT[0].h); // no console hangs lower than the centre one
 	int n = bg_ncons;
+	wheelTone(s, n > 0 ? &bg_cons[bg_sel] : NULL, top);
 	wheelPics(s, n, bg_pos, wheelCons, top);
 	BOS_benchLap("wheel");
 	if (n == 0 || BOS_partialOn())
@@ -530,6 +550,8 @@ static void heldLetter(SDL_Surface* s, Entry* e, int cx, int cy, bool sprite) {
 static void coversRender(SDL_Surface* s, int top) {
 	int ng = gamesCount();
 	int cw = BOS_px(CAR_COVERS.cw), ch = BOS_px(CAR_COVERS.ch);
+	gameTone(ng > 0 ? bg_games->entries->items[bg_gsel] : NULL, cw, ch);
+	toneDraw(s, top + ch / 2, ch * 2, 0.45f); // under the covers' sprites
 	int order[8], no = carOrder(bg_gpos, 0, ng - 1, order, 8);
 	for (int k = 0; k < no; k++) { // the farthest first: the centred one over them all
 		int r;
@@ -602,6 +624,8 @@ static void listRender(SDL_Surface* s, int top) { // §6.4: rows of 96 on the le
 	bg_band_y[2] = area.y;
 	bg_band_h[2] = area.h;
 	int first = (int)ftop;
+	gameTone(ng > 0 ? bg_games->entries->items[bg_gsel] : NULL, BOS_px(384), BOS_px(288));
+	toneDraw(s, 0, 0, 0); // the background only: the cover here is drawn into the page, a glow would wash it
 	BOS_clip(s, &area);
 	for (int i = first < 0 ? 0 : first; i <= first + LIST_ROWS && i < ng; i++) {
 		if (still && i == bg_gsel)
@@ -732,10 +756,11 @@ void BosGames_render(SDL_Surface* s) {
 	}
 	was_loading = pending;
 	BOS_partialEnd(s);
+	toneClear(s);
 }
 
 bool BosGames_animating(void) {
-	return pending || bg_letter_shown || bg_start != 0 || bg_gstart != 0 || BOS_marqueeActive() || HomeArt_checkAsyncLoaded() || GameInfo_checkAsyncLoaded();
+	return pending || bg_letter_shown || bg_start != 0 || bg_gstart != 0 || toneMoving() || BOS_marqueeActive() || HomeArt_checkAsyncLoaded() || GameInfo_checkAsyncLoaded();
 }
 
 Entry* BosGames_focusedGame(void) {

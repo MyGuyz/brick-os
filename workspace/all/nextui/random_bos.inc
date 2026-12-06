@@ -1,6 +1,6 @@
 // สุ่มเกม v4 (DESIGN.md 6.12): a page of Home. Step 1 is เกม's console wheel (with ทุกเครื่อง first); step 2 a slow
-// gacha spin over 12 games of the scope; step 3 the stop (flash, punch, confetti, the name rising); step 4 the loading
-// scene into the game. Everything that moves is a GPU sprite over a page drawn once a step (bars, "กำลังสุ่ม…"), so a
+// gacha spin over 12 games of the scope; step 3 the stop (flash, punch, confetti, the name rising); A plays it through
+// the loading scene (DESIGN 5.13, as every game). Everything that moves is a GPU sprite over a page drawn once a step (bars, "กำลังสุ่ม…"), so a
 // frame of motion costs the CPU almost nothing and nothing is drawn once it has stopped. Included at the end of
 // home_bos.c, after bos_games.inc (its console list, wheel and caption helpers).
 
@@ -14,12 +14,11 @@
 #define RND_SPIN_LESS_MS 1500	   // ภาพเคลื่อนไหว น้อย
 #define RND_SKIP_MS 600			   // A while it spins: to the end in this long
 #define RND_DONE_MS 2600		   // the stop's motion (flash, punch, bursts, confetti, the name) is over by then
-#define RND_LOAD_MS 1200		   // the loading scene, then the game
 #define RND_CW 560				   // the centre cover
 #define RND_CH 420
 #define RND_CONF 90 // confetti pieces at most
 
-enum { RND_PICK, RND_SPIN, RND_DONE, RND_LOAD };
+enum { RND_PICK, RND_SPIN, RND_DONE };
 
 static int rnd_step;
 static Directory** rnd_dirs; // one per bg_cons slot, read once
@@ -35,14 +34,13 @@ static uint32_t rnd_wlast, rnd_wstart;
 static Entry* rnd_uniq[RND_UNIQ];
 static int rnd_nuniq;
 static Entry* rnd_reel[RND_REEL];
-static uint32_t rnd_rgb[RND_UNIQ]; // each game's glow colour (its cover's average), 0: not known yet
-static float rnd_pos, rnd_skip_from, rnd_glow[3];
+static float rnd_pos, rnd_skip_from;
 static uint32_t rnd_t0, rnd_skip_t0, rnd_pulse_t0, rnd_frame_t;
 static int rnd_tick;
 static char rnd_prev[MAX_PATH]; // never the same game twice in a row
 static bool rnd_from_lib;		// opened from แอปทั้งหมด: B goes back there
-// step 3, 4
-static uint32_t rnd_stop_t0, rnd_load_t0;
+// step 3
+static uint32_t rnd_stop_t0;
 static int rnd_bursts;
 static struct {
 	float x, y, vx, vy, ph, life;
@@ -51,17 +49,15 @@ static struct {
 } rnd_conf[RND_CONF];
 static int rnd_nconf;
 // sprites made once: white (lines, flash, confetti), the glow, the pulse ring, a cover's placeholder, the captions
-static SDL_Surface *rnd_white, *rnd_glowpic, *rnd_ring, *rnd_ph, *rnd_name, *rnd_meta, *rnd_card, *rnd_bar, *rnd_tip;
-// the background: an 8 x 8 picture in the cover's dark colour under the page (seen through its clear pixels), and the
-// light rays behind the cover once it stops, made a frame at a time while it spins (the GPU can't turn a sprite: 15
+static SDL_Surface *rnd_white, *rnd_ring, *rnd_ph, *rnd_name, *rnd_meta;
+// the light rays behind the cover once it stops, made a frame at a time while it spins (the GPU can't turn a sprite: 15
 // pictures, 2 degrees apart, cover the 30 degrees between two of the 12 rays)
 #define RND_RAYS 15
-static SDL_Surface *rnd_bgpix, *rnd_rays[RND_RAYS];
-static uint32_t rnd_bgrgb = 0xFFFFFFFF; // the colour rnd_bgpix holds (none yet)
+static SDL_Surface* rnd_rays[RND_RAYS];
 
 static void rndFreePics(void) {
-	SDL_Surface** all[] = {&rnd_name, &rnd_meta, &rnd_card, &rnd_tip};
-	for (int i = 0; i < 4; i++) {
+	SDL_Surface** all[] = {&rnd_name, &rnd_meta};
+	for (int i = 0; i < 2; i++) {
 		GFX_freeSurfaceAndTexture(*all[i]);
 		*all[i] = NULL;
 	}
@@ -86,13 +82,10 @@ static void rndFree(void) {
 }
 
 static void rndClose(void) {
-	for (int i = 0; i < RND_RAYS; i++) { // the rays and the background are only this page's: 4 MB
+	for (int i = 0; i < RND_RAYS; i++) { // the rays are only this page's: 4 MB
 		GFX_freeSurfaceAndTexture(rnd_rays[i]);
 		rnd_rays[i] = NULL;
 	}
-	GFX_freeSurfaceAndTexture(rnd_bgpix);
-	rnd_bgpix = NULL;
-	rnd_bgrgb = 0xFFFFFFFF;
 	rnd = false;
 	rnd_step = RND_PICK;
 	rnd_t0 = rnd_wstart = 0;
@@ -171,10 +164,6 @@ static int rndMotion(void) { // ภาพเคลื่อนไหว: 0 เ�
 	return m <= 0 ? 2 : m < 1000 ? 1 : 0;
 }
 
-static int rndLoadMs(void) { // the loading scene: 1.2 s, 0.7 s on ภาพเคลื่อนไหว น้อย
-	return rndMotion() == 0 ? RND_LOAD_MS : 700;
-}
-
 static void rndStop(void) {
 	rnd_step = RND_DONE;
 	rnd_pos = RND_LAND;
@@ -218,8 +207,6 @@ static bool rndSpin(void) {
 	int off = ((g - RND_LAND) % rnd_nuniq + rnd_nuniq) % rnd_nuniq; // reel[LAND] is the picked one
 	for (int i = 0; i < RND_REEL; i++)
 		rnd_reel[i] = rnd_uniq[(i + off) % rnd_nuniq];
-	memset(rnd_rgb, 0, sizeof(rnd_rgb));
-	rnd_glow[0] = rnd_glow[1] = rnd_glow[2] = 0;
 	rnd_tick = RND_FIRST;
 	rnd_skip_t0 = rnd_pulse_t0 = rnd_frame_t = 0;
 	if (rndMotion() == 2) { // ปิด: the game at once
@@ -331,25 +318,11 @@ static SDL_Surface* rndSurf(int w, int h) {
 static void rndMakeStatic(void) {
 	if (!rnd_white && (rnd_white = rndSurf(8, 8)))
 		SDL_FillRect(rnd_white, NULL, 0xFFFFFFFF);
-	if (!rnd_glowpic && (rnd_glowpic = rndSurf(128, 128))) { // white, its alpha falling off from the middle (smooth)
-		for (int y = 0; y < 128; y++) {
-			uint32_t* row = (uint32_t*)((uint8_t*)rnd_glowpic->pixels + y * rnd_glowpic->pitch);
-			for (int x = 0; x < 128; x++) {
-				float dx = (x + 0.5f - 64) / 64, dy = (y + 0.5f - 64) / 64, d = sqrtf(dx * dx + dy * dy);
-				float k = d >= 1 ? 0 : (1 - d) * (1 - d);
-				row[x] = ((uint32_t)(k * 255 + 0.5f) << 24) | 0xFFFFFF;
-			}
-		}
-	}
 	int cw = BOS_px(RND_CW), ch = BOS_px(RND_CH), r = BOS_px(24), q = BOS_px(8);
 	if (!rnd_ring)
 		rnd_ring = carShape(cw + 2 * q, ch + 2 * q, r + q, BOS_px(5), 0xFFFFFF);
 	if (!rnd_ph)
 		rnd_ph = carShape(cw, ch, r, 0, BOS_theme()->surface);
-	if (!rnd_bar)
-		rnd_bar = carShape(BOS_px(500), BOS_px(10), BOS_px(5), 0, 0x30D158);
-	if (!rnd_bgpix)
-		rnd_bgpix = rndSurf(8, 8);
 }
 
 // one picture of the rays a call (cheap enough for a frame): 12 soft rays from the middle, turned by i * 2 degrees
@@ -376,34 +349,6 @@ static void rndMakeRays(void) {
 		rnd_rays[i] = d;
 		return;
 	}
-}
-
-// the page's own background colour made clear in r, so what is under the page (rnd_bgpix) shows through it
-static void rndClearBg(SDL_Surface* s, SDL_Rect r) {
-	uint32_t bg = BOS_map(s, BOS_theme()->bg);
-	SDL_Rect all = {0, 0, s->w, s->h};
-	if (s->format->format != SDL_PIXELFORMAT_ARGB8888 || !SDL_IntersectRect(&r, &all, &r))
-		return;
-	for (int y = r.y; y < r.y + r.h; y++) {
-		uint32_t* row = (uint32_t*)((uint8_t*)s->pixels + y * s->pitch);
-		for (int x = r.x; x < r.x + r.w; x++)
-			if (row[x] == bg)
-				row[x] = 0;
-	}
-}
-
-// under the page: the whole screen in c (a dark colour of the cover)
-static void rndBackground(SDL_Surface* s, uint32_t c) {
-	if (!rnd_bgpix)
-		return;
-	if (c != rnd_bgrgb) {
-		SDL_FillRect(rnd_bgpix, NULL, 0xFF000000 | c);
-		PLAT_textureRefresh(rnd_bgpix);
-		rnd_bgrgb = c;
-	}
-	SDL_Texture* t = PLAT_textureForSurface(rnd_bgpix);
-	if (t)
-		PLAT_spriteAddUnder(t, NULL, &(SDL_Rect){0, 0, s->w, s->h}, 255, NULL);
 }
 
 static SDL_Texture* rndTex(SDL_Surface* p) {
@@ -459,50 +404,6 @@ static SDL_Surface* rndCoverPic(Entry* e) {
 	return pic ? pic : rnd_ph;
 }
 
-static int rndUniqOf(Entry* e) {
-	for (int k = 0; k < rnd_nuniq; k++)
-		if (rnd_uniq[k] == e)
-			return k;
-	return 0;
-}
-
-// the glow colour of a game: its cover's average, lifted so the glow shows (made once a cover)
-static uint32_t rndRgb(Entry* e) {
-	int k = rndUniqOf(e);
-	if (rnd_rgb[k])
-		return rnd_rgb[k];
-	SDL_Surface* pic = NULL;
-	if (HomeArt_cover(e->path, BOS_px(RND_CW), BOS_px(RND_CH), BOS_px(24), &pic) != HOMEART_READY || !pic)
-		return 0x505058;
-	// the cover's strongest colour: every sampled pixel weighed by how colourful it is (white, black and grey count
-	// little), so a white box with a red logo gives red, not grey
-	float sr = 0, sg = 0, sb = 0, n = 0;
-	int stepy = pic->h / 24 > 0 ? pic->h / 24 : 1, stepx = pic->w / 24 > 0 ? pic->w / 24 : 1;
-	for (int y = stepy / 2; y < pic->h; y += stepy) {
-		const uint32_t* row = (const uint32_t*)((const uint8_t*)pic->pixels + y * pic->pitch);
-		for (int x = stepx / 2; x < pic->w; x += stepx) {
-			uint32_t p = row[x];
-			if ((p >> 24) < 128)
-				continue;
-			float pr = (p >> 16) & 255, pg = (p >> 8) & 255, pb = p & 255;
-			float mx = fmaxf(pr, fmaxf(pg, pb)), mn = fminf(pr, fminf(pg, pb)), sat = (mx - mn) / 255;
-			float w = 0.02f + sat * sat * (mx / 255);
-			sr += pr * w, sg += pg * w, sb += pb * w, n += w;
-		}
-	}
-	if (n <= 0)
-		return 0x505058;
-	float r = sr / n, g = sg / n, b = sb / n, m = fmaxf(r, fmaxf(g, b)), lo = fminf(r, fminf(g, b));
-	// richer: pushed away from its own grey by half again
-	float mid = (m + lo) / 2;
-	r = fmaxf(0, mid + (r - mid) * 1.5f), g = fmaxf(0, mid + (g - mid) * 1.5f), b = fmaxf(0, mid + (b - mid) * 1.5f);
-	m = fmaxf(r, fmaxf(g, b));
-	float k2 = m > 1 ? 220 / m : 1;
-	uint32_t c = ((uint32_t)(r * k2) << 16) | ((uint32_t)(g * k2) << 8) | (uint32_t)(b * k2);
-	rnd_rgb[k] = c ? c : 1;
-	return rnd_rgb[k];
-}
-
 // ---- drawing ----
 static int rndTop(void) {
 	return BOS_px(BOS_BAR_H) + BOS_px(40);
@@ -526,17 +427,13 @@ static void rndReel(SDL_Surface* s, float pos, float punch) {
 	}
 }
 
-static void rndGlow(SDL_Surface* s, Entry* e, float a) {
-	uint32_t c = rndRgb(e);
-	float want[3] = {(float)((c >> 16) & 255), (float)((c >> 8) & 255), (float)(c & 255)};
-	for (int i = 0; i < 3; i++) // follows the centre cover's colour quickly, never in a jump
-		rnd_glow[i] = rnd_glow[i] == 0 ? want[i] : rnd_glow[i] + (want[i] - rnd_glow[i]) * 0.18f;
-	uint32_t g = ((uint32_t)rnd_glow[0] << 16) | ((uint32_t)rnd_glow[1] << 8) | (uint32_t)rnd_glow[2];
-	// the whole screen in the cover's colour, dark (as the mockup: about a third of its light)
-	rndBackground(s, ((uint32_t)(rnd_glow[0] * 0.36f) << 16) | ((uint32_t)(rnd_glow[1] * 0.36f) << 8) |
-						 (uint32_t)(rnd_glow[2] * 0.36f));
-	int w = s->w * 13 / 10, h = BOS_px(RND_CH) * 2, cy = rndTop() + BOS_px(RND_CH) / 2;
-	rndTinted(rnd_glowpic, (SDL_Rect){(s->w - w) / 2, cy - h / 2, w, h}, a, g);
+static void rndGlow(SDL_Surface* s, Entry* e, float a) { // the cover tone (DESIGN 5.13) of e
+	SDL_Surface* pic = NULL;
+	HomeArt_cover(e->path, BOS_px(RND_CW), BOS_px(RND_CH), BOS_px(24), &pic);
+	uint32_t c = toneOf(e->path, pic);
+	if (c)
+		toneTarget(c);
+	toneDraw(s, rndTop() + BOS_px(RND_CH) / 2, BOS_px(RND_CH) * 2, a);
 }
 
 // the page under the sprites: drawn whole once a step, then only the status bar (its clock) and never uploaded again
@@ -549,9 +446,8 @@ static bool rndPage(SDL_Surface* s, int step_key) {
 
 // after the page is drawn: its background made clear (all of it, or the status bar on a partial frame)
 static void rndPageEnd(SDL_Surface* s) {
-	bool part = BOS_partialOn();
 	BOS_partialEnd(s);
-	rndClearBg(s, (SDL_Rect){0, 0, s->w, part ? BOS_px(BOS_BAR_H) : s->h});
+	toneClear(s);
 }
 
 static void rndPickRender(SDL_Surface* s) {
@@ -574,8 +470,9 @@ static void rndPickRender(SDL_Surface* s) {
 		return;
 	}
 	int top = BOS_px(BOS_BAR_H) + BOS_px(18);
-	wheelPics(s, rnd_nslots, rnd_wpos, rndSlotCons, top);
 	BgConsole* c = rndSlotCons(rnd_wsel);
+	wheelTone(s, c, top);
+	wheelPics(s, rnd_nslots, rnd_wpos, rndSlotCons, top);
 	char cnt[96];
 	if (!c)
 		snprintf(cnt, sizeof(cnt), I18N_text("%d games from %d consoles"), rnd_all_games, rnd_all_cons);
@@ -586,6 +483,7 @@ static void rndPickRender(SDL_Surface* s) {
 	wheelCaption(s, c ? c->name : I18N_text("All consoles"), cnt, rnd_nslots, rnd_wsel, top);
 	BosHint r[] = {{"A", I18N_text("Spin now")}, {"B", I18N_text("Back")}};
 	BOS_hintBar(s, r, 2, NULL, 0);
+	toneClear(s);
 }
 
 static void rndSpinRender(SDL_Surface* s) {
@@ -719,8 +617,8 @@ static void rndDoneRender(SDL_Surface* s) {
 			if (fi >= nr)
 				fi = 0;
 			int sz = BOS_px(1150), cy = rndTop() + BOS_px(RND_CH) / 2;
-			uint32_t lc = ((uint32_t)fminf(255, rnd_glow[0] * 0.5f + 128) << 16) |
-						  ((uint32_t)fminf(255, rnd_glow[1] * 0.5f + 128) << 8) | (uint32_t)fminf(255, rnd_glow[2] * 0.5f + 128);
+			uint32_t lc = ((uint32_t)fminf(255, tone_cur[0] * 0.5f + 128) << 16) |
+						  ((uint32_t)fminf(255, tone_cur[1] * 0.5f + 128) << 8) | (uint32_t)fminf(255, tone_cur[2] * 0.5f + 128);
 			rndTinted(rnd_rays[fi], (SDL_Rect){(s->w - sz) / 2, cy - sz / 2, sz, sz}, a, lc);
 		}
 		float punch = e < 0.15f ? 1 + 0.12f * e / 0.15f : e < 0.5f ? 1.12f - 0.12f * (e - 0.15f) / 0.35f : 1;
@@ -753,55 +651,6 @@ static void rndDoneRender(SDL_Surface* s) {
 		rndSprite(rnd_white, (SDL_Rect){0, 0, s->w, s->h}, 0.8f * (1 - e / 0.27f), 1);
 }
 
-// step 4: the cover grows to fill the screen and dims; a card with the name, "กำลังเปิดเกม…", a bar and a tip; black
-static void rndLoadRender(SDL_Surface* s) {
-	uint32_t now = SDL_GetTicks();
-	float e = (now - rnd_load_t0) / 1000.0f;
-	int m = rndMotion();
-	Entry* g = rnd_reel[RND_LAND];
-	rndPage(s, 3);
-	BOS_partialEnd(s);
-	if (!rnd_card) {
-		int cw = BOS_px(600), ch = BOS_px(170);
-		rnd_card = carShape(cw, ch, BOS_px(24), 0, BOS_theme()->surface);
-		if (rnd_card) {
-			char tag[32], sub[160];
-			tagOf(g->path, tag, sizeof(tag));
-			snprintf(sub, sizeof(sub), tag[0] ? "%s · %s" : "%s%s", tag, I18N_text("Opening game…"));
-			char nm[256];
-			BOS_fit(g->name, 40, 700, cw - BOS_px(48), nm, sizeof(nm));
-			BOS_text(rnd_card, nm, 40, 700, BOS_C_TEXT, 1, (cw - BOS_textW(nm, 40, 700)) / 2, BOS_px(24));
-			BOS_text(rnd_card, sub, 26, 400, BOS_C_TEXT2, 1, (cw - BOS_textW(sub, 26, 400)) / 2, BOS_px(80));
-			BOS_rrect(rnd_card, BOS_px(50), BOS_px(132), BOS_px(500), BOS_px(10), BOS_px(5), BOS_theme()->surface2);
-		}
-		rnd_tip = rndTextPic(I18N_text("Tip: a Special button can open Random game from any app (Settings › Special buttons)"),
-							 22, 400, s->w - 2 * BOS_px(BOS_PAGE_PAD));
-	}
-	float total = rndLoadMs() / 1000.0f;
-	float out = e < total - 0.2f ? 1 : fmaxf(0, 1 - (e - (total - 0.2f)) / 0.2f); // the last 0.2 s: to black
-	int cw = BOS_px(RND_CW), ch = BOS_px(RND_CH);
-	float u = m == 0 ? fminf(1, e / 0.4f) : 1, v = 1 - u, g3 = 1 - v * v * v;
-	float k = m == 0 ? 1 + 1.1f * g3 : 1;
-	int w = (int)(cw * k), h = (int)(ch * k), cy = rndTop() + ch / 2 + (int)((s->h / 2 - rndTop() - ch / 2) * g3);
-	float shade = (1 - 0.65f * (m == 0 ? g3 : fminf(1, e / 0.25f))) * out;
-	rndSprite(rndCoverPic(g), (SDL_Rect){(s->w - w) / 2, cy - h / 2, w, h}, 1, shade);
-	float ca = fminf(1, fmaxf(0, (e - 0.25f) / 0.25f)) * out;
-	if (rnd_card) {
-		int x = (s->w - rnd_card->w) / 2, y = BOS_px(480);
-		rndSprite(rnd_card, (SDL_Rect){x, y, rnd_card->w, rnd_card->h}, ca, 1);
-		float f = fminf(1, fmaxf(0, (e - 0.25f) / (total - 0.45f)));
-		int bw = (int)(BOS_px(500) * f);
-		if (bw > 0 && rnd_bar) {
-			SDL_Texture* t = rndTex(rnd_bar);
-			if (t)
-				PLAT_spriteAdd(t, &(SDL_Rect){0, 0, bw, rnd_bar->h}, &(SDL_Rect){x + BOS_px(50), y + BOS_px(132), bw, rnd_bar->h},
-							   (Uint8)(255 * ca), NULL);
-		}
-	}
-	if (rnd_tip)
-		rndTinted(rnd_tip, (SDL_Rect){(s->w - rnd_tip->w) / 2, BOS_px(690), rnd_tip->w, rnd_tip->h}, ca, BOS_C_TEXT2);
-}
-
 static void rndRender(SDL_Surface* s) {
 	car_tex_made = 0;
 	rndMakeStatic();
@@ -809,8 +658,6 @@ static void rndRender(SDL_Surface* s) {
 		rndSpinRender(s);
 	if (rnd_step == RND_DONE)
 		rndDoneRender(s);
-	else if (rnd_step == RND_LOAD)
-		rndLoadRender(s);
 	else if (rnd_step == RND_PICK) {
 		BOS_partialCancel();
 		rndPickRender(s);
@@ -818,9 +665,7 @@ static void rndRender(SDL_Surface* s) {
 }
 
 static void rndPlay(void) {
-	Entry* e = rnd_reel[RND_LAND];
-	PLAT_spritesClear();
-	launch_rect = (SDL_Rect){0, 0, 0, 0};
+	Entry* e = rnd_reel[RND_LAND]; // the loading scene (DESIGN 5.13) grows it from launch_rect, as every game
 	readyResume(e);
 	resume.should_resume = resume.can_resume;
 	MenuTabs_markHomeLaunch();
@@ -844,11 +689,6 @@ static HomeBosInput rndInput(bool* dirty) {
 	if (busy || was_busy || rndAnimating())
 		*dirty = true;
 	was_busy = busy;
-	if (rnd_step == RND_LOAD) { // nothing stops it; the game starts when the scene is over
-		if (SDL_GetTicks() - rnd_load_t0 >= (uint32_t)rndLoadMs())
-			rndPlay();
-		return HOMEBOS_HANDLED;
-	}
 	if (rnd_step == RND_PICK) {
 		if (PAD_justPressed(BTN_B)) {
 			rndClose();
@@ -882,16 +722,7 @@ static HomeBosInput rndInput(bool* dirty) {
 		rndChoose(rnd_wsel + (PAD_justPressed(BTN_L1) ? -1 : 1));
 	else if (PAD_justPressed(BTN_Y))
 		rndSpin();
-	else if (PAD_justPressed(BTN_A)) {
-		if (rndMotion() == 2) {
-			rndPlay();
-			return HOMEBOS_HANDLED;
-		}
-		rnd_step = RND_LOAD;
-		rnd_load_t0 = SDL_GetTicks();
-		rnd_nconf = 0;
-		rndFreePics();
-		BOS_sfx(BOS_SFX_OK);
-	}
+	else if (PAD_justPressed(BTN_A))
+		rndPlay();
 	return HOMEBOS_HANDLED;
 }

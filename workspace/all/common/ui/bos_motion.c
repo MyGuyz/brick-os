@@ -301,6 +301,12 @@ bool BOS_partialOn(void) {
 	return pf_on;
 }
 
+bool BOS_partialBand(SDL_Rect* r) {
+	if (pf_on && r)
+		*r = pf_band;
+	return pf_on;
+}
+
 void BOS_clip(SDL_Surface* s, const SDL_Rect* r) {
 	if (!pf_on || s != pf_s) {
 		SDL_SetClipRect(s, r);

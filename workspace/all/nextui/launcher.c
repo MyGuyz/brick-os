@@ -30,13 +30,22 @@ extern SDL_Surface* screen;
 extern int bos_last_page;
 extern bool bos_zoom_ok, bos_launched_out;
 const SDL_Rect* HomeBos_launchRect(void);
+bool HomeBos_launchScene(SDL_Surface* s, const char* rom, const char* name, const SDL_Rect* from);
+// the game Entry_open is starting: queueNext plays its loading scene (DESIGN 5.13)
+static char scene_rom[MAX_PATH], scene_name[256];
 
 static void queueNext(char* cmd) {
 	LOG_info("cmd: %s\n", cmd);
 	putFile("/tmp/next", cmd);
 	quit = true;
 	BOS_sfx(BOS_SFX_LAUNCH);
-	if (bos_last_page) { // from one of Brick OS's pages: the chosen picture grows as the page goes dark (§5.7)
+	if (scene_rom[0]) { // a game: its loading scene (DESIGN 5.13), from wherever it was opened
+		BOS_sfxFlush();
+		const SDL_Rect* from = bos_last_page && bos_zoom_ok ? HomeBos_launchRect() : NULL;
+		if (HomeBos_launchScene(screen, scene_rom, scene_name, from))
+			bos_launched_out = true;
+		scene_rom[0] = '\0';
+	} else if (bos_last_page) { // from one of Brick OS's pages: the chosen picture grows as the page goes dark (§5.7)
 		BOS_sfxFlush();
 		BOS_launchOut(screen, bos_zoom_ok ? HomeBos_launchRect() : NULL);
 		bos_launched_out = true;
@@ -652,7 +661,10 @@ void Entry_open(Entry* self) {
 			// loadLast reselects it on the Home tab
 			last = self->path;
 		}
+		snprintf(scene_rom, sizeof(scene_rom), "%s", self->path);
+		snprintf(scene_name, sizeof(scene_name), "%s", self->name);
 		openRom(self->path, last);
+		scene_rom[0] = '\0'; // (a launch that never reached queueNext)
 	} else if (self->type == ENTRY_PAK) {
 		startgame = true;
 		openPak(self->path);

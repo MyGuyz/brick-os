@@ -578,6 +578,152 @@ static void springStep(float* pos, float* vel, uint32_t* last, uint32_t* moving,
 		*pos = target, *vel = 0, *moving = 0;
 }
 
+// ---- cover tone (DESIGN 5.13): the page's background in the colour of what is selected ----
+// The colour is a GPU picture under the page (an 8 x 8 one, stretched), seen through the page's own background pixels,
+// which are made clear after the page is drawn (toneClear); a soft glow behind the pictures is a sprite over it.
+// ตั้งค่า › หน้าแรกและเกม › พื้นหลังตามสีปก: the file below there = ปิด.
+#define TONE_OFF_PATH USERDATA_PATH "/bos_cover_tone_off"
+#define TONE_MEMO 96
+static int tone_on = -1;
+static float tone_cur[3];  // the colour shown (follows tone_want)
+static uint32_t tone_want; // 0: none (fades to black)
+static uint32_t tone_t;	   // the last step's time
+static bool tone_moving;
+static bool tone_drawn; // toneDraw ran since the last toneClear: this page has the tone
+static SDL_Surface *tone_bgpix, *tone_glowpic;
+static uint32_t tone_bgrgb = 0xFFFFFFFF;
+static struct {
+	uint32_t hash, rgb;
+} tone_memo[TONE_MEMO];
+static int tone_memo_next;
+
+static bool toneOn(void) {
+	if (tone_on < 0)
+		tone_on = !exists(TONE_OFF_PATH);
+	return tone_on;
+}
+
+// the strongest colour of pic (pixels weighed by how colourful they are, so a white box with a red logo gives red),
+// a little richer, at full light; remembered by key (a path). 0: no picture.
+static uint32_t toneOf(const char* key, SDL_Surface* pic) {
+	uint32_t h = 2166136261u;
+	for (const char* p = key; p && *p; p++)
+		h = (h ^ (uint8_t)*p) * 16777619u;
+	h = h ? h : 1;
+	for (int i = 0; i < TONE_MEMO; i++)
+		if (tone_memo[i].hash == h)
+			return tone_memo[i].rgb;
+	if (!pic || pic->format->format != SDL_PIXELFORMAT_ARGB8888 || pic->w < 2 || pic->h < 2)
+		return 0;
+	float sr = 0, sg = 0, sb = 0, n = 0;
+	int sy = pic->h / 24 > 0 ? pic->h / 24 : 1, sx = pic->w / 24 > 0 ? pic->w / 24 : 1;
+	for (int y = sy / 2; y < pic->h; y += sy) {
+		const uint32_t* row = (const uint32_t*)((const uint8_t*)pic->pixels + y * pic->pitch);
+		for (int x = sx / 2; x < pic->w; x += sx) {
+			uint32_t p = row[x];
+			if ((p >> 24) < 128)
+				continue;
+			float pr = (p >> 16) & 255, pg = (p >> 8) & 255, pb = p & 255;
+			float mx = fmaxf(pr, fmaxf(pg, pb)), mn = fminf(pr, fminf(pg, pb)), sat = (mx - mn) / 255;
+			float w = 0.02f + sat * sat * (mx / 255);
+			sr += pr * w, sg += pg * w, sb += pb * w, n += w;
+		}
+	}
+	uint32_t c = 0x505058;
+	if (n > 0) {
+		float r = sr / n, g = sg / n, b = sb / n, m = fmaxf(r, fmaxf(g, b)), lo = fminf(r, fminf(g, b)), mid = (m + lo) / 2;
+		r = fmaxf(0, mid + (r - mid) * 1.5f), g = fmaxf(0, mid + (g - mid) * 1.5f), b = fmaxf(0, mid + (b - mid) * 1.5f);
+		m = fmaxf(r, fmaxf(g, b));
+		float k = m > 1 ? 220 / m : 1;
+		c = ((uint32_t)fminf(255, r * k) << 16) | ((uint32_t)fminf(255, g * k) << 8) | (uint32_t)fminf(255, b * k);
+		c = c ? c : 0x010101;
+	}
+	tone_memo[tone_memo_next] = (typeof(tone_memo[0])){h, c};
+	tone_memo_next = (tone_memo_next + 1) % TONE_MEMO;
+	return c;
+}
+
+// this frame's colour (0: none); the shown one follows it in ~0.25 s
+static void toneTarget(uint32_t rgb) {
+	tone_want = rgb;
+}
+
+static bool toneMoving(void) {
+	return toneOn() && tone_moving;
+}
+
+// The tone of this frame, before the pictures' sprites: the background under the page and the glow (centred at cy,
+// gh high; 0: none) over it, at glow alpha ga.
+static void toneDraw(SDL_Surface* s, int cy, int gh, float ga) {
+	if (!toneOn())
+		return;
+	tone_drawn = true;
+	uint32_t now = SDL_GetTicks();
+	float dt = tone_t ? (now - tone_t) / 1000.0f : 1;
+	tone_t = now;
+	float k = BOS_motionMs(250) <= 0 ? 1 : 1 - expf(-dt / 0.08f);
+	float want[3] = {(float)((tone_want >> 16) & 255), (float)((tone_want >> 8) & 255), (float)(tone_want & 255)};
+	tone_moving = false;
+	for (int i = 0; i < 3; i++) {
+		tone_cur[i] += (want[i] - tone_cur[i]) * k;
+		if (fabsf(want[i] - tone_cur[i]) < 0.6f)
+			tone_cur[i] = want[i];
+		else
+			tone_moving = true;
+	}
+	if (!tone_bgpix && (tone_bgpix = SDL_CreateRGBSurfaceWithFormat(0, 8, 8, 32, SDL_PIXELFORMAT_ARGB8888)))
+		SDL_SetSurfaceBlendMode(tone_bgpix, SDL_BLENDMODE_NONE);
+	if (!tone_glowpic && (tone_glowpic = SDL_CreateRGBSurfaceWithFormat(0, 128, 128, 32, SDL_PIXELFORMAT_ARGB8888))) {
+		SDL_SetSurfaceBlendMode(tone_glowpic, SDL_BLENDMODE_BLEND);
+		for (int y = 0; y < 128; y++) { // white, its alpha falling off smoothly from the middle
+			uint32_t* row = (uint32_t*)((uint8_t*)tone_glowpic->pixels + y * tone_glowpic->pitch);
+			for (int x = 0; x < 128; x++) {
+				float dx = (x + 0.5f - 64) / 64, dy = (y + 0.5f - 64) / 64, d = sqrtf(dx * dx + dy * dy);
+				float a = d >= 1 ? 0 : (1 - d) * (1 - d);
+				row[x] = ((uint32_t)(a * 255 + 0.5f) << 24) | 0xFFFFFF;
+			}
+		}
+	}
+	if (!tone_bgpix)
+		return;
+	uint32_t bg = BOS_theme()->bg & 0xFFFFFF, c = 0; // the dark tone: a third of the colour's light, over the bg
+	for (int sh = 0; sh <= 16; sh += 8) {
+		float v = tone_cur[2 - sh / 8] * 0.36f, b = (bg >> sh) & 255;
+		c |= (uint32_t)fminf(255, fmaxf(v, b)) << sh;
+	}
+	if (c != tone_bgrgb) {
+		SDL_FillRect(tone_bgpix, NULL, 0xFF000000 | c);
+		PLAT_textureRefresh(tone_bgpix);
+		tone_bgrgb = c;
+	}
+	SDL_Texture* t = PLAT_textureForSurface(tone_bgpix);
+	if (t)
+		PLAT_spriteAddUnder(t, NULL, &(SDL_Rect){0, 0, s->w, s->h}, 255, NULL);
+	SDL_Texture* gt = tone_glowpic ? PLAT_textureForSurface(tone_glowpic) : NULL;
+	if (gt && gh > 0 && ga > 0 && (tone_cur[0] + tone_cur[1] + tone_cur[2]) > 0) {
+		int w = s->w * 13 / 10;
+		SDL_Color col = {(Uint8)tone_cur[0], (Uint8)tone_cur[1], (Uint8)tone_cur[2], 255};
+		PLAT_spriteAddTinted(gt, NULL, &(SDL_Rect){(s->w - w) / 2, cy - gh / 2, w, gh}, (Uint8)(255 * fminf(ga, 1)), col, NULL);
+	}
+}
+
+// After the page is drawn (before BOS_partialEnd or after it): its own bg pixels made clear, so the tone shows
+// through; only the band a partial frame drew.
+static void toneClear(SDL_Surface* s) {
+	if (!tone_drawn || s->format->format != SDL_PIXELFORMAT_ARGB8888)
+		return;
+	tone_drawn = false;
+	SDL_Rect r = {0, 0, s->w, s->h};
+	BOS_partialBand(&r);
+	uint32_t bg = BOS_map(s, BOS_theme()->bg);
+	for (int y = r.y; y < r.y + r.h && y < s->h; y++) {
+		uint32_t* row = (uint32_t*)((uint8_t*)s->pixels + y * s->pitch);
+		for (int x = r.x; x < r.x + r.w && x < s->w; x++)
+			if (row[x] == bg)
+				row[x] = 0;
+	}
+}
+
 // a card of เล่นต่อ in box b at colour a: its picture made once at the centre size (cw x ch)
 static void cover(SDL_Surface* s, const Card* c, SDL_Rect b, int r, float a, int cw, int ch) {
 	SDL_Surface* pic = NULL;
@@ -594,6 +740,17 @@ static void cover(SDL_Surface* s, const Card* c, SDL_Rect b, int r, float a, int
 static int carousel(SDL_Surface* s, int top) {
 	int cw = BOS_px(CAR_HOME.cw), ch = BOS_px(CAR_HOME.ch);
 	bool focused = row == 0;
+	// the cover tone (DESIGN 5.13): the centred card's picture, as it is drawn
+	uint32_t tone = 0;
+	if (ncards > 0) {
+		const Card* fc = &cards[cfocus];
+		SDL_Surface* fp = NULL;
+		HomeArt_continue(fc->entry->path, fc->preview[0] ? fc->preview : NULL, cw, ch, BOS_px(CAR_HOME.r), &fp);
+		tone = toneOf(fc->preview[0] ? fc->preview : fc->entry->path, fp);
+	}
+	if (tone || ncards == 0)
+		toneTarget(tone);
+	toneDraw(s, top + ch / 2, ch * 2, 0.45f * gdim);
 	if (ncards == 0) {
 		BOS_rrect(s, (s->w - cw) / 2, top, cw, ch, BOS_px(24), BOS_theme()->surface);
 		const char* t = I18N_text("Nothing to continue"); // ว่าง, large in the box
@@ -778,6 +935,7 @@ void HomeBos_render(SDL_Surface* s) {
 	band_h = y;
 	if (part) {
 		BOS_partialEnd(s);
+		toneClear(s);
 		return;
 	}
 	appRow(s, y + BOS_px(14));
@@ -797,10 +955,11 @@ void HomeBos_render(SDL_Surface* s) {
 		BosHint r[] = {{"A", I18N_text("Open")}, {"Y", I18N_text("Search")}};
 		BOS_hintBar(s, r, 2, NULL, 0);
 	}
+	toneClear(s);
 }
 
 bool HomeBos_animating(void) {
-	return cstart != 0 || pending || rndAnimating() || HomeArt_checkAsyncLoaded() || GameInfo_checkAsyncLoaded() ||
+	return cstart != 0 || pending || rndAnimating() || toneMoving() || HomeArt_checkAsyncLoaded() || GameInfo_checkAsyncLoaded() ||
 		   BOS_marqueeActive();
 }
 
@@ -1084,6 +1243,14 @@ void BosSwitcher_render(SDL_Surface* s, const BosSwitchCard* const cards[5], int
 
 	// เกม's cover carousel (§6.3): cards[2] is the selected one, the others 1 and 2 steps either way
 	int cw = BOS_px(CAR_COVERS.cw), ch = BOS_px(CAR_COVERS.ch);
+	if (cards[2]) { // the cover tone (DESIGN 5.13): the selected card's picture
+		SDL_Surface* fp = NULL;
+		HomeArt_continue(cards[2]->path, cards[2]->preview[0] ? cards[2]->preview : NULL, cw, ch, BOS_px(CAR_COVERS.r), &fp);
+		uint32_t c = toneOf(cards[2]->preview[0] ? cards[2]->preview : cards[2]->path, fp);
+		if (c)
+			toneTarget(c);
+	}
+	toneDraw(s, top + ch / 2, ch * 2, 0.45f);
 	float pos = 2 - sw_shift;
 	int order[5], no = carOrder(pos, 0, 4, order, 5);
 	for (int k = 0; k < no; k++) {
@@ -1099,6 +1266,7 @@ void BosSwitcher_render(SDL_Surface* s, const BosSwitchCard* const cards[5], int
 	band_y = top - 2 * BOS_px(BOS_RING), band_h = ch + 4 * BOS_px(BOS_RING);
 	if (part) {
 		BOS_partialEnd(s);
+		toneClear(s);
 		return;
 	}
 
@@ -1128,10 +1296,11 @@ void BosSwitcher_render(SDL_Surface* s, const BosSwitchCard* const cards[5], int
 
 	BOS_hintBar(s, r, 3, NULL, 0);
 	BOS_partialEnd(s);
+	toneClear(s);
 }
 
 bool BosSwitcher_animating(void) {
-	return pending || sw_start != 0 || BOS_marqueeActive();
+	return pending || sw_start != 0 || BOS_marqueeActive() || toneMoving();
 }
 
 #include "bos_games.inc"
@@ -1280,4 +1449,97 @@ int BosAction_poll(bool* dirty) {
 		}
 	}
 	return 1;
+}
+
+// ---- the game loading scene (DESIGN 5.13): every game starts through it ----
+// Blocking, like BOS_launchOut. The screen as it was (with its sprites) is kept as a picture and dims away while the
+// game's cover grows from where it was (from, else the middle) to fill the screen and dims to 35 %; a card with the
+// name, "<console> · กำลังเปิดเกม…", a bar and a tip fades in; the last 0.2 s go to black. False: ภาพเคลื่อนไหว ปิด.
+bool HomeBos_launchScene(SDL_Surface* s, const char* rom, const char* name, const SDL_Rect* from) {
+	int m = BOS_motionMs(1000);
+	if (m <= 0 || !s || !rom)
+		return false;
+	bool full = m >= 1000;
+	float total = full ? 1.2f : 0.7f;
+	int cw = BOS_px(560), ch = BOS_px(420), r = BOS_px(24);
+	SDL_Texture* snap = NULL;
+	SDL_Surface* glass = GFX_captureRendererToSurface();
+	if (glass) {
+		snap = PLAT_textureFromSurface(glass);
+		SDL_FreeSurface(glass);
+	}
+	// the card: name 40/700, "<console> · กำลังเปิดเกม…" 26 text2, the bar's track
+	int kw = BOS_px(600), kh = BOS_px(170);
+	SDL_Surface* card = carShape(kw, kh, BOS_px(24), 0, BOS_theme()->surface);
+	if (card) {
+		char tag[32], sub[160], nm[256];
+		tagOf(rom, tag, sizeof(tag));
+		snprintf(sub, sizeof(sub), tag[0] ? "%s · %s" : "%s%s", tag, I18N_text("Opening game…"));
+		BOS_fit(name && name[0] ? name : rom, 40, 700, kw - BOS_px(48), nm, sizeof(nm));
+		BOS_text(card, nm, 40, 700, BOS_C_TEXT, 1, (kw - BOS_textW(nm, 40, 700)) / 2, BOS_px(24));
+		BOS_text(card, sub, 26, 400, BOS_C_TEXT2, 1, (kw - BOS_textW(sub, 26, 400)) / 2, BOS_px(80));
+		BOS_rrect(card, BOS_px(50), BOS_px(132), BOS_px(500), BOS_px(10), BOS_px(5), BOS_theme()->surface2);
+	}
+	SDL_Surface* bar = carShape(BOS_px(500), BOS_px(10), BOS_px(5), 0, 0x30D158);
+	SDL_Surface* tip = rndTextPic(I18N_text("Tip: a Special button can open Random game from any app (Settings › Special buttons)"),
+								  22, 400, s->w - 2 * BOS_px(BOS_PAGE_PAD));
+	SDL_Surface* ph = carShape(cw, ch, r, 0, BOS_theme()->surface);
+	SDL_Rect a0 = from && from->w > 0 ? *from : (SDL_Rect){(s->w - cw) / 2, (s->h - ch) / 2, cw, ch};
+	int fw = s->w * 115 / 100, fh = fw * 3 / 4; // the cover over the whole screen (4:3, a little larger)
+	SDL_Rect a1 = {(s->w - fw) / 2, (s->h - fh) / 2, fw, fh};
+	SDL_FillRect(s, NULL, SDL_MapRGBA(s->format, 0, 0, 0, 255));
+	uint32_t t0 = SDL_GetTicks();
+	for (;;) {
+		float e = (SDL_GetTicks() - t0) / 1000.0f;
+		if (e > total)
+			e = total;
+		SDL_Surface* pic = NULL;
+		HomeArt_cover(rom, cw, ch, r, &pic); // loading: the placeholder card until it is there
+		HomeArt_checkAsyncLoaded();
+		GFX_startFrame();
+		PLAT_spritesClear();
+		float out = e < total - 0.2f ? 1 : fmaxf(0, (total - e) / 0.2f);
+		float u = fminf(1, e / (full ? 0.4f : 0.25f)), v = 1 - u, g3 = 1 - v * v * v;
+		if (snap) // the page as it was, dimming away
+			PLAT_spriteAddShaded(snap, NULL, &(SDL_Rect){0, 0, s->w, s->h}, 255, (Uint8)(255 * (1 - g3)), NULL);
+		SDL_Rect b = a0;
+		if (full)
+			b = (SDL_Rect){(int)(a0.x + (a1.x - a0.x) * g3), (int)(a0.y + (a1.y - a0.y) * g3),
+						   (int)(a0.w + (a1.w - a0.w) * g3), (int)(a0.h + (a1.h - a0.h) * g3)};
+		else
+			b = a1;
+		SDL_Surface* cp = pic ? pic : ph;
+		SDL_Texture* ct = cp ? PLAT_textureForSurface(cp) : NULL;
+		if (ct)
+			PLAT_spriteAddShaded(ct, NULL, &b, (Uint8)(255 * (full ? 1 : g3)), (Uint8)(255 * (1 - 0.65f * g3) * out), NULL);
+		float ca = fminf(1, fmaxf(0, (e - 0.25f) / 0.25f)) * out;
+		if (card && ca > 0) {
+			int x = (s->w - kw) / 2, y = BOS_px(480);
+			SDL_Texture* kt = PLAT_textureForSurface(card);
+			if (kt)
+				PLAT_spriteAdd(kt, NULL, &(SDL_Rect){x, y, kw, kh}, (Uint8)(255 * ca), NULL);
+			int bw = (int)(BOS_px(500) * fminf(1, fmaxf(0, (e - 0.25f) / (total - 0.45f))));
+			SDL_Texture* bt = bar ? PLAT_textureForSurface(bar) : NULL;
+			if (bt && bw > 0)
+				PLAT_spriteAdd(bt, &(SDL_Rect){0, 0, bw, bar->h}, &(SDL_Rect){x + BOS_px(50), y + BOS_px(132), bw, bar->h},
+							   (Uint8)(255 * ca), NULL);
+			SDL_Texture* tt = tip ? PLAT_textureForSurface(tip) : NULL;
+			if (tt) {
+				SDL_Color c2 = {(BOS_C_TEXT2 >> 16) & 255, (BOS_C_TEXT2 >> 8) & 255, BOS_C_TEXT2 & 255, 255};
+				PLAT_spriteAddTinted(tt, NULL, &(SDL_Rect){(s->w - tip->w) / 2, BOS_px(690), tip->w, tip->h},
+									 (Uint8)(255 * ca), c2, NULL);
+			}
+		}
+		GFX_flip(s);
+		if (e >= total)
+			break;
+	}
+	PLAT_spritesClear();
+	if (snap)
+		PLAT_freeTexture(snap);
+	GFX_freeSurfaceAndTexture(card);
+	GFX_freeSurfaceAndTexture(bar);
+	GFX_freeSurfaceAndTexture(tip);
+	GFX_freeSurfaceAndTexture(ph);
+	return true;
 }

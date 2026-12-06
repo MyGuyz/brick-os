@@ -283,6 +283,26 @@ TrimUI's overlay daemon (`trimui_osdd`) draws over every app, games and YouTube 
 - **Sleep** (power tapped): no sleep screen. The backlight fades out over 200 ms, then the screen is off; waking shows the same screen at once. A tap is taken again 0.5 s after waking (was 1 s).
 - **Low battery** (not charging): a toast at 10 % and again at 5 %: a red battery and "แบตเหลือ 10% · เสียบสายชาร์จ", 3 s, over anything, games included (the §5.9 toast). At 2 %: the game is quick-saved and the device powers off, first showing for 3 s the red battery, "แบตหมด" and "บันทึก <game> แล้ว · เสียบสายชาร์จแล้วเปิดเครื่องเพื่อเล่นต่อ".
 
+### 5.13 Cover tone and the game loading scene (APPROVED 2026-12-06, mockup cover_tone_everywhere_mockup)
+User, 2026-12-06: the other pages in the same tone as สุ่มเกม (§6.12).
+- **Cover tone:** on the pages that show game pictures, the whole background takes the colour of what is selected,
+  dark (about a third of its light), with a soft brighter glow behind the pictures. The colour follows the selection
+  smoothly (~0.25 s); a page without a selection (empty) stays plain `bg`.
+  - Pages: Home (เล่นต่อ: the selected card's picture), เกม step 1 (the console's picture), step 2 covers and list
+    (the selected game's cover), สลับเกม (the selected card), สุ่มเกม (§6.12).
+  - Not on pages without pictures (Settings, เพลง, ไฟล์ …): there it would only be paint.
+  - The colour is the picture's strongest one: pixels weighed by how colourful they are, pushed a little richer;
+    made once a picture. A grey picture gives a grey tone.
+  - While a context menu or sheet is open over the page, the page under it keeps the tone it had.
+  - Setting: ตั้งค่า › หน้าแรกและเกม › **พื้นหลังตามสีปก** เปิด (default) / ปิด (plain black as before).
+- **Loading scene, every game** (the §6.12 step 4 scene, wherever a game starts: Home, เกม, ค้นหา, สลับเกม,
+  สุ่มเกม, a ปุ่มลัด): the game's cover grows from where it was on the page to fill the screen and dims to 35 %
+  (0.4 s); a `surface` card (600×170, radius 24) fades in with the name, "<console> · กำลังเปิดเกม…", a green progress
+  bar and one tip in `text2`; then black, and the game starts. 1.2 s; ภาพเคลื่อนไหว น้อย: 0.7 s, fades only; ปิด:
+  none. Apps (not games) keep the short §5.7 launch zoom.
+- **Power:** the tone is a GPU picture under the page (the page's own `bg` pixels are made clear once a frame that is
+  drawn), the glow a GPU sprite; nothing more is drawn while a page is still.
+
 ### 5.8 Growth rules (anything the user adds must fit without a redesign)
 - **Apps:** every `Tools/*.pak`, shipped or installed (e.g. PortMaster), appears in แอปทั้งหมด by itself. An app with no icon gets the generic `box` icon in `secondary`.
 - **Consoles:** a console with at least one game appears in the wheel by itself. The wheel wraps.

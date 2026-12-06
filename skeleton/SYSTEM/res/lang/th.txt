@@ -1676,6 +1676,8 @@ Picking…	กำลังสุ่ม…
 Spin again	สุ่มใหม่
 Console	เครื่อง
 Not played yet	ยังไม่เคยเล่น
+Background in cover colour	พื้นหลังตามสีปก
+Home, Games, the Game Switcher and Random game take the colour of the selected picture.	หน้าแรก เกม สลับเกม และสุ่มเกม ใช้สีของภาพที่เลือกเป็นพื้นหลัง
 Spin now	สุ่มเลย
 Skip	ข้าม
 Choose console	เลือกเครื่อง
