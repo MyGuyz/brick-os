@@ -167,9 +167,6 @@ void readyResumeInto(Entry* entry, ResumeState* out) {
 	if (entry)
 		readyResumePath(entry->path, entry->type, out);
 }
-unsigned readyResumeCount(void) {
-	return resume_probes;
-}
 void readyResume(Entry* entry) {
 	resume_probes++; // the shared state now describes this entry (or none): see readyResumeCount
 	if (!entry) {
@@ -682,38 +679,6 @@ void saveLast(char* path) {
 	putFile(LAST_PATH, path);
 	MenuTabs_saveState();
 }
-// One copy for both callers (the root context menu's Consoles, Collections and Tools items, and loadLast re-pushing
-// the list after a launch from it), which had drifted apart for Tools. The window is clamped to the selection (the
-// boot copy, via MenuTabs_clampWindow): with select_path NULL the row is 0 and this is the plain top window the menu
-// copy built, and on boot the tool's row must be visible.
-// The list is titled as its tab ("Consoles", not the Roms folder's name). The resume probe is the caller's: the
-// context menu re-probes whatever is selected after any action, so only loadLast probes here.
-void pushTabOverTab(MenuTabId id, const char* select_path) {
-	Directory* list = Directory_new((char*)MenuTabs_path(id), 0);
-	free(list->name);
-	list->name = strdup(MenuTabs_label(id));
-	int count = list->entries->count;
-	int sel = 0;
-	if (select_path) { // a system tool pak is saved SD-shaped, TOOLS_PATH/<name>, so match on the name too
-		const char* name = strrchr(select_path, '/');
-		char paks_tools_path[MAX_PATH];
-		snprintf(paks_tools_path, sizeof(paks_tools_path), "%s/Tools/", PAKS_PATH);
-		for (int i = 0; i < count; i++) {
-			Entry* entry = list->entries->items[i];
-			if (exactMatch(entry->path, (char*)select_path) ||
-				(name && prefixMatch(paks_tools_path, entry->path) && suffixMatch((char*)name, entry->path))) {
-				sel = i;
-				break;
-			}
-		}
-	}
-	list->selected = sel;
-	list->start = list->end = 0; // rebuilt around the selection, with a game list's rows (pushed over the tab)
-	MenuTabs_clampWindow(count, GameList_rowCountAt(false), &list->selected, &list->start, &list->end);
-	Array_push(stack, list);
-	top = list;
-}
-
 // The row of the current list a launch from a collection saved (MenuTabs_collectionRow), -1 for none.
 static int collectionRowIndex(const char* filename, const char* rom) {
 	int count = top->entries->count;
@@ -744,28 +709,9 @@ void loadLast(void) { // call after loading root directory
 		return;
 
 	bool home_launch = MenuTabs_savedHomeLaunch();
-	bool pushed_list = false;
-	MenuTabId pushed = MenuTabs_savedPush();
-	if (pushed != MENU_TAB_HOME) {
-		// a launch from a hidden tab's list pushed over a tab: boot opened that tab, re-push the list
-		char pushed_dir[MAX_PATH];
-		snprintf(pushed_dir, sizeof(pushed_dir), "%s/", MenuTabs_path(pushed));
-		if (prefixMatch(pushed_dir, last_path) && MenuTabs_pushable(pushed)) {
-			if (pushed == MENU_TAB_TOOLS) { // on the tool's row
-				pushTabOverTab(pushed, last_path);
-				if (top->entries->count > 0)
-					readyResume(top->entries->items[top->selected]);
-				return;
-			}
-			// Consoles, Collections: the walk below goes on from the list into the console or collection
-			pushTabOverTab(pushed, NULL);
-			pushed_list = true;
-		}
-	}
-
 	// Home tab: the saved path is the pinned row itself — select it, don't walk
 	// into a pinned parent folder on the way
-	if (MenuTabs_current() == MENU_TAB_HOME && !pushed_list) {
+	if (MenuTabs_current() == MENU_TAB_HOME) {
 		for (int i = 0; i < top->entries->count; i++) {
 			Entry* entry = top->entries->items[i];
 			if (exactMatch(entry->path, last_path)) {

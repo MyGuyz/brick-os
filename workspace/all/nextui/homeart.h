@@ -22,7 +22,6 @@ HomeArtState HomeArt_continue(const char* rom_path, const char* preview_path, in
 							  SDL_Surface** out);
 // A pin's screenshot, else its abstract picture, in w×h (whole: a picture of another shape sits on a blurred copy of
 // itself; the abstract one fills), corners rounded. Same ownership.
-HomeArtState HomeArt_pin(const char* rom_path, int w, int h, int radius_px, SDL_Surface** out);
 // เกม's card (DESIGN 6.3/6.4): the game's cover (3D box art, 2D box art, .media/<game>.png, the screenshot, else the
 // abstract picture), whole in w×h as a pin's, corners rounded. Same ownership.
 HomeArtState HomeArt_cover(const char* rom_path, int w, int h, int radius_px, SDL_Surface** out);
@@ -38,26 +37,20 @@ float HomeArt_consoleAspect(const char* rom_path);
 // surface is the fitted art plus the same padding `pad` on every side (room for the 4 dp offset and the 8 dp blur), and
 // *ox = *oy = pad is where the art's own top-left sits: art size = (surface->w - 2 * *ox) × (surface->h - 2 * *oy).
 // NONE when the game has none of them. ox/oy may be NULL; they are 0 unless READY.
-HomeArtState HomeArt_boxart(const char* rom_path, int art, int w, int h, SDL_Surface** out, int* ox, int* oy);
 // The Backdrop placeholder case's plate for a game without box art: its abstract picture (portrait, the same seed as
 // the tiles' placeholder) cropped to fill w×h, generated once and kept on disk. Same ownership.
-HomeArtState HomeArt_boxPlaceholder(const char* rom_path, int w, int h, SDL_Surface** out);
 // The full-screen Backdrop picture: the screenshot (else the game's abstract picture, as a pin's) cropped (centred) to
 // fill screen_w×screen_h, a 50% black dim and the Row_shade curve baked in per row. Opaque (blend mode NONE).
-HomeArtState HomeArt_backdrop(const char* rom_path, int screen_w, int screen_h, SDL_Surface** out);
 // The generation of the cache slot the most recent HomeArt_continue/pin/boxart/boxPlaceholder/backdrop call returned,
 // 0 when it returned no slot. Fresh for every new slot, so it changes after HomeArt_forget even when the new surface
 // reuses the old pointer: put it in render-cache keys. UI thread only; read it right after the call it describes.
-unsigned HomeArt_lastGen(void);
 // pic drained (HomeArt_drain: grey at level/256), for an unselected picture drawn as a GPU sprite: a copy made once
 // per picture, its generation `gen` (HomeArt_lastGen of its lookup) and level, and kept in a small LRU (UI thread
 // only). Owned by that cache; valid until a later HomeArt_drained call evicts it: use it within the frame.
-SDL_Surface* HomeArt_drained(SDL_Surface* pic, unsigned gen, int level);
 // True once after any load finished since the last call (the caller redraws).
 bool HomeArt_checkAsyncLoaded(void);
 // A count of the finished loads and HomeArt_forget calls (never reset, any thread): a render cache that skips its
 // lookups while it is unchanged still sees every picture arrive or go.
-unsigned HomeArt_changes(void);
 // Drop every cached picture of rom_path (after its art was fetched): the next request loads it afresh.
 void HomeArt_forget(const char* rom_path);
 // Drop every cached picture (Refresh Roms: art copied onto the card since must show).
@@ -73,11 +66,9 @@ void HomeArt_quit(void);
 // for none), else the screenshot's own path, else the game's abstract picture. A resume frame or an abstract picture is
 // a path of its own ("" when it doesn't fit size) that only HomeArt_loadListPath reads: the loader's thread calls it
 // (any thread: no cache, no state) for a path HomeArt_isListPath, and gets the picture (ARGB8888, the caller's) or NULL.
-void HomeArt_listPath(const char* rom_path, const char* preview_path, char* out, size_t size);
 bool HomeArt_isListPath(const char* path);
 SDL_Surface* HomeArt_loadListPath(const char* path);
 
 // Continue's entry: the first ROM in recents as a fresh Entry (the caller Entry_free()s it), or NULL.
-Entry* Home_continueEntry(void);
 
 #endif // HOMEART_H

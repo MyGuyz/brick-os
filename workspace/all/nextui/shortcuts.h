@@ -33,7 +33,6 @@ void Shortcuts_remove(Entry* entry);
 bool Shortcuts_replacePath(const char* old_path, const char* new_path, const char* new_name);
 
 // Check if inside Tools folder
-int Shortcuts_isInToolsFolder(const char* path);
 
 // Get shortcuts count
 int Shortcuts_getCount(void);
@@ -49,6 +48,5 @@ int Shortcuts_validate(void);
 
 // Extract PAK basename from path (e.g., "/path/to/Retroarch.pak" -> "Retroarch")
 // Returns pointer to static buffer, caller should copy if needed
-char* Shortcuts_getPakBasename(const char* path);
 
 #endif // SHORTCUTS_H

@@ -42,8 +42,6 @@ void HomeArt_coverOrigin(int keep_w, int keep_h, int w, int h, float s, float fr
 #define HOMEART_LIST_PREFIX "\x01home:"
 
 // Encode one into out; false (out = "") when it doesn't fit size.
-bool HomeArt_listPathCont(const char* preview, const char* rom, char* out, size_t size);
-bool HomeArt_listPathAbs(const char* rom, char* out, size_t size);
 
 typedef enum {
 	HOMEART_LIST_NONE = 0, // not a list path, or a malformed one
@@ -59,6 +57,5 @@ HomeArtListKind HomeArt_parseListPath(const char* path, char* preview, size_t pr
 // premultiplied grey).
 #define HOMEART_DRAIN_LEVEL 64 // an unselected game's picture: grey at 25% (nx-mobile's DRAIN_PICTURE_ALPHA)
 #define HOMEART_GREY_LEVEL 256 // a Backdrop's unselected box art: grey at full brightness (backdropSaturation)
-void HomeArt_drain(unsigned* px, int w, int h, int pitch_words, int level);
 
 #endif // HOMEART_MODEL_H

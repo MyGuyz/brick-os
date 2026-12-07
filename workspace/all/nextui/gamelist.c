@@ -40,18 +40,12 @@
 #include "gameinfo.h"
 #include "gameinfo_text.h"
 #include "gamelist_text.h"
-#include "gridview.h"
-#include "minview.h"
-#include "rowview.h"
-#include "stackview.h"
 #include "home.h"
 #include "home_bos.h"
-#include "infoband.h"
+#include "infoband_layout.h"
 #include "launcher.h"
 #include "list_window.h"
-#include "scroll_fade.h"
 #include "menuart.h"
-#include "controller_art.h"
 #include "controller_art_model.h"
 #include "menulogo.h"
 #include "menutabs.h"
@@ -73,34 +67,7 @@
 static bool gl_simple_mode = false;
 
 static ScrollTextState list_scroll = {0};
-// Selection-pill slide animation: the highlight glides to the selected row
-// instead of snapping. list_pill_target tracks the last target y so we only
-// (re)start the glide when the selection actually moves (-1 = first render,
-// which snaps).
-static PillAnimState list_pill_anim = {0};
-static int list_pill_target = -1;
-// Previous selected index, to detect a wrap (last<->first) so the pill enters
-// from the near edge in the travel direction instead of sliding the whole list.
-static int list_pill_prev_sel = -1;
-// Previous directory, to detect a page/list change (folder enter/exit) so the
-// pill snaps to the new list's selection instead of gliding from the stale row.
-static unsigned list_pill_prev_top = 0; // the Directory serial (0 = none)
-static unsigned list_pill_prev_gen = 0;
 
-static bool had_thumb = false;
-static int ox;
-// Set once a main-menu tab without game art has cleared the thumbnail
-static bool list_art_cleared = false;
-// the List's Consoles controller art (or logo) was still on the art loader's thread in the last render
-static bool list_art_waiting = false;
-// the last render was a List whose rows all went to the GPU: nothing drawn into the screen between the header's fade
-// and the hint bar but, at most, the selected row's marquee in list_body_row (h 0: none) (GameList_listBodyClear)
-static bool list_body_clear = false;
-static SDL_Rect list_body_row;
-// the selected row's held marquee title as a sprite over the sprite pill (UI_listItemMarqueeHoldSprite), from the last
-// List render: dropped when its GPU scroll starts between full frames, or the static and the scrolling title would both
-// show (NULL: none)
-static SDL_Texture* list_hold_tex = NULL;
 #define LIST_ART_AHEAD 2	 // neighbours each way whose controller art is decoded ahead
 #define LIST_ART_UPLOAD_MS 6 // the slot a pad's texture upload needs, at least
 #define LIST_INFO_AHEAD 2	 // neighbours each way whose play time and achievements are looked up ahead
@@ -109,14 +76,7 @@ static char folderBgPath[1024] = {0};
 // last background type loaded; file-scope so it can be reset alongside
 // folderBgPath when another screen clears the shared background surface
 static int bgLastType = -1;
-// Per-frame short-circuit for resolveAndLoadBackground: the same entry is
-// re-rendered every frame during animation, and the full resolve does
-// filesystem stats (Shortcuts_exists / exists) on the SD card each call.
-// bgResolveForcedNames replays the only caller-visible side effect
-// (*list_show_entry_names forced true when there is genuinely no background).
-static char bgResolvePath[1024] = {0};
 static bool bgResolveValid = false;
-static bool bgResolveForcedNames = false;
 
 // The List's art for its selected game (ROM_findListArt's 2-6 stats), kept while the row, the list and the List art
 // setting stay; bumped where a game's art changes on the card (a fetch, a delete, a rename, Refresh Roms).
@@ -139,259 +99,8 @@ void GameList_init(bool simple_mode) {
 	gl_simple_mode = simple_mode;
 }
 
-bool GameList_scrollBusy(void) {
-	return ScrollText_isScrolling(&list_scroll) || ScrollText_needsRender(&list_scroll);
-}
-
-// True while the selection pill is mid-glide — nextui.c forces a redraw each
-// frame until it settles (like GameList_scrollBusy for the marquee).
-bool GameList_pillAnimating(void) {
-	return UI_pillAnimIsActive(&list_pill_anim);
-}
-
-bool GameList_artWaiting(void) {
-	return list_art_waiting && !GridView_active() && !RowView_active() && !MinView_active() &&
-		   (!Home_active() || Home_isList());
-}
-
-bool GameList_scrollIsScrolling(void) {
-	return ScrollText_isScrolling(&list_scroll);
-}
-
-// The List on the Consoles tab: its neighbours' controller art decoded ahead (nearest first) and given a texture while
-// the frame has room, so a held D-pad lands on art that is ready. True while some is still decoding.
-static bool prefetchListArt(Uint32 deadline) {
-	int look = GameList_lookTab();
-	if (look != MENU_TAB_CONSOLES || !CFG_getMenuControllerArt() || !top || top->entries->count == 0 ||
-		GameSwitcher_isList()) // the Game Switcher's List over the tab: not the tab's art
-		return false;
-	int n = top->entries->count, sel = top->selected;
-	bool busy = false;
-	for (int d = 1; d <= LIST_ART_AHEAD; d++) {
-		for (int sign = 1; sign >= -1; sign -= 2) {
-			int i = MenuTabs_wrap(n, sel, sign * d); // the List wraps
-			Entry* e = top->entries->items[i];
-			const char* slash = strrchr(e->path, '/');
-			const char* pad_id = Pad_idForFolder(slash ? slash + 1 : e->path);
-			if (!pad_id)
-				continue;
-			bool pending = false;
-			SDL_Surface* pad = ControllerArt_listPrefetch(pad_id, screen->w, screen->h, d, &pending);
-			busy = busy || pending;
-			// a texture is a whole upload (a few ms): only with that much of the slot left
-			if (pad && !pad->userdata && SDL_GetTicks() + LIST_ART_UPLOAD_MS <= deadline)
-				PLAT_textureForSurface(pad);
-		}
-	}
-	return busy;
-}
-
 static Directory* shownList(void);
 static bool atRoot(void);
-
-// A List that shows a game's info line (Layouts > Bottom bar: Hide, with Extra info shown): its neighbours' play time
-// and achievements looked up ahead, nearest first, one at a time (GameInfo keeps one prefetch slot). Without it a step
-// onto a game seen for the first time drew the band without the line, and the line's arrival rebuilt the band mid-glide:
-// a frame over its vsync. True while one is still on its way.
-static bool prefetchListInfo(void) {
-	if (CFG_getButtonHints() || !CFG_getExtraInfo() || GameList_pillAnimating()) // not under a glide, as the pictures'
-		return false;
-	Directory* list = shownList();
-	if (!list || list->entries->count < 2)
-		return false;
-	int n = list->entries->count, sel = list->selected;
-	GameInfo info;
-	for (int d = 1; d <= LIST_INFO_AHEAD; d++) {
-		for (int sign = 1; sign >= -1; sign -= 2) {
-			Entry* e = list->entries->items[MenuTabs_wrap(n, sel, sign * d)]; // the List wraps
-			if (e->type == ENTRY_ROM && !GameInfo_prefetch(e->path, &info))
-				return true; // asked (or on its way): the next idle slot asks for the one after
-		}
-	}
-	return false;
-}
-
-// A game list's List with game art, or the Game Switcher's List: the neighbours' pictures decoded into the thumbnail
-// cache ahead (thumbPrefetch), nearest first, one at a time, so a step lands on a decoded picture. A decode on the
-// loader's thread while the pill glides slowed the glide's GPU flips (a frame over its vsync on most steps onto a new
-// game, Brick Pro): this runs only while nothing glides, and gives way to the selection's own picture. Once a
-// selection's neighbours are in, it rests until the selection moves (the paths cost file checks).
-static bool prefetchListPictures(void) {
-	static unsigned done_serial, done_gen;
-	static int done_sel = -1, done_art = -1;
-	if (GameList_pillAnimating())
-		return false;
-	bool sw = GameSwitcher_isList();
-	Directory* list = shownList();
-	if (!list || list->entries->count < 2 || (!sw && (Home_isList() || atRoot() || GameList_currentStyle() != MENU_STYLE_LIST)))
-		return false;
-	int art = CFG_getGameListArt();
-	if (art == GAME_LIST_ART_NONE)
-		return false;
-	if (done_sel == list->selected && done_serial == list->serial && done_art == art &&
-		done_gen == MenuTabs_generation())
-		return false;
-	int n = list->entries->count, sel = list->selected;
-	for (int d = 1; d <= LIST_PIC_AHEAD; d++) {
-		for (int sign = 1; sign >= -1; sign -= 2) {
-			int i = MenuTabs_wrap(n, sel, sign * d); // the List wraps
-			Entry* e = list->entries->items[i];
-			if (e->type != ENTRY_ROM)
-				continue;
-			char path[MAX_PATH];
-			bool fit = false;
-			if (sw) {
-				if (!GameSwitcher_listArtPathAt(i, path, sizeof(path)))
-					continue;
-			} else {
-				fit = ROM_findListArt(e->path, art, path, sizeof(path));
-			}
-			if (path[0] && thumbPrefetch(path, fit ? THUMB_COMPOSE_FIT : THUMB_COMPOSE_BG))
-				return true; // queued, or the loader busy: the next idle slot looks again
-		}
-	}
-	done_sel = sel;
-	done_serial = list->serial;
-	done_art = art;
-	done_gen = MenuTabs_generation();
-	return false;
-}
-
-bool GameList_prefetchIdle(Uint32 deadline) {
-	// Home builds nothing ahead; the Grid, Carousel and Backdrop (either orientation) compose the items their next
-	// move draws first; the List looks up its neighbours' info and decodes their pictures (the Consoles tab: their
-	// controller art)
-	if (Home_active())
-		return false;
-	if (GridView_active())
-		return GridView_prefetchStep(deadline);
-	if (RowView_active())
-		return RowView_prefetchStep(deadline);
-	if (MinView_active()) // its names are composed as they come on screen
-		return false;
-	bool info = prefetchListInfo();
-	bool pics = prefetchListPictures();
-	return prefetchListArt(deadline) || info || pics;
-}
-
-void GameList_scrollTickIdle(void) {
-	ScrollText_activateAfterDelay(&list_scroll);
-	if (ScrollText_isScrolling(&list_scroll)) {
-		// the scroll layer draws the title from here: the held one's sprite leaves before this first present
-		if (list_hold_tex) {
-			PLAT_spriteRemove(list_hold_tex);
-			list_hold_tex = NULL;
-		}
-		ScrollText_animateOnly(&list_scroll);
-	}
-}
-
-void GameList_clearScroll(void) {
-	ScrollText_clear(&list_scroll);
-}
-
-// tab_bg: the user's background for the selected main-menu row (tabBackground), shown instead of the global
-// bg.png; NULL for none.
-static void resolveAndLoadBackground(Entry* entry, const char* rompath, const char* tab_bg,
-									 bool* list_show_entry_names) {
-	// Persists across calls to avoid redundant background reloads
-	// (file-scope bgLastType so GameList_invalidateBackground can reset it)
-	int* lastType = &bgLastType;
-
-	// Same entry as the last call (every frame of a glide/marquee redraw):
-	// skip the resolve — and with it the per-frame SD-card stats below.
-	// No entry (an empty list, or a main-menu tab without game art) is keyed
-	// as "", which no entry path can be.
-	const char* key = entry ? entry->path : "";
-	if (tab_bg)
-		key = tab_bg;
-	if (bgResolveValid && exactMatch(key, bgResolvePath)) {
-		if (bgResolveForcedNames)
-			*list_show_entry_names = true;
-		return;
-	}
-	strncpy(bgResolvePath, key, sizeof(bgResolvePath) - 1);
-	bgResolvePath[sizeof(bgResolvePath) - 1] = '\0';
-	bgResolveValid = true;
-	bgResolveForcedNames = false;
-
-	char defaultBgPath[512];
-	snprintf(defaultBgPath, sizeof(defaultBgPath), "%s/bg.png", SDCARD_PATH);
-
-	// Resolve: what path to compare for changes, and what bg image to load
-	const char* cmpPath = NULL;
-	char bgPath[512] = {0};
-
-	if (tab_bg) {
-		cmpPath = tab_bg;
-		strncpy(bgPath, tab_bg, sizeof(bgPath) - 1);
-	} else if (entry && entry->type == ENTRY_PAK && suffixMatch(".pak", entry->path)) {
-		cmpPath = entry->path;
-		snprintf(bgPath, sizeof(bgPath), "%s/.media/%s/bg.png", TOOLS_PATH,
-				 Shortcuts_getPakBasename(entry->path));
-	} else if (exists(defaultBgPath)) {
-		// default background is entry-independent: the change-skip below must
-		// compare paths only, or the "already loaded" case would fall through
-		// and clobber the caller's configured list_show_entry_names
-		cmpPath = defaultBgPath;
-		strncpy(bgPath, defaultBgPath, sizeof(bgPath) - 1);
-	} else {
-		// genuinely no background to show — the list needs its names. Drop a
-		// background an earlier entry loaded (a game list's .media art, a
-		// tool's), or it would stay behind a main-menu tab that shows none.
-		if (folderBgPath[0]) {
-			folderBgPath[0] = '\0';
-			*lastType = -1;
-			onBackgroundLoaded(NULL);
-		}
-		*list_show_entry_names = true;
-		bgResolveForcedNames = true; // replay this on per-entry skips above
-		return;
-	}
-
-	if (!cmpPath)
-		return;
-
-	// Skip if background hasn't changed
-	int curType = (cmpPath == defaultBgPath) ? -1 : (entry ? entry->type : -1);
-	if (strcmp(cmpPath, folderBgPath) == 0 && *lastType == curType)
-		return;
-
-	*lastType = curType;
-	strncpy(folderBgPath, cmpPath, sizeof(folderBgPath) - 1);
-
-	// Load background, or clear if image doesn't exist
-	if (bgPath[0] && exists(bgPath))
-		startLoadFolderBackground(bgPath, onBackgroundLoaded);
-	else {
-		onBackgroundLoaded(NULL);
-		*list_show_entry_names = true;
-	}
-}
-
-static bool tabBgExists(const char* path) {
-	return exists((char*)path);
-}
-
-// The user's background for the selected row of the Consoles or Collections List tab (tabbg_model.h), or NULL.
-// The answer is kept per row, tab and controller setting: the List redraws every frame of a glide or marquee and
-// this would otherwise stat the SD card each time.
-static const char* tabBackground(MenuTabId tab, const Entry* entry) {
-	static char last_entry[1024], last_bg[1024];
-	static int last_tab = -1, last_art = -1;
-	static bool last_found = false;
-	if (!entry || (tab != MENU_TAB_CONSOLES && tab != MENU_TAB_COLLECTIONS))
-		return NULL;
-	int art = CFG_getMenuControllerArt() ? 1 : 0;
-	if (last_tab != (int)tab || last_art != art || !exactMatch(last_entry, entry->path)) {
-		last_tab = tab;
-		last_art = art;
-		snprintf(last_entry, sizeof(last_entry), "%s", entry->path);
-		last_found = TabBg_path(tab == MENU_TAB_CONSOLES ? TABBG_CONSOLES : TABBG_COLLECTIONS, entry->path, art,
-								tabBgExists, last_bg, sizeof(last_bg));
-	}
-	return last_found ? last_bg : NULL;
-}
 
 ///////////////////////////////////////
 // Context-menu actions (dispatched from nextui.c by the item id built above)
@@ -434,11 +143,6 @@ static bool entryFolderGame(Entry* entry, char* game_file_out) {
 	if (isConsoleDir(entry->path))
 		return false;
 	return dirGameFile(entry->path, game_file_out) != 0;
-}
-
-bool GameList_entryIsFolderGame(Entry* entry) {
-	char game_file[MAX_PATH];
-	return entryFolderGame(entry, game_file);
 }
 
 static const char* ART_FETCH_EXCLUDED_TAGS[] = {"PORTS", "CUSTOM", NULL};
@@ -1112,11 +816,6 @@ static bool entryNetplayCapable(Entry* entry) {
 	return entryEmuMarker(entry, "netplay", netplay_cap_path, &netplay_cap);
 }
 
-// Exported for search.c: same one-entry cache, same marker probe.
-bool GameList_entryNetplayCapable(Entry* entry) {
-	return entryNetplayCapable(entry);
-}
-
 // Mirrors entryNetplayCapable: an emu pak opts into the pre-launch options
 // editor by shipping options.sh beside its launch.sh.
 static char emuopts_cap_path[MAX_PATH] = {0};
@@ -1727,21 +1426,6 @@ void GameList_runContextAction(int id) {
 	case 1: // Refresh Roms (root)
 		ctxRefresh(root_sel);
 		break;
-	case 2: // Tools (root, offered while the Tools tab is hidden)
-	case 4: // Consoles (same, Consoles tab)
-	case 5: // Collections (same, Collections tab)
-		// Push the tab's list over the current tab so B comes back to it.
-		// It is a direct child of the Home tab only; from any other tab
-		// openDirectory would rebuild the stack on Home.
-		{
-			MenuTabId pushed = MENU_TAB_TOOLS;
-			if (id == 4)
-				pushed = MENU_TAB_CONSOLES;
-			else if (id == 5)
-				pushed = MENU_TAB_COLLECTIONS;
-			pushTabOverTab(pushed, NULL);
-		}
-		break;
 	case 20: // Pin Tool
 	case 30: // Pin Item
 		ctxPin(entry, root_sel, sel);
@@ -1823,29 +1507,6 @@ void GameList_runContextAction(int id) {
 	readyResume(has_row ? top->entries->items[top->selected] : NULL);
 }
 
-// readyResume for the list's selected row, skipped when nothing changed since this list's last probe: the
-// render pass asks on every dirty frame, and each async completion (thumbnail, GameInfo, CollCount, HomeArt,
-// HomeStats, status bar) dirties one, while the probe stats the card several times (save slot, .m3u,
-// preview/box art). Keyed on (Directory serial, selected row, tab generation, entry path) plus
-// readyResumeCount(), so a probe by anything else (Search, the switcher, Home, a context action) since
-// makes the next call probe again. Home keeps its own per-focus probe (home.c readyFocus).
-static void readySelectedResume(Entry* entry) {
-	static unsigned last_list, last_gen, last_count;
-	static int last_selected = -1;
-	static char last_path[MAX_PATH];
-	if (!entry)
-		return;
-	if (last_selected == top->selected && last_list == top->serial && last_gen == MenuTabs_generation() &&
-		last_count == readyResumeCount() && strcmp(last_path, entry->path) == 0)
-		return;
-	readyResume(entry);
-	last_list = top->serial;
-	last_gen = MenuTabs_generation();
-	last_selected = top->selected;
-	last_count = readyResumeCount();
-	snprintf(last_path, sizeof(last_path), "%s", entry->path);
-}
-
 // After the root tab changed: reset what belonged to the old one.
 static void tabChanged(GameListResult* result, bool* dirty) {
 	GFX_clearLayers(LAYER_SCROLLTEXT);
@@ -1854,19 +1515,6 @@ static void tabChanged(GameListResult* result, bool* dirty) {
 	*dirty = true;
 	// an empty tab clears the previous tab's resume state
 	readyResume(top->entries->count > 0 ? top->entries->items[top->selected] : NULL);
-}
-
-// L1/R1 (and LEFT/RIGHT) at the root: step the tab and reset what belonged to the old one.
-static void switchTab(int delta, GameListResult* result, bool* dirty) {
-	if (MenuTabs_step(delta))
-		tabChanged(result, dirty);
-}
-
-// Home's edge moves and "Pick a game". The caller (GameList_handleInput) sees the tab generation
-// change and requests the background refresh itself.
-void GameList_switchTab(int delta, bool* dirty) {
-	GameListResult ignored = {0};
-	switchTab(delta, &ignored, dirty);
 }
 
 void GameList_openTab(MenuTabId id, bool* dirty) {
@@ -1942,18 +1590,6 @@ static void toolItems(Entry* entry, ContextMenuItem* items, int* idx) {
 // The main menu's own items.
 static void rootItems(ContextMenuItem* items, int* idx) {
 	addItem(items, idx, "Refresh ROMs", 1);
-	// A hidden tab's list stays reachable here (Layouts > Consoles, Collections and Tools tab). Tools must:
-	// Settings.pak lives inside Tools, so hiding Tools would otherwise lock the user out of re-enabling it.
-	// A visible tab is one R1 away, so its item is left out. Pushed only over a tab (the root), never over a
-	// hidden tab's list already pushed.
-	if (stack && stack->count > 1)
-		return;
-	if (MenuTabs_pushable(MENU_TAB_CONSOLES))
-		addItem(items, idx, "Consoles", 4);
-	if (MenuTabs_pushable(MENU_TAB_COLLECTIONS))
-		addItem(items, idx, "Collections", 5);
-	if (MenuTabs_pushable(MENU_TAB_TOOLS))
-		addItem(items, idx, "Tools", 2);
 }
 
 void GameList_openContextMenuFor(Entry* entry, bool is_pin, bool is_continue) {
@@ -1984,48 +1620,9 @@ void GameList_openContextMenuFor(Entry* entry, bool is_pin, bool is_continue) {
 	ContextMenu_open(items, idx);
 }
 
-// A on the selection: opens it (a folder slides in, a game starts).
-static void openSelected(GameListResult* result, bool* dirty) {
-	Entry* entry = top->entries->items[top->selected];
-	if (settingsPinAllows(entry)) {
-		// snapshot before Entry_open: its directory fall-through can rebuild
-		// the stack and free entry (same defect the Y / case-35 sites guard)
-		bool was_dir = entry->type == ENTRY_DIR;
-		Entry_open(entry);
-		if (was_dir && !startgame) {
-			result->animdir = SLIDE_LEFT;
-		}
-	}
-	*dirty = true;
-
-	if (top->entries->count > 0)
-		readyResume(top->entries->items[top->selected]);
-}
-
-// L1/R1 at the root, a fresh press: -1 / +1 to step the tab, else 0. Not while the other shoulder is held (both together
-// are a combo) or while the press belongs to a setting indicator (PWR_ignoreSettingInput).
-static int shoulderTabDelta(IndicatorType show_setting) {
-	if (!PAD_justPressed(BTN_L1) && !PAD_justPressed(BTN_R1))
-		return 0;
-	bool l1 = PAD_justPressed(BTN_L1);
-	if (PAD_isPressed(l1 ? BTN_R1 : BTN_L1) || PWR_ignoreSettingInput(l1 ? BTN_L1 : BTN_R1, show_setting))
-		return 0;
-	return l1 ? -1 : 1;
-}
-
 // This frame's MENU, SELECT and START taps, read once at the top of GameList_handleInput: a tap tracker sees the press
 // only on its justPressed frame, so one skipped by a view that returns early (Home, Grid, a row) would lose the tap.
 static bool tap_menu, tap_select, tap_start;
-
-// B: close the list (back to its parent, or the root tab in its layout). The page slides right unless a Backdrop
-// game list is involved (nextui.c drops the slide: its picture fades from and to black instead).
-static void leaveList(GameListResult* result, bool* dirty) {
-	closeDirectory();
-	result->animdir = SLIDE_RIGHT;
-	*dirty = true;
-	if (top->entries->count > 0)
-		readyResume(top->entries->items[top->selected]);
-}
 
 GameListResult GameList_handleInput(unsigned long now, int currentScreen,
 									IndicatorType show_setting, bool* dirty) {
@@ -2062,18 +1659,6 @@ GameListResult GameList_handleInput(unsigned long now, int currentScreen,
 	tap_start = PAD_tappedStart(now);
 	artFetchPoll(now, dirty); // a cancelled fetch's art may have landed since
 
-	// B's fade out of a Backdrop game list (RowView_beginExit) takes no input while it runs. When its time is up the
-	// list closes; a key pressed during it closes the list at once and is then handled below, on the screen B
-	// returned to (the tab in its layout, or the parent list): pressed once, handled once.
-	if (RowView_exiting()) {
-		if (!RowView_exitStep(PAD_anyJustPressed())) {
-			// the tap trackers ticked above; the long-press one keeps seeing the edges too (as nextui.c does under the
-			// context menu): a MENU held into the fade and released during it is spent here, not misread later
-			PAD_longPressedMenu(now);
-			return result;
-		}
-		leaveList(&result, dirty);
-	}
 
 	// Home owns the D-pad, A and MENU (Y is its netplay launch, below); SELECT, START, the F keys and L1/R1 fall
 	// through to the root's handlers below, and the list's own row actions (X, Y, A, the row moves) stay off.
@@ -2140,262 +1725,19 @@ GameListResult GameList_handleInput(unsigned long now, int currentScreen,
 			return result;
 		}
 		tap_menu = false; // spent above
-	} else if (home) {
-		unsigned gen = MenuTabs_generation();
-		if (Home_handleInput(now, dirty)) {
-			if (MenuTabs_generation() != gen)
-				result.folderbgchanged = true; // an edge move or "Pick a game" opened another tab
-			else if (stack->count > 1 && !startgame)
-				result.animdir = SLIDE_LEFT; // a pinned plain folder opened (as the list's A does)
-			return result;
-		}
-		// Y on a pinned game or the Continue card launches it with netplay, as the list's Y does
-		if (PAD_justReleased(BTN_Y) && !PAD_isPressed(BTN_L2) && !PAD_isPressed(BTN_R2)) {
-			ctxNetplay(Home_focusedEntry(), true);
-			*dirty = true;
-			return result;
-		}
 	}
-
-	// Grid owns the D-pad only; every other button falls through to the list's own handlers below
-	if (!home && GridView_active()) {
-		bool switched = false;
-		int was = top->selected;
-		if (GridView_handleInput(now, dirty, &switched)) {
-			if (switched)
-				result.folderbgchanged = true; // switchTab already reset the resume state for the new tab
-			else if (top->selected != was && top->entries->count > 0)
-				readySelectedResume(top->entries->items[top->selected]);
-			return result;
-		}
-	}
-
-	// Carousel and Backdrop own the D-pad the same way (UP/DOWN swallowed: the row has no rows)
-	if (!home && RowView_active()) {
-		unsigned gen = MenuTabs_generation();
-		int was = top->selected;
-		if (RowView_handleInput(now, dirty)) {
-			if (MenuTabs_generation() != gen)
-				result.folderbgchanged = true; // switchTab already reset the resume state for the new tab
-			else if (top->selected != was && top->entries->count > 0)
-				readySelectedResume(top->entries->items[top->selected]);
-			return result;
-		}
-	}
-
-	// Minimal owns UP/DOWN and A (its open band first); LEFT/RIGHT and the shoulders fall through, as the List's
-	if (!home && MinView_active()) {
-		int was = top->selected;
-		MinViewInput r = MinView_handleInput(now, dirty);
-		if (r == MINVIEW_OPEN && top->entries->count > 0) {
-			int depth = stack->count;
-			openSelected(&result, dirty);
-			// a folder opened into another Minimal list: its name flies into the title instead of the slide
-			if (MinView_afterOpen(!startgame && stack->count > depth))
-				result.animdir = ANIM_NONE;
-			return result;
-		}
-		if (r == MINVIEW_HANDLED) {
-			if (top->selected != was && top->entries->count > 0)
-				readySelectedResume(top->entries->items[top->selected]);
-			return result;
-		}
-	}
-
-	int selected = top->selected;
-	int total = home ? 0 : top->entries->count;
-	int row_count = GameList_rowCount();
-
-	if (!home && tap_menu && !ContextMenu_isOpen()) {
-		// Open contextual menu based on current page
-		Entry* entry = (total > 0) ? top->entries->items[selected] : NULL;
-		int idx = 0;
-		ContextMenuItem items[CONTEXTMENU_MAX_ITEMS];
-
-		if (Shortcuts_isInToolsFolder(top->path)) {
-			// Tools tab or Tools listing. Simple mode's Tools tab (Settings
-			// only) gets no menu: kids can't unpin the curated shortcuts.
-			if (entry && !gl_simple_mode)
-				toolItems(entry, items, &idx);
-		} else if (GameList_lookTab() >= 0) {
-			// Root menu (Consoles or Collections tab, or its list pushed over a tab
-			// while the tab is hidden; Home handles its own MENU)
-			// A collection renames or deletes. Pinned rows unpin in place; hidden
-			// in simple mode so kids can't remove the curated shortcuts.
-			if (isCollectionRow(entry)) {
-				addItem(items, &idx, "Rename", 40);
-				addItem(items, &idx, "Delete", 41);
-			}
-			if (!gl_simple_mode && entry &&
-				Shortcuts_exists(entry->path + strlen(SDCARD_PATH)))
-				addItem(items, &idx, "Unpin", 3);
-			rootItems(items, &idx);
-		} else if (entry) {
-			// ROM listing (console directory or subfolder)
-			romItems(entry, items, &idx);
-		}
-
-		if (idx > 0) {
-			GameList_contextMenuClosed(); // a list menu never acts on a stale Home target
-			ContextMenu_open(items, idx);
-			*dirty = true;
-		}
-
-		return result;
-	} else if (tap_select) {
+	if (tap_select) { // SELECT: the Game Switcher
 		result.screen = SCREEN_GAMESWITCHER;
 		GameSwitcher_resetSelection();
 		result.animdir = SLIDE_UP;
 		*dirty = true;
-		GFX_clearLayers(LAYER_SCROLLTEXT);
-		ScrollText_clear(&list_scroll);
-		return result;
-	} else if (false && HAS_FN_KEYS && !gl_simple_mode && // Brick OS: F1/F2 are keymon's now (DESIGN §6.9b)
-			   (PAD_justPressed(BTN_FN1) || PAD_justPressed(BTN_FN2))) {
-		// F1/F2 tool shortcuts (Brick family): launch the assigned tool pak
-		// from anywhere in normal browsing. Unassigned key or a tool that got
-		// uninstalled since it was assigned = no-op.
-		const char* rel = PAD_justPressed(BTN_FN1) ? CFG_getFn1Tool() : CFG_getFn2Tool();
-		if (rel[0]) {
-			char pak_path[MAX_PATH];
-			char launch_path[MAX_PATH];
-			snprintf(pak_path, sizeof(pak_path), "%s%s", SDCARD_PATH, rel);
-			snprintf(launch_path, sizeof(launch_path), "%s/launch.sh", pak_path);
-			if (exists(launch_path)) {
-				startgame = true;
-				openPakInPlace(pak_path);
-			}
-		}
-		return result;
-	} else if (stack->count == 1 && (PAD_justPressed(BTN_LEFT) || PAD_justPressed(BTN_RIGHT))) {
-		// Root, List style: LEFT/RIGHT switch tabs like L1/R1 (fresh press only, so holding doesn't cycle)
-		switchTab(PAD_justPressed(BTN_LEFT) ? -1 : 1, &result, dirty);
-		return result;
-	} else if (total > 0) {
-		// one row; a held key stops at the edge, a fresh press wraps
-		if (PAD_justRepeated(BTN_UP))
-			ListWindow_step(total, row_count, -1, PAD_justPressed(BTN_UP), &selected, &top->start, &top->end);
-		else if (PAD_justRepeated(BTN_DOWN))
-			ListWindow_step(total, row_count, 1, PAD_justPressed(BTN_DOWN), &selected, &top->start, &top->end);
-		// page jump in game lists only (the root's LEFT/RIGHT switch tabs above; a held one does nothing)
-		if (stack->count > 1 && PAD_justRepeated(BTN_LEFT))
-			ListWindow_page(total, row_count, -1, &selected, &top->start, &top->end);
-		else if (stack->count > 1 && PAD_justRepeated(BTN_RIGHT))
-			ListWindow_page(total, row_count, 1, &selected, &top->start, &top->end);
-		// L2 / R2: a page in every list, the root's too (DESIGN 7.7)
-		else if (PAD_justRepeated(BTN_L2))
-			ListWindow_page(total, row_count, -1, &selected, &top->start, &top->end);
-		else if (PAD_justRepeated(BTN_R2))
-			ListWindow_page(total, row_count, 1, &selected, &top->start, &top->end);
-	}
-
-	// L1/R1 at the root switch tabs (no repeat); in lists they jump by letter
-	int shoulder = stack->count == 1 ? shoulderTabDelta(show_setting) : 0;
-	if (shoulder) {
-		switchTab(shoulder, &result, dirty);
 		return result;
 	}
-
-	if (stack->count > 1 && total > 0 && PAD_justRepeated(BTN_L1) &&
-		!PAD_isPressed(BTN_R1) &&
-		!PWR_ignoreSettingInput(BTN_L1, show_setting)) { // previous alpha
-		Entry* entry = top->entries->items[selected];
-		int i = entry->alpha - 1;
-		if (i >= 0) {
-			selected = top->alphas.items[i];
-			if (total > row_count)
-				ListWindow_selectAtTop(total, row_count, selected, &top->start, &top->end);
-		}
-	} else if (stack->count > 1 && total > 0 && PAD_justRepeated(BTN_R1) &&
-			   !PAD_isPressed(BTN_L1) &&
-			   !PWR_ignoreSettingInput(BTN_R1, show_setting)) { // next alpha
-		Entry* entry = top->entries->items[selected];
-		int i = entry->alpha + 1;
-		if (i < top->alphas.count) {
-			selected = top->alphas.items[i];
-			if (total > row_count)
-				ListWindow_selectAtTop(total, row_count, selected, &top->start, &top->end);
-		}
-	}
-
-	if (selected != top->selected) {
-		top->selected = selected;
-		*dirty = true;
-	}
-
-	Entry* entry = total > 0 ? top->entries->items[top->selected] : NULL;
-
-	if (*dirty && total > 0)
-		readySelectedResume(entry); // once per selection change, not once per dirty frame
-
-	if (total > 0 && resume.can_resume && PAD_justReleased(BTN_RESUME) &&
-		!PAD_isPressed(BTN_L2) && !PAD_isPressed(BTN_R2)) {
-		resume.should_resume = true;
-		Entry_open(entry);
-		*dirty = true;
-	}
-	// Y launches netplay-capable ROMs with netplay (works at root for
-	// pinned games too — root Search moved to START for this)
-	else if (total > 0 && PAD_justReleased(BTN_Y) && !PAD_isPressed(BTN_L2) &&
-			 !PAD_isPressed(BTN_R2) && entryNetplayCapable(entry)) {
-		putFile(NETPLAY_LAUNCH_PATH, "1\n");
-		Entry_open(entry);
-		// disarm if no launch was queued, whatever the entry type (see case 35)
-		if (!quit)
-			unlink(NETPLAY_LAUNCH_PATH);
-		*dirty = true;
-	}
-	// START to search at root (was Y; pin/unpin lives in the context menu): the results slide in as a game list.
-	// Use a tap, not a raw release: holding START + volume is the color-temp
-	// combo (BTN_MOD_COLORTEMP), and that release must not open search.
-	else if (stack->count == 1 && tap_start) { // the same search as Y (DESIGN §6.4b)
+	if (stack->count == 1 && tap_start) { // the same search as Y (DESIGN §6.4b)
 		if (BosGames_search(!BosGames_active(), dirty))
 			result.folderbgchanged = true;
-		return result;
 	}
-	// START in the results closes them again, as B (#112)
-	else if (tap_start && GameList_isSearch()) {
-		leaveList(&result, dirty);
-		return result;
-	} else if (total > 0 && PAD_justPressed(BTN_A)) {
-		openSelected(&result, dirty);
-	} else if (PAD_justPressed(BTN_B) && stack->count > 1) {
-		*dirty = true;
-		if (MinView_active() && !GameList_isSearch()) { // back into a Minimal list: the title drops into its row
-			// instead of the slide (Search's title has no row to drop into)
-			MinView_beforeBack();
-			leaveList(&result, dirty);
-			if (MinView_afterBack())
-				result.animdir = ANIM_NONE;
-		} else if (!RowView_beginExit()) // a Backdrop list with a picture closes when its fade-out ends
-			leaveList(&result, dirty);
-	}
-
 	return result;
-}
-
-// True when the selected entry is a game (a ROM or a folder game) that gets info lines. The folder-game
-// check stats the disk, so it is remembered for the selected path of the current list (a reload or another
-// list starts over) instead of rerun every frame.
-static bool selectedIsGame(Entry* entry) {
-	static char last_path[MAX_PATH];
-	static unsigned last_list; // the Directory serial
-	static unsigned last_gen;
-	static bool last_is_game;
-	if (!entry)
-		return false;
-	if (entry->type == ENTRY_ROM)
-		return true;
-	// keyed on the Directory serial (a new Directory can land at a freed one's address)
-	if (top->serial != last_list || MenuTabs_generation() != last_gen ||
-		strcmp(last_path, entry->path) != 0) {
-		char game_file[MAX_PATH];
-		last_list = top->serial;
-		last_gen = MenuTabs_generation();
-		snprintf(last_path, sizeof(last_path), "%s", entry->path);
-		last_is_game = entryFolderGame(entry, game_file);
-	}
-	return last_is_game;
 }
 
 // The main menu (the root: a tab's own list) or a game list (anything pushed over it). Before the stack exists
@@ -2411,10 +1753,6 @@ static int listTopAt(bool root) {
 	return root ? strip + NX_DP(12) : strip;
 }
 
-static int listTop(void) {
-	return listTopAt(atRoot());
-}
-
 // The rows' and the band's geometry (infoband_layout.c, host-tested), main menu and game lists alike: a fixed 26 dp
 // band (18 dp line, 4 dp each side) with its bottom min(12 dp, the bar's ink top) inside the hint bar, and whole px
 // rows (nxListFit at the PILL_SIZE pitch) filling the slot from the list top down to the band's top. Only the list top
@@ -2422,16 +1760,6 @@ static int listTop(void) {
 // The rows' pitch and text: the main menu's per device (ui_text_sizes.h), the game lists' the UI scale's.
 static int listPitch(bool root) {
 	return root ? (int)TextPx_for(MENU_LIST_PITCH, UIScale_deviceIndex(UI_DEVICE_NAME)) : SCALE1(PILL_SIZE);
-}
-static TTF_Font* listFont(bool root) {
-	return root ? UI_mainListFont() : font.large; // font.large where the sizes match
-}
-
-// The Bricks' Home List (under its stats strip): its rows also take the band's top padding (down to the band's text)
-// and sit 1.5 dp lower, the Brick's slot otherwise missing a sixth row at the main menu's pitch by a few px. The
-// Smart Pro's keeps the main menu's.
-static bool brickHomeList(void) {
-	return Home_isList() && UIScale_deviceIndex(UI_DEVICE_NAME) != UI_DEVICE_SMARTPRO;
 }
 
 static InfoBandLayout listLayoutFrom(int list_top, bool root, bool home) {
@@ -2460,77 +1788,12 @@ static InfoBandLayout listLayoutAt(bool root) {
 	return listLayoutFrom(listTopAt(root), root, false);
 }
 
-// The List shown: the Game Switcher's (Layouts > Game Switcher layout: List, as a game list's), Home's (Layouts > Home
-// layout: List; its rows under the stats strip) or the top Directory's.
-static Directory* shownList(void) {
-	Directory* sw = GameSwitcher_listDir();
-	if (sw)
-		return sw;
-	Directory* home = Home_listDir();
-	return home ? home : top;
-}
-
-// How far a List's rows move down so they sit centred between what is over the first row and the bar's ink: the slot
-// runs to the info band's top, but a band with no line in it leaves the gap under the last row the larger. Over a
-// main-menu List (a tab's, or Home's under its strip) the 12 dp under the tab row or strip; over a game list its
-// title's baseline. Under, the tab labels' cap top at the root, else the hints' ink top (not the bar's edge: its own
-// padding would read as more gap). Half of the difference; the row count and pitch stay the slot's.
-static int listShift(int list_top, bool root) {
-	// a game's info line may sit in the band (the hints hidden, the extra info shown): the rows stay clear of it;
-	// the tabs' rows never carry one
-	if ((!root || Home_isList()) && !CFG_getButtonHints() && CFG_getExtraInfo())
-		return 0;
-	InfoBandLayout l = listLayoutFrom(list_top, root, brickHomeList());
-	int screen_h = screen ? screen->h : FIXED_HEIGHT;
-	bool no_bar = !MenuTabs_bottomBar() && !CFG_getExtraInfo(); // as listLayoutFrom: the rows run to the bottom edge
-	int bar_ink = root ? MenuTabs_rowInkTop(screen_h) : -1;
-	if (bar_ink < 0)
-		bar_ink = no_bar ? screen_h : screen_h - BAR_HEIGHT + InfoBand_hintInkTop(BAR_HEIGHT, SCALE1(BUTTON_SIZE));
-	int above = root ? NX_DP(12) : list_top - UI_pageTitleBaseline();
-	int below = bar_ink - (list_top + l.rows * l.row_h);
-	int shift = (below - above) / 2;
-	return shift > 0 ? shift : 0;
-}
-
-static int shownListTop(void) {
-	if (GameSwitcher_isList())
-		return listTopAt(false);
-	bool root = Home_isList() || atRoot();
-	int list_top = Home_isList() ? Home_listTop() : listTop();
-	return list_top + listShift(list_top, root) + (brickHomeList() ? NX_DP(1.5) : 0);
-}
-
 static InfoBandLayout listLayout(void) {
-	if (GameSwitcher_isList())
-		return listLayoutAt(false);
-	return Home_isList() ? listLayoutFrom(Home_listTop(), true, brickHomeList()) : listLayoutAt(atRoot());
-}
-
-int GameList_rowCountFrom(int list_top) {
-	return listLayoutFrom(list_top, true, UIScale_deviceIndex(UI_DEVICE_NAME) != UI_DEVICE_SMARTPRO).rows;
-}
-
-// The launcher's List rows (the main menu's, the game lists' and the Game Switcher's): the shared list's text start
-// (UI_listTextX: the pill's edge on the screen's left, or UI_listEdgeInset in, the text its padding in from there).
-int GameList_textX(void) {
-	return UI_listTextX();
-}
-
-bool GameList_listShown(void) {
-	return !(Home_active() && !Home_isList()) && !GridView_active() && !RowView_active() &&
-		   !MinView_active() && !GameSwitcher_isList();
+	return listLayoutAt(atRoot());
 }
 
 int GameList_rowCount(void) {
 	return listLayout().rows;
-}
-
-bool GameList_isSearch(void) {
-	return top && exactMatch(top->path, FAUX_SEARCH_PATH);
-}
-
-const char* GameList_emptyText(void) {
-	return GameList_isSearch() ? "No results" : "Empty folder";
 }
 
 int GameList_rowCountAt(bool root) {
@@ -2549,41 +1812,6 @@ int GameList_lookTab(void) {
 	return -1;
 }
 
-int GameList_currentOrientation(void) {
-	int tab = GameList_lookTab();
-	if (tab >= 0) {
-		int cat = MenuTabs_styleCategory((MenuTabId)tab);
-		if (cat < 0)
-			return MENU_ORIENT_HORIZONTAL; // Home draws itself
-		return CFG_getMenuOrientEffective(cat);
-	}
-	return CFG_getGameListOrientEffective();
-}
-
-int GameList_currentStyle(void) {
-	if (GameSwitcher_isList())
-		return MENU_STYLE_LIST; // the Game Switcher's List over whatever the tab or game list draws
-	int style;
-	int tab = GameList_lookTab();
-	if (tab >= 0) {
-		int cat = MenuTabs_styleCategory((MenuTabId)tab);
-		if (cat < 0)
-			return MENU_STYLE_LIST;	   // Home draws itself
-		style = CFG_getMenuStyle(cat); // List, Grid or Carousel (a stored Backdrop reads as Carousel)
-	} else {
-		style = CFG_getGameListStyle();
-	}
-	switch (style) {
-	case MENU_STYLE_GRID:
-	case MENU_STYLE_CAROUSEL:
-	case MENU_STYLE_BACKDROP:
-	case MENU_STYLE_MINIMAL:
-		return style;
-	default:
-		return MENU_STYLE_LIST;
-	}
-}
-
 // The List's scroll fade (scroll_fade.h) in place of scroll arrows: the rows fade out over half a row (a row's
 // LIST_FADE_DIV-th) at an edge with more rows past it, eased in (strong), as nx-mobile's titled pages. Not its main
 // menu's 56 dp: here that reaches into the next row (the Brick's main-menu rows are 90 px, 56 dp is 120). The selection
@@ -2591,677 +1819,11 @@ int GameList_currentStyle(void) {
 #define LIST_FADE_DIV 2
 #define LIST_FADE_MARGIN 1
 
-// What the info band last put on LAYER_OVERLAY (the band's block), and the layer's serial right after: while neither
-// changed, the layer still holds it and nothing is redrawn (a redraw is a texture made and uploaded, a few ms a
-// frame). nextui.c leaves the layer to this while a List frame keeps it (GameList_keepsOverlay); anyone else's draw or
-// clear changes the serial, and the next frame redraws.
-static struct {
-	bool valid;
-	unsigned serial, band_gen;
-	int band_top;
-} overlay;
-
-// The selected game's play time and achievements show in the hint bar's row: Layouts > Bottom bar hidden, Extra
-// info shown, a game with either to show (renderInfoBand draws the line). The bar's scrim goes under it only then;
-// without a line the List runs to the bottom edge.
-static bool infoLineInBar(void) {
-	if (CFG_getButtonHints() || !CFG_getExtraInfo() || (stack->count == 1 && MenuTabs_rowShown()))
-		return false; // at the root the tab row holds the bar
-	Directory* list = shownList();
-	if (!list || list->entries->count <= 0 || list->selected < 0 || list->selected >= list->entries->count)
-		return false;
-	Entry* entry = list->entries->items[list->selected];
-	bool at_root = stack->count == 1 && !GameSwitcher_isList();
-	if ((at_root && MenuTabs_current() != MENU_TAB_HOME) || !selectedIsGame(entry))
-		return false;
-	GameInfo info;
-	return GameInfo_get(entry->path, &info) && (info.has_time || info.has_ra);
-}
-
-static void renderInfoBand(void) {
-	// Home, Grid, Carousel and Backdrop have no info band (Grid's game info sits in the lit tile, the rows'
-	// in the caption under the row)
-	if (ContextMenu_isOpen() || (Home_active() && !Home_isList()) || GridView_active() || RowView_active() ||
-		MinView_active()) {
-		overlay.valid = false;
-		return;
-	}
-	Directory* list = shownList(); // Home's List, or the top Directory
-	int total = list->entries->count;
-	InfoBandLayout layout = listLayout(); // the rows' own geometry
-	layout.text_x = GameList_textX();	  // the info line's left limit: the rows' text start (§3.2)
-	// On LAYER_OVERLAY, above the thumbnail layer (which would otherwise cover it on 4:3 screens), kept there while it
-	// is unchanged (overlay above). No scroll arrows: the rows fade out at an edge with more past it (LIST_FADE_DIV).
-	// The band is always there, with or without text, so rows never move.
-	Entry* entry = total > 0 ? list->entries->items[list->selected] : NULL;
-	MenuTabId tab = MenuTabs_current();
-	bool at_root = stack->count == 1 && !GameSwitcher_isList(); // the Game Switcher's List reads as a game list
-	unsigned gen;
-	// game rows: game lists and the Home tab (same rule as GameList_render's game_art). Their play time and
-	// achievements show only while the button hints are hidden (Layouts > Bottom bar) and the extra info is shown
-	// (Layouts > Extra info); otherwise the band is empty.
-	if (entry && (!at_root || tab == MENU_TAB_HOME) && selectedIsGame(entry)) {
-		GameInfo info;
-		InfoSeg segs[3];
-		int n = 0;
-		if (!CFG_getButtonHints() && CFG_getExtraInfo() && GameInfo_get(entry->path, &info) && (info.has_time || info.has_ra))
-			n = GameInfo_segments(time(NULL), info.has_time ? info.last_played : 0,
-								  info.has_time ? info.seconds : -1, info.has_ra ? info.unlocked : 0,
-								  info.has_ra ? info.total : 0, info.has_ra ? info.next : NULL, true, segs);
-		// the hint bar's row is empty (only its scrim): the info line moves down into it, centred
-		if (n > 0) {
-			int bar_top = UI_buttonHintBarTop(screen->h);
-			layout.info_top = bar_top + (screen->h - bar_top - layout.text_h) / 2;
-		}
-		gen = InfoBand_prepare(&layout, segs, n);
-	} else {
-		// Collections, Consoles, Tools and folders: no line (no "N games" under a collection)
-		gen = InfoBand_prepare(&layout, NULL, 0);
-	}
-
-	if (overlay.valid && overlay.serial == PLAT_layerSerial(LAYER_OVERLAY) && overlay.band_gen == gen &&
-		overlay.band_top == layout.band_top)
-		return; // still on the layer as drawn
-	GFX_clearLayers(LAYER_OVERLAY);
-	InfoBand_draw(LAYER_OVERLAY);
-	overlay.valid = true;
-	overlay.serial = PLAT_layerSerial(LAYER_OVERLAY);
-	overlay.band_gen = gen;
-	overlay.band_top = layout.band_top;
-}
-
-bool GameList_listBodyClear(SDL_Rect* row) {
-	if (row)
-		*row = list_body_row;
-	return list_body_clear;
-}
-
-bool GameList_keepsOverlay(void) {
-	return !ContextMenu_isOpen() && (!Home_active() || Home_isList()) && !GridView_active() && !RowView_active() &&
-		   !MinView_active();
-}
-
-// nextui.c's re-add after a slide, outside GameList_render.
-void GameList_renderInfoLayer(void) {
-	renderInfoBand();
-}
-
-// Button hints hidden, on a game list's List: the hint bar's 80% scrim alone, no hints (a game's info line sits in it)
-static void renderHintScrim(SDL_Surface* screen) {
-	static SDL_Surface* scrim = NULL;
-	SDL_Surface* s = UI_getScrimAlpha(&scrim, screen->w, BAR_HEIGHT, 204);
-	if (s) // black at one alpha: the row darkening, not SDL's per-pixel blend (~2 ms a frame on the Brick)
-		UI_blitFade(s, NULL, screen, 0, UI_buttonHintBarTop(screen->h));
-}
-
-// The hint bar of a List or Grid screen (main-menu tabs and game lists): one copy of the pairs, the four-pair cap
-// and the START drop rule.
-static void renderHints(SDL_Surface* screen, IndicatorType show_setting) {
-	// Button hints hidden (Layouts > Bottom bar): no bar at all, a volume or brightness change included; at the
-	// root the tab row holds the bottom bar (its own SELECT RECENT)
-	if (!CFG_getButtonHints() || (stack->count == 1 && MenuTabs_rowShown()))
-		return;
-	int total = top->entries->count;
-	Entry* entry = total > 0 ? top->entries->items[top->selected] : NULL;
-	char* right_pairs[16] = {NULL};
-	int p = 0;
-
-	// main menu tabs: the Game Switcher first
-	if (stack->count == 1 && CFG_getShowRecentHint()) {
-		right_pairs[p++] = "SELECT";
-		right_pairs[p++] = "RECENT";
-	}
-
-	// search hint at root (hint only — START still opens search when the
-	// "Show search hint" Appearance setting hides it)
-	if (CFG_getShowSearchHint() && !(show_setting && !GetHDMI()) && !GetHDMI() &&
-		stack->count == 1 && total > 0) {
-		right_pairs[p++] = "START";
-		right_pairs[p++] = "SEARCH";
-	}
-
-	// navigation actions
-	if (total == 0) {
-		if (stack->count > 1) {
-			right_pairs[p++] = "B";
-			right_pairs[p++] = "BACK";
-		}
-	} else {
-		bool netplay_hint = CFG_getShowNetplayHint() && entryNetplayCapable(entry); // Y still starts netplay when hidden
-		if (stack->count > 1) {
-			right_pairs[p++] = "B";
-			right_pairs[p++] = "BACK";
-		}
-		if (netplay_hint) {
-			right_pairs[p++] = "Y";
-			right_pairs[p++] = "NETPLAY";
-		}
-		if (resume.can_resume) {
-			right_pairs[p++] = "X";
-			right_pairs[p++] = "RESUME";
-		}
-		if (isCollectionRow(entry)) { // Rename and Delete
-			right_pairs[p++] = "MENU";
-			right_pairs[p++] = "OPTIONS";
-		}
-		right_pairs[p++] = "A";
-		right_pairs[p++] = "OPEN";
-	}
-
-	// past four (or the screen's width) the bar drops the least needed itself, B BACK first (UI_hintDropRank); over a
-	// List its first hint starts in line with the rows' text, over the Grid, Carousel and Minimal at the bar's padding
-	if (right_pairs[0])
-		UI_renderButtonHintBarAt(screen, right_pairs, 204,
-								 GameList_listShown() ? GameList_textX() : SCALE1(PADDING) + SCALE1(BUTTON_MARGIN));
-}
-
-// No background at all (no bg.png or folder background): drops whatever is loaded, and forgets the resolve so a
-// screen with a background reloads it when it comes back.
-static void clearBackground(void) {
-	folderBgPath[0] = '\0';
-	bgLastType = -1;
-	bgResolveValid = false;
-	onBackgroundLoaded(NULL); // a no-op while nothing is loaded
-}
-
-// A Grid, Carousel or Backdrop screen draws on plain black (or the Backdrop picture, on `screen`): no bg.png,
-// folder background or game art. The Consoles tab's Carousel with Layouts > Consoles background: Background keeps
-// the List's background instead (the selected console's .media/bg.png, else the global bg.png), seen through the
-// row's body.
-static void clearArtForGrid(SDL_Surface* screen, int lastScreen) {
-	if (RowView_consoleBackground()) {
-		int n = top->entries->count;
-		Entry* entry = top->selected >= 0 && top->selected < n ? top->entries->items[top->selected] : NULL;
-		bool names = true;
-		resolveAndLoadBackground(NULL, NULL, tabBackground(MENU_TAB_CONSOLES, entry), &names);
-	} else {
-		clearBackground();
-	}
-	had_thumb = false;
-	ox = screen->w;
-	if (!list_art_cleared || lastScreen != SCREEN_GAMELIST) {
-		startLoadThumb("", THUMB_COMPOSE_BG);
-		list_art_cleared = true;
-	}
-	// no marquee on a Grid screen: a List's leftover state would keep ticking on the scroll-text layer
-	if (GameList_scrollBusy())
-		ScrollText_clear(&list_scroll);
-}
-
-// A console's logo (or Home's List's tool icon) dimmed on the right behind the rows, centred on them (band_y, band_h): a
-// GPU sprite under the screen, decoded on the art loader's thread. True while it is still decoding.
-static bool listLogoSprite(SDL_Surface* screen, const char* file, int band_y, int band_h) {
-	bool pending = false;
-	SDL_Surface* logo = MenuArt_peek(file, screen->w * 40 / 100, band_h * 60 / 100, &pending);
-	SDL_Texture* lt = logo ? PLAT_textureForSurface(logo) : NULL;
-	if (lt) // white at 16%: the PNG's off-white (0xE0) at 18.4%
-		PLAT_spriteAddUnder(lt, NULL,
-							&(SDL_Rect){screen->w - SCALE1(23) - logo->w, band_y + (band_h - logo->h) / 2, logo->w,
-										logo->h},
-							47, NULL);
-	return pending;
-}
-
-// ROM_findListArt for the selected game of `list` (2-6 stats), remembered while the row, the list (its serial and the
-// tab generation), the List art setting and list_art_epoch stay: the List redraws every frame of a glide or marquee.
-static bool listArtFor(Directory* list, Entry* entry, char* out, size_t size) {
-	static char last_path[MAX_PATH], last_art_path[MAX_PATH];
-	static unsigned last_list, last_gen, last_epoch;
-	static int last_art = -1;
-	static bool last_fit;
-	int art = CFG_getGameListArt();
-	if (last_art != art || last_list != list->serial || last_gen != MenuTabs_generation() ||
-		last_epoch != list_art_epoch || strcmp(last_path, entry->path) != 0) {
-		last_fit = ROM_findListArt(entry->path, art, last_art_path, sizeof(last_art_path));
-		last_art = art;
-		last_list = list->serial;
-		last_gen = MenuTabs_generation();
-		last_epoch = list_art_epoch;
-		snprintf(last_path, sizeof(last_path), "%s", entry->path);
-	}
-	snprintf(out, size, "%s", last_art_path);
-	return last_fit;
-}
-
 void GameList_render(SDL_Surface* screen, int lastScreen,
 					 IndicatorType show_setting, SDL_Surface* blackBG) {
-	list_body_clear = false; // only a List render with all its rows on the GPU sets it
-	list_body_row = (SDL_Rect){0, 0, 0, 0};
-	if (BosGames_active()) { // Brick OS: เกม (DESIGN.md 6.3)
-		BosGames_render(screen);
-		return;
-	}
-	list_hold_tex = NULL; // the frame's sprites start over (nextui.c's PLAT_spritesClear)
-	if (Home_active() && !Home_isList()) {
-		// the global bg.png, as on every main-menu tab, and no thumbnail (Home draws its own pictures)
-		bool names = true;
-		resolveAndLoadBackground(NULL, NULL, NULL, &names);
-		had_thumb = false;
-		ox = screen->w;
-		if (!list_art_cleared || lastScreen != SCREEN_GAMELIST) {
-			startLoadThumb("", THUMB_COMPOSE_BG);
-			list_art_cleared = true;
-		}
-		Home_render(screen, lastScreen);
-		if (lastScreen == SCREEN_OFF)
-			GFX_animateSurfaceOpacity(blackBG, 0, 0, screen->w, screen->h, 255, 0,
-									  CFG_getMenuTransitions() ? 200 : 20, LAYER_THUMBNAIL);
-		return;
-	}
-
-	bool grid = GridView_active(), minimal = MinView_active();
-	if (grid || minimal || RowView_active()) {
-		clearArtForGrid(screen, lastScreen);
-		if (grid)
-			GridView_render(screen, lastScreen);
-		else if (minimal)
-			MinView_render(screen, lastScreen);
-		else
-			RowView_render(screen, lastScreen);
-		renderHints(screen, show_setting); // over the black body (or the picture), as on List
-		if (lastScreen == SCREEN_OFF)
-			GFX_animateSurfaceOpacity(blackBG, 0, 0, screen->w, screen->h, 255, 0,
-									  CFG_getMenuTransitions() ? 200 : 20, LAYER_THUMBNAIL);
-		return;
-	}
-
-	// Home's List (Layouts > Home layout: List) is this List over Home's own rows: Continue (its tag before the name),
-	// the pinned games, the pinned tools; its stats strip above them, its art and hints its own
-	bool home_list = Home_isList();
-	Directory* list = shownList();
-	int total = list->entries->count;
-
-	Entry* entry = total > 0 ? list->entries->items[list->selected] : NULL;
-	char path_copy[1024];
-	char* rompath = NULL;
-
-	if (entry) {
-		strncpy(path_copy, entry->path, sizeof(path_copy) - 1);
-		path_copy[sizeof(path_copy) - 1] = '\0';
-
-		rompath = dirname(path_copy);
-	}
-
-	// Always show names: the tabbed root is a plain list, so hiding them (the old "Show folder names
-	// at root" = Off behind a global bg.png) would blank the whole main menu.
-	bool list_show_entry_names = true;
-
-	// the root tab, or a hidden tab's list pushed over it (its own tab's backgrounds and art); the Game Switcher's List
-	// is a game list's
-	bool sw_list = GameSwitcher_isList();
-	int look = sw_list ? -1 : GameList_lookTab();
-	bool at_root = look >= 0;
-	MenuTabId tab = at_root ? (MenuTabId)look : MenuTabs_current();
-	// None (a game list's Layouts > List art, or the Consoles tab's Layouts > Consoles background): a plain list on
-	// black, no game art, controller or background picture
-	bool plain = at_root ? tab == MENU_TAB_CONSOLES && CFG_getConsoleArt() == CONSOLE_ART_NONE
-						 : CFG_getGameListArt() == GAME_LIST_ART_NONE;
-	// Home holds games; Consoles, Collections and Tools draw no game art (only a user's own
-	// .media background, below; plain lists for Collections and Tools)
-	bool game_art = (!at_root || tab == MENU_TAB_HOME) && !plain;
-
-	// load folder background. Every main-menu tab shows the global bg.png (no
-	// entry): pinned shortcuts and tools would otherwise clear it or show a
-	// tool's own background. Game lists keep the per-entry background. The
-	// Consoles and Collections tabs show the selected row's own .media
-	// background instead when the card has one (tabBackground).
-	if (plain)
-		clearBackground();
+	(void)lastScreen, (void)show_setting, (void)blackBG;
+	if (BosGames_active())
+		BosGames_render(screen); // เกม (DESIGN.md 6.2-6.4)
 	else
-		resolveAndLoadBackground(at_root ? NULL : entry, rompath, at_root ? tabBackground(tab, entry) : NULL,
-								 &list_show_entry_names);
-
-	// load game thumbnails
-	if (!game_art) {
-		// Clear the art the way a game without any does: an empty path loads
-		// nothing, so the loader drops thumbbmp and the thumbnail layer (or the
-		// background style's art) empties once the miss comes back. Once per
-		// switch to a tab without art (or return from another screen, which may
-		// have loaded art), not every frame: each clear re-uploads the layer.
-		had_thumb = false;
-		ox = screen->w;
-		if (!list_art_cleared || lastScreen != SCREEN_GAMELIST) {
-			startLoadThumb("", THUMB_COMPOSE_BG);
-			list_art_cleared = true;
-		}
-	} else if (total > 0) {
-		list_art_cleared = false;
-		// The game's screenshot as the background art behind the list (LIST-LAYOUT §6), or with Layouts > List art =
-		// Mix, 3D box art, 2D box art or Wheel and that picture on the card, it fitted into a hard-edged box on the right; or
-		// nothing. The screenshot paints behind the rows, so the title runs the full screen width (matching an
-		// art-less row) and a long title may reach over the image's bright side; the box is solid, so the titles
-		// stop short of it.
-		// Home's List: Continue's resume frame first, a game without a screenshot its abstract picture, a tool none
-		// (always behind the rows)
-		char thumbpath[1024];
-		bool fit = false;
-		if (home_list)
-			Home_listArtPath(thumbpath, MAX_PATH); // a key too long for the loader's MAX_PATH falls back
-		else if (sw_list)
-			GameSwitcher_listArtPath(thumbpath, MAX_PATH); // the resume frame, as Home's List's Continue
-		else											   // else the screenshot: scraped, else the root .media picture
-			fit = listArtFor(list, entry, thumbpath, sizeof(thumbpath));
-		had_thumb = startLoadThumb(thumbpath, fit ? THUMB_COMPOSE_FIT : THUMB_COMPOSE_BG);
-		// The consumers add SCALE1(BUTTON_MARGIN) back to ox, so this yields the art-less full-width row's available
-		// width, or for the box, titles ending BUTTON_MARGIN before it as they end BUTTON_MARGIN before the
-		// screen's edge.
-		if (!had_thumb)
-			ox = screen->w;
-		else if (fit)
-			ox = ArtBg_fitOriginX(screen->w, screen->h, SCALE1(BUTTON_MARGIN)) - SCALE1(BUTTON_MARGIN * 2);
-		else
-			ox = screen->w - SCALE1(BUTTON_MARGIN * 2);
-	}
-
-	// the rows' geometry: whole px rows of row_h (nxListFit), the band below them
-	InfoBandLayout rows_layout = listLayout();
-	int row_h = rows_layout.row_h;
-	// the selection a row clear of an edge with more past it, whatever set the window (the scroll fade's margin)
-	if (total > 0)
-		ListWindow_keepMargin(total, LIST_FADE_MARGIN, list->selected, &list->start, &list->end);
-	TTF_Font* list_font = listFont(atRoot()); // the rows' text (the main menu's per device), as listLayout()
-
-	// Consoles tab: the selected console's controller (Layouts > Consoles background), else its logo, dimmed, on the
-	// right behind the rows (the page background, cropped only by the screen edges). Background or None, the right side stays empty for every console.
-	if (total > 0 && at_root && tab == MENU_TAB_CONSOLES && CFG_getMenuControllerArt()) {
-		const char* slash = strrchr(entry->path, '/');
-		const char* folder = slash ? slash + 1 : entry->path;
-		const char* pad_id = Pad_idForFolder(folder);
-		char logo[MAX_PATH];
-		const char* logo_file = MenuLogo_fileFor(entry->path, logo, sizeof(logo));
-		// Both are GPU sprites under the screen (PLAT_spriteAddUnder), seen through its clear body under the rows and
-		// dimmed by the hint bar's scrim where they reach into it, and both decode on the art loader's thread: a step
-		// never waits on a PNG, and a pad still decoding draws nothing (not the logo) until it lands
-		// (GameList_artWaiting keeps the redraws coming; GameList_prefetchIdle asks for the neighbours' ahead).
-		int pad_x, pad_y;
-		SDL_Surface* pad = pad_id ? ControllerArt_list(pad_id, screen->w, screen->h, &pad_x, &pad_y) : NULL;
-		bool pad_pending = pad_id && ControllerArt_listPending();
-		list_art_waiting = pad_pending;
-		SDL_Texture* tex = pad ? PLAT_textureForSurface(pad) : NULL;
-		if (tex) // baked at its 35%, placed and rotated for this screen
-			PLAT_spriteAddUnder(tex, NULL, &(SDL_Rect){pad_x, pad_y, pad->w, pad->h}, 255, NULL);
-		else if (!pad_pending && logo_file)
-			list_art_waiting = listLogoSprite(screen, logo_file, shownListTop(), rows_layout.rows * row_h);
-	} else if (home_list && Home_listToolIcon()) {
-		// Home's List on a tool: its icon large and dim on the right, as a console's logo
-		list_art_waiting = listLogoSprite(screen, Home_listToolIcon(), shownListTop(), rows_layout.rows * row_h);
-	} else {
-		list_art_waiting = false;
-	}
-
-	// after the controller art: its bottom reaches into the hint bar, and blitted over the bar's 80% scrim it showed
-	// undimmed there, a hard edge under the band's fade (which ends at the bar's 80%)
-	if (sw_list && CFG_getButtonHints())
-		GameSwitcher_renderListHints(screen); // the switcher's own (B BACK, Y REMOVE, A RESUME), as on Full screen
-	else if (sw_list && infoLineInBar())
-		renderHintScrim(screen); // a game's info line sits in the bar's row, as a game list's
-	else if (CFG_getButtonHints() && home_list && !MenuTabs_rowShown())
-		Home_renderListHints(screen); // Home's own (A RESUME / PLAY / the tool's name), as its Grid's and Carousel's
-	else if (CFG_getButtonHints())
-		renderHints(screen, show_setting);
-	else if ((stack->count > 1 || (home_list && !MenuTabs_rowShown())) && infoLineInBar()) // a game list and Home's List: a game's info line
-		renderHintScrim(screen);														   // sits in the bar's row (over its art); without one, and the other tabs: no shade
-
-	// The rows and the selection pill go to the GPU as sprites over the screen (their text from the text cache's
-	// surfaces, the pill from a tinted atlas), so a glide that only moves the pill leaves the screen as it was and
-	// little is uploaded. Not under a context menu (it draws over the screen, under the sprites); the selected row's
-	// marquee stays in the screen (its own layer).
-	bool row_sprites = !ContextMenu_isOpen();
-	list_body_clear = row_sprites;
-	if (home_list && Home_listHasStrip()) { // Home's stats strip, in the screen over the rows' top
-		Home_renderListStrip(screen);
-		list_body_clear = false;
-	}
-	// Home's List: Continue's row (always the first) wears its tag after the name, the name's room short of it
-	int tag_w = home_list ? Home_listTagWidth() : 0;
-
-	// The info band (a GPU layer), drawn even for an empty list. Drawn before the rows: the marquee below
-	// may present mid-render, and the band must already be back on its layer by then (no blink).
-	renderInfoBand();
-	if (total > 0) {
-		int selected_row = list->selected - list->start;
-		// Row text start (GameList_textX): the pill's edge on the side margin, the text its 14 dp
-		// (SCALE1(BUTTON_PADDING)) in from there.
-		int row_text_x = GameList_textX();
-		int row_pill_x = UI_listPillXFor(row_text_x);
-
-		// Glide the selection pill to the selected row. Drawn here, decoupled from
-		// the per-row loop, so it can sit between rows mid-slide; the rows below
-		// then draw text only (no per-row pill background).
-		bool pill_animating = false;
-		int pill_y = -1;		  // current pill top-y; used by the row loop to tint the
-								  // row the pill is over (see color-tracking note below)
-		bool pill_sprite = false; // the pill went to the GPU (over the screen: it hides what the screen has under it)
-		// the pill and the rows fade at an edge with more rows past it (ended before the marquee: its GPU scroll
-		// presents a frame itself)
-		int rows_top = shownListTop(), fade_h = row_h / LIST_FADE_DIV;
-		ScrollFade fade = {rows_top, fade_h, rows_top + rows_layout.rows * row_h, fade_h, true, row_sprites};
-		ScrollFade_begin(screen, &fade);
-		if (list_show_entry_names) {
-			Entry* sel = list->entries->items[list->selected];
-			char* sel_name = sel->name;
-			char* sel_unique = sel->unique;
-			trimSortingMeta(&sel_name);
-			if (sel_unique)
-				trimSortingMeta(&sel_unique);
-			char* sel_text = sel_unique ? sel_unique : sel_name;
-			int sel_avail = MAX(0, (had_thumb ? ox + SCALE1(BUTTON_MARGIN)
-											  : screen->w - SCALE1(BUTTON_MARGIN)) -
-									   SCALE1(PADDING) - UI_listEdgeInset() - row_pill_x);
-			char sel_trunc[256];
-			int sel_pill_w =
-				UI_calcListPillWidth(list_font, sel_text, sel_trunc, sel_avail, list->selected == 0 ? tag_w : 0);
-			int target_y = shownListTop() + selected_row * row_h;
-			// A page/list change (folder enter/exit, a tab switch: the `top` Directory's serial
-			// changes) snaps the pill to the new selection instead of gliding in
-			// from the previous list's row, which briefly flashed the old position.
-			// Keyed on the serial, not the pointer: a freed Directory's address is often reused.
-			bool list_changed = list->serial != list_pill_prev_top ||
-								MenuTabs_generation() != list_pill_prev_gen;
-			list_pill_prev_top = list->serial;
-			list_pill_prev_gen = MenuTabs_generation();
-			// On a wrap (last<->first), enter from the near edge in the direction of
-			// travel instead of sliding the whole list: forward wrap (last->first)
-			// drops in from just above the first row; backward wrap (first->last)
-			// rises up from just below the last row. Done by seeding the glide's
-			// start position (current_y) one row off the target edge.
-			int cur_sel = list->selected;
-			bool wrap_fwd = !list_changed && list_pill_prev_sel == total - 1 && cur_sel == 0 && total > 1;
-			bool wrap_bwd = !list_changed && list_pill_prev_sel == 0 && cur_sel == total - 1 && total > 1;
-			list_pill_prev_sel = cur_sel;
-			if (target_y != list_pill_target || list_changed) {
-				bool animate = list_pill_target >= 0 && !ContextMenu_isOpen() && !list_changed;
-				if (wrap_fwd)
-					list_pill_anim.current_y = target_y - row_h;
-				else if (wrap_bwd)
-					list_pill_anim.current_y = target_y + row_h;
-				UI_pillAnimSetTarget(&list_pill_anim, target_y, sel_pill_w, animate);
-				list_pill_target = target_y;
-			}
-			pill_y = UI_pillAnimTick(&list_pill_anim);
-			pill_animating = UI_pillAnimIsActive(&list_pill_anim);
-			if (!pill_animating) {
-				// Width changes outside a glide (e.g. a thumbnail arriving
-				// re-truncates the selected title) snap directly — only
-				// selection moves are animated.
-				list_pill_anim.current_w = sel_pill_w;
-				list_pill_anim.target_w = sel_pill_w;
-			}
-			// Clip the pill to the list band: a wrap glide seeds the pill one
-			// row beyond the list edge, and unclipped it would slide over the
-			// menu bar (top) or button hint bar (bottom). Clipped, the incoming
-			// pill is revealed only through the first/last row.
-			// The pill keeps its PILL_SIZE (the pill art's height: its end caps can't stretch), centred on the row like
-			// the row's text, the difference split evenly (rounded). nxListFit lets a row shrink by up to 5% (Brick
-			// main menu 89 px, Smart Pro S game lists 58 px), so the pill may overhang its row by a px; it is clipped to
-			// the list area: never above the list top (the header or the tab row's gap) nor below the band's top.
-			int pill_h = row_h < SCALE1(PILL_SIZE) * 19 / 20 ? row_h : SCALE1(PILL_SIZE); // a shorter pitch: the row's
-			int pill_off = (int)floorf((row_h - pill_h) / 2.0f + 0.5f);
-			int below = pill_h + pill_off - row_h; // the overhang under the last row, when the pill is taller
-			int band_rows = list->end - list->start;
-			int clip_bottom = shownListTop() + band_rows * row_h + (below > 0 ? below : 0);
-			// the band's top moved as the rows did (listShift: only ever into an empty band)
-			int band_limit = rows_layout.band_top + shownListTop() - rows_layout.list_top;
-			if (clip_bottom > band_limit)
-				clip_bottom = band_limit;
-			SDL_Rect band = {0, shownListTop(), screen->w, clip_bottom - shownListTop()};
-			SDL_Rect prev_clip;
-			SDL_GetClipRect(screen, &prev_clip);
-			SDL_SetClipRect(screen, &band);
-			SDL_Rect pill = {row_pill_x, pill_y + pill_off, list_pill_anim.current_w, pill_h};
-			pill_sprite = row_sprites && UI_listItemBgSprites(&pill, &band);
-			if (!pill_sprite) {
-				UI_drawListItemBg(screen, &pill, true);
-				list_body_clear = false;
-			}
-			SDL_SetClipRect(screen, &prev_clip);
-		}
-
-		// the selected row's marquee, drawn after the loop when the rows are sprites: its GPU scroll presents a frame
-		// itself (ScrollText -> PLAT_GPU_Flip), and by then every row's sprite must be in (no rows missing below it)
-		struct {
-			bool on;
-			char* text;
-			int x, y, w;
-			bool over;
-		} marquee = {false};
-		for (int i = list->start, j = 0; i < list->end; i++, j++) {
-			Entry* entry = list->entries->items[i];
-			char* entry_name = entry->name;
-			char* entry_unique = entry->unique;
-			bool row_is_selected = (j == selected_row);
-
-			// Calculate per-item available width (thumbnail-aware)
-			int available_width =
-				MAX(0, (had_thumb ? ox + SCALE1(BUTTON_MARGIN)
-								  : screen->w - SCALE1(BUTTON_MARGIN)) -
-						   SCALE1(PADDING) - UI_listEdgeInset() - row_pill_x);
-
-			// Prepare display text: prefer unique name, fall back to entry name
-			trimSortingMeta(&entry_name);
-			if (entry_unique)
-				trimSortingMeta(&entry_unique);
-			char* display_text = entry_unique ? entry_unique : entry_name;
-
-			int y = shownListTop() + j * row_h;
-
-			if (list_show_entry_names) {
-				char truncated[256];
-				ListLayout item_layout = {
-					.item_h = row_h,
-					.max_width = available_width,
-				};
-				// selected=false: the selection background is the moving pill drawn
-				// above, not a per-row static pill.
-				int row_tag_w = i == 0 ? tag_w : 0; // Home's Continue tag, after the name
-				ListItemPos pos = UI_renderListItemPill(
-					screen, &item_layout, list_font,
-					display_text, truncated, y, false, row_tag_w);
-				pos.text_x = row_text_x; // the shared renderer's x is the 14 dp inset; the main menu sits on 24 dp
-				int text_width = pos.pill_width - SCALE1(BUTTON_PADDING * 2) - row_tag_w;
-				// the tag tints with the row (pill_over, below): drawn with it, a sprite when the rows are
-				bool tag_over = row_tag_w > 0 && pill_y >= 0 && abs(pill_y - y) * 2 < row_h;
-				if (row_tag_w > 0) { // after the name as drawn: its width, or its room's end when it is cut or scrolls
-					int name_w = 0;
-					GFX_measureText(list_font, display_text, &name_w, NULL); // Brick OS: Thai names
-					if (name_w > text_width)
-						name_w = text_width;
-					Home_listDrawTag(screen, pos.text_x + name_w, pos.text_y, TTF_FontHeight(list_font), tag_over,
-									 row_sprites);
-				}
-				// This call site is the only place list_scroll resyncs (via
-				// ScrollText_update's strcmp), so while it's gated off below a
-				// context action that changes the selection (Delete/Rename Rom,
-				// Remove Game, Pin, Tools, Refresh) would leave the state
-				// describing the *old* title at the *old* row — and the guard
-				// frames after close would then animate that stale band over the
-				// correct list. Drop the state instead: ScrollText_clear empties
-				// text and needs_scroll, so GameList_scrollBusy() goes false and
-				// ScrollText_animateOnly cannot fire until a real (ungated)
-				// ScrollText_render has refreshed last_x/last_y/last_font. Note
-				// ScrollText_reset would NOT be safe here — it leaves
-				// needsRender() true with those last_* fields stale.
-				if (row_is_selected && ContextMenu_isOpen() &&
-					strcmp(list_scroll.text, display_text) != 0)
-					ScrollText_clear(&list_scroll);
-				// Freeze the marquee while the context menu is up: its GPU path
-				// presents the screen itself (ScrollText_render ->
-				// GFX_scrollTextTexture -> PLAT_GPU_Flip), so it would show one
-				// full vsync frame *after* nextui.c cleared LAYER_OVERLAY but
-				// *before* ContextMenu_render — the undimmed, menu-less list =
-				// a full-screen flash on every keypress. Passing NULL takes the
-				// static/truncated path (no present), which is also the correct
-				// modal behaviour. Same class of bug as 81a0c40a.
-				// Tint the row the pill is physically over, so the selected colour
-				// (picked to sit on the pill) swaps in lockstep with the glide: the
-				// old row stays lit until the pill leaves it and the new row lights
-				// the moment the pill arrives, rather than the colour flipping only
-				// when the animation ends. "Over" = the pill covers a majority of
-				// the row, which also guarantees the colour never shows on bare
-				// background. The marquee still waits until the pill has fully
-				// settled on the actual selection (and the context menu is closed).
-				bool pill_over = pill_y >= 0 &&
-								 abs(pill_y - y) * 2 < row_h;
-				bool use_marquee = row_is_selected && !pill_animating &&
-								   !ContextMenu_isOpen();
-				// a selected title that fits has nothing to scroll: a sprite like the rest (its marquee state
-				// dropped, so the idle tick has nothing stale to draw)
-				if (use_marquee && row_sprites && !entry_unique &&
-					UI_listItemTextFits(display_text, list_font, text_width, pill_over)) {
-					use_marquee = false;
-					if (list_scroll.text[0])
-						ScrollText_clear(&list_scroll);
-				}
-				if (entry_unique && !use_marquee &&
-					strncmp(entry_unique, entry_name, strlen(entry_name)) == 0) {
-					// Duplicate-name row: name in the list colour, disambiguating
-					// suffix ("(EMU)" or the filename remainder) dimmed, as in
-					// upstream NextUI. The marquee row stays single-colour: the
-					// scroll texture is one surface.
-					if (!row_sprites ||
-						!UI_listItemTextDimSuffixSprite(entry_name, entry_unique + strlen(entry_name), list_font,
-														pos.text_x, pos.text_y, text_width, pill_over)) {
-						list_body_clear = false; // this row is in the screen
-						UI_renderListItemTextDimSuffix(screen, entry_name,
-													   entry_unique + strlen(entry_name),
-													   list_font, pos.text_x, pos.text_y,
-													   text_width, pill_over);
-					}
-				} else if (use_marquee || !row_sprites ||
-						   !UI_listItemTextSprite(display_text, list_font, pos.text_x, pos.text_y, text_width,
-												  pill_over)) {
-					// this row is in the screen: the selected one's marquee is the one row the body may hold
-					if (use_marquee && row_sprites) {
-						list_body_row = (SDL_Rect){0, pos.text_y, screen->w, TTF_FontHeight(list_font)};
-						marquee.on = true, marquee.text = display_text, marquee.x = pos.text_x;
-						marquee.y = pos.text_y, marquee.w = text_width, marquee.over = pill_over;
-					} else {
-						list_body_clear = false;
-						UI_renderListItemText(screen,
-											  use_marquee ? &list_scroll : NULL,
-											  display_text, list_font,
-											  pos.text_x, pos.text_y, text_width, pill_over);
-					}
-				}
-			}
-		}
-		ScrollFade_end(screen, list->start > 0, list->end < total);
-		if (marquee.on) {
-			UI_renderListItemText(screen, &list_scroll, marquee.text, list_font, marquee.x, marquee.y, marquee.w,
-								  marquee.over);
-			// held still (the pre-scroll delay, or nothing to scroll), the title it blitted into the screen sits under
-			// the sprite pill: the same title as a sprite over it. Scrolling, the scroll layer (over the sprites) has it.
-			// (A row clipped away entirely leaves the state as it was.)
-			if (pill_sprite && strcmp(list_scroll.text, marquee.text) == 0)
-				list_hold_tex =
-					UI_listItemMarqueeHoldSprite(&list_scroll, list_font, marquee.x, marquee.y, marquee.over);
-		}
-	} else {
-		UI_renderCenteredMessage(screen, GameList_emptyText());
-		list_body_clear = false;
-	}
-	// waking from sleep fades in from black, an empty list ("Empty folder") too, as Home, the Grid and the rows do
-	if (lastScreen == SCREEN_OFF)
-		GFX_animateSurfaceOpacity(blackBG, 0, 0, screen->w, screen->h, 255, 0, CFG_getMenuTransitions() ? 200 : 20,
-								  LAYER_THUMBNAIL);
+		HomeBos_render(screen); // หน้าแรก (DESIGN.md 6.1)
 }

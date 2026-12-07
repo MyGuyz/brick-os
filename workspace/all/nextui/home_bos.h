@@ -63,6 +63,5 @@ bool BosGames_search(bool from_home, bool* dirty);
 void BosGames_endSearch(void); // leaving เกม: the results go, the page is as it was before Y
 // ปุ่มพิเศษ (DESIGN.md §6.9b)
 bool BosPick_poll(bool* dirty); // a pick Settings asked for: starts it; true while picking
-bool BosPick_active(void);
 int BosAction_poll(bool* dirty); // an action keymon left: 0 none, 1 run, 2 open the Game Switcher
 #endif

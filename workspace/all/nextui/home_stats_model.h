@@ -63,6 +63,5 @@ size_t HomeStats_format(const HomeStatsKey* key, const HomeStats* st, char* buf,
 bool HomeStats_parse(const char* text, const HomeStatsKey* key, HomeStats* out);
 
 // Heatmap cell alpha: 20 / 51 / 115 / 204 for the 8% / 20% / 45% / 80% steps (none, < 30 min, < 2 h, ≥ 2 h).
-int HomeStats_shadeAlpha(int seconds);
 
 #endif // HOME_STATS_MODEL_H

@@ -50,10 +50,8 @@ Array* getTools(void);
 // What opening this Consoles row lists, over every folder the row merges (the emulist's count column, a table
 // lookup); a folder the Consoles tab doesn't list counts as the row that collates it, else 0. -1 for a row
 // that isn't a console folder.
-int Content_consoleGameCount(const Entry* console_row);
 // The rom caches' fp (16 hex digits); "empty" when the Consoles tab lists nothing (an empty library is still
 // a library).
-const char* Content_libraryFingerprint(void);
 // Calls cb (may be NULL) with the SD path of each line of the collection file at `path` that resolves to an
 // existing file -- the rows opening the collection lists -- until cb returns false. Returns how many resolved,
 // or -1 when the file can't be opened. Thread-safe (file I/O only).

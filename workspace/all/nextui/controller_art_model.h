@@ -28,15 +28,10 @@ typedef struct {
 	float w, h;
 } PadSize;
 // An image of aspect w/h fitted in box_w x box_h (keeping its aspect).
-PadSize Pad_fit(float aspect, float box_w, float box_h);
 // The pad's box behind a logo slot of height h: the horizontal Carousel's 3.0 h x 1.95 h, the vertical's 2.8 h x 1.85 h.
-PadSize Pad_rowBox(float h);
-PadSize Pad_stackBox(float h);
 // The pad's opacity at distance d from the selection: 0.6 at the focused item, gone one step away.
-float Pad_alpha(float d);
 
 // The List's pad for a screen_w x screen_h screen: the baked image's suffix ("1024x768", "1280x720") and its top-left.
 // False for any other screen (no image baked for it).
-bool Pad_listPos(const PadTableRow* row, int screen_w, int screen_h, const char** suffix, int* x, int* y);
 
 #endif

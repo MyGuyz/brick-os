@@ -63,88 +63,6 @@ static void barTitle(SDL_Surface* s, const char* title);
 
 #define BOS_RES RES_PATH "/bos"
 
-static float k = 1.0f; // screen width / 1024
-static int P(float v) {
-	return (int)(v * k + 0.5f);
-}
-
-// ---- fonts: Inter at four weights, IBM Plex Sans Thai (font1-thai.ttf) for any string with Thai ----
-typedef struct {
-	int px, weight;
-	bool thai;
-	TTF_Font* f;
-} FontSlot;
-static FontSlot fonts[32];
-static int nfonts;
-
-static TTF_Font* fontFor(int px, int weight, bool thai) {
-	for (int i = 0; i < nfonts; i++)
-		if (fonts[i].px == px && fonts[i].weight == weight && fonts[i].thai == thai)
-			return fonts[i].f;
-	if (nfonts == (int)(sizeof(fonts) / sizeof(fonts[0])))
-		return NULL;
-	char path[MAX_PATH];
-	TTF_Font* f;
-	if (thai) {
-		f = weight >= 600 ? TTF_OpenFont(RES_PATH "/font1-thai-semibold.ttf", px) : NULL; // a real SemiBold (bos_ui.c)
-		if (!f)
-			f = TTF_OpenFont(GFX_getThaiFontPath(), px);
-	} else {
-		const char* name = weight >= 700 ? "Inter-Bold" : weight >= 600 ? "Inter-SemiBold"
-													: weight >= 500	  ? "Inter-Medium"
-																	  : "Inter-Regular";
-		snprintf(path, sizeof(path), "%s/%s.ttf", BOS_RES, name);
-		f = TTF_OpenFont(path, px);
-	}
-	if (!f)
-		return NULL;
-	fonts[nfonts++] = (FontSlot){px, weight, thai, f};
-	return f;
-}
-
-static SDL_Color rgb(uint32_t c, float a) {
-	// a < 1: the colour over the black page (the mockup's opacity on a black ground)
-	return (SDL_Color){(Uint8)(((c >> 16) & 255) * a), (Uint8)(((c >> 8) & 255) * a), (Uint8)((c & 255) * a), 255};
-}
-static uint32_t mapc(SDL_Surface* s, uint32_t c, float a) {
-	SDL_Color q = rgb(c, a);
-	return SDL_MapRGB(s->format, q.r, q.g, q.b);
-}
-
-// Text whose top of line is `y` (the Inter line box at px: its ascent sets the baseline for both scripts).
-static int textW(const char* s, int px, int weight) {
-	return BOS_textW(s, px, weight); // kept between frames by the kit
-}
-static int lineH(int px) {
-	TTF_Font* f = fontFor(px, 400, false);
-	return f ? TTF_FontHeight(f) : px;
-}
-static void text(SDL_Surface* dst, const char* s, int px, int weight, uint32_t c, float a, int x, int y) {
-	BOS_text(dst, s, px, weight, c, a, x, y); // the kit keeps the drawn string: FreeType ran for every string every frame
-}
-// `s` cut with "…" to max_w
-static void fit(const char* s, int px, int weight, int max_w, char* out, size_t size) {
-	snprintf(out, size, "%s", s ? s : "");
-	if (textW(out, px, weight) <= max_w)
-		return;
-	size_t n = strlen(out);
-	while (n > 0) {
-		do
-			n--;
-		while (n > 0 && ((unsigned char)out[n] & 0xC0) == 0x80);
-		char buf[512];
-		snprintf(buf, sizeof(buf), "%.*s\xE2\x80\xA6", (int)n, out);
-		if (textW(buf, px, weight) <= max_w) {
-			snprintf(out, size, "%s", buf);
-			return;
-		}
-	}
-	out[0] = '\0';
-}
-
-static void rrect(SDL_Surface* s, int x, int y, int w, int h, int r, uint32_t c, float a) {
-	UI_fillRoundedRect(s, x, y, w, h, r, mapc(s, c, a));
-}
 
 // ==== Home v2 (DESIGN.md 6.1): status bar, เล่นต่อ carousel, pinned app row + ทั้งหมด, hint bar — all from bos_ui ====
 
@@ -336,7 +254,7 @@ int HomeBos_page(void) {
 }
 
 bool HomeBos_active(void) {
-	return Home_active() && CFG_getHomeStyle() == HOME_STYLE_GRID;
+	return Home_active();
 }
 
 void HomeBos_reset(void) {
@@ -1331,10 +1249,6 @@ static void pickDone(const char* value, const char* label) {
 	int i = findApp("Settings");
 	if (i >= 0 && apps[i].path[0])
 		openPakInPlace(apps[i].path);
-}
-
-bool BosPick_active(void) {
-	return pick_kind != PICK_NONE;
 }
 
 // a pick Settings asked for (/tmp/bos_pick): starts on its screen; true while picking

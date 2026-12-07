@@ -22,26 +22,20 @@
 #include "gameinfo.h"
 #include "home_stats.h"
 #include "gamelist.h"
-#include "gridview.h"
-#include "minview.h"
 #include "home.h"
 #include "homeart.h"
-#include "infoband.h"
-#include "scroll_fade.h"
+#include "infoband_layout.h"
 #include "gameswitcher.h"
 #include "imgloader.h"
 #include "launcher.h"
 #include "menuart.h"
-#include "controller_art.h"
 #include "menutabs.h"
 #include "home_bos.h"
 #include "ui_font.h"
-#include "tiles.h"
 #include "ui_contextmenu.h"
 #include "ui_fade.h"
 #include "ui_listview.h"
 #include "recents.h"
-#include "rowview.h"
 #include "artloader.h"
 #include "types.h"
 #include "cpu_policy.h"
@@ -111,15 +105,6 @@ static void Menu_init(void) {
 
 	GameList_init(simple_mode);
 }
-// The last frame drew its moving pictures as GPU sprites (the Consoles carousel, the Grid) and nothing into the
-// screen's body: the body is still black, and only the bars' rows changed.
-static bool sprites_last = false;
-// The last frame was a List with all its rows on the GPU (GameList_listBodyClear): its screen body is clear.
-static bool list_clear_last = false;
-// GFX_flipCount right after the last frame's flip. Another flip since (a blocking modal's own loop: the keyboard, a
-// dialog) drew over the screen, which voids both of the above.
-static unsigned last_frame_flip = 0;
-static SDL_Rect list_row_last; // that frame's marquee row in the body (h 0: none)
 
 static void Menu_quit(void) {
 	Recents_quit();
@@ -127,18 +112,14 @@ static void Menu_quit(void) {
 	DirectoryArray_free(stack);
 	MenuTabs_quit(); // the parked roots (never in the stack)
 
-	InfoBand_quit();
-	ScrollFade_quit();
 	UI_fadeCacheClear();
 	ArtLoader_quit(); // the worker first: it decodes into surfaces the caches below would otherwise never see freed
 	MenuArt_quit();
-	ControllerArt_quit();
 }
 
 ///////////////////////////////////////
 
 static bool dirty = true;
-
 
 #define IDLE_TIMEOUT_MS 3000 // 3 seconds of no input
 #define IDLE_FRAME_MS 100	 // ~10 FPS when idle
@@ -207,15 +188,6 @@ static SDL_Surface* cropBelowMenuBar(SDL_Surface* src, int bar_h) {
 	SDL_SetSurfaceBlendMode(src, SDL_BLENDMODE_NONE);
 	SDL_BlitSurface(src, &(SDL_Rect){0, bar_h, cw, ch}, out, NULL);
 	SDL_SetSurfaceBlendMode(out, SDL_BLENDMODE_NONE);
-	return out;
-}
-
-// A game list's title (LIST-LAYOUT §10.1): its own name alone (2026-10-06: no "Consoles |", "Collections |" or
-// "<console> |" before it), less the sorting prefix.
-static const char* listTitle(char* out, size_t size) {
-	char* name = top->name;
-	trimSortingMeta(&name);
-	snprintf(out, size, "%s", name);
 	return out;
 }
 
@@ -466,13 +438,8 @@ int main(int argc, char* argv[]) {
 			}
 			gsanimdir = gsr.gsanimdir;
 		} else if (!ContextMenu_isOpen()) {
-			bool was_backdrop = RowView_hasPicture();
 			GameListResult glr =
 				GameList_handleInput(now, currentScreen, show_setting, &dirty);
-			// into or out of a Backdrop game list: no page slide (the Menu transitions setting's), its picture fades
-			// in from / out to black instead; the new list or tab is rebuilt in its own layout at once
-			if ((glr.animdir == SLIDE_LEFT || glr.animdir == SLIDE_RIGHT) && (was_backdrop || RowView_hasPicture()))
-				glr.animdir = ANIM_NONE;
 			currentScreen = glr.screen;
 			if (glr.animdir != ANIM_NONE)
 				animationdirection = glr.animdir;
@@ -489,20 +456,14 @@ int main(int argc, char* argv[]) {
 			}
 		}
 
-		// The screen drawn: the Game Switcher's List (Layouts > Game Switcher layout: List) is a game list's List
-		// (gamelist.c draws it, GameSwitcher_listDir), so it renders as SCREEN_GAMELIST; its input stays the switcher's.
 		GameSwitcher_setShown(currentScreen == SCREEN_GAMESWITCHER);
-		bool sw_list = currentScreen == SCREEN_GAMESWITCHER && GameSwitcher_isList();
-		int drawScreen = sw_list ? SCREEN_GAMELIST : currentScreen;
+		int drawScreen = currentScreen;
 
-		// Keep redrawing while the selection pill glides to its new row, a Grid
-		// slides or crossfades its lit tile, or a Carousel/Backdrop row slides or
-		// crossfades its picture. Settled, nothing redraws.
+		// Keep redrawing while a page moves or a picture loads. Settled, nothing redraws.
 		if (drawScreen == SCREEN_GAMELIST && !ContextMenu_isOpen() &&
-			(GameList_pillAnimating() || GameList_artWaiting() || Home_animating() || (BosGames_active() && BosGames_animating()) || GridView_animating() ||
-			 RowView_animating() || MinView_animating()))
+			(HomeBos_active() ? HomeBos_animating() : BosGames_active() && BosGames_animating()))
 			dirty = true;
-		if (drawScreen == SCREEN_GAMESWITCHER && GameSwitcher_isBos() && BosSwitcher_animating())
+		if (drawScreen == SCREEN_GAMESWITCHER && BosSwitcher_animating())
 			dirty = true; // สลับเกม: the cover row slides, a picture loads
 
 		if (BOS_motionBusy())
@@ -512,7 +473,7 @@ int main(int argc, char* argv[]) {
 			if (ContextMenu_isOpen())
 				bos_page = bos_last_page; // a sheet over the page: the same page
 			else if (drawScreen == SCREEN_GAMESWITCHER)
-				bos_page = GameSwitcher_isBos() ? 20 : 0;
+				bos_page = 20;
 			else if (HomeBos_active())
 				bos_page = HomeBos_page();
 			else if (BosGames_active())
@@ -533,7 +494,6 @@ int main(int argc, char* argv[]) {
 			if (!BOS_transFrameOnly(screen))
 				dirty = true;
 			GFX_flip(screen);
-			last_frame_flip = GFX_flipCount();
 		} else if (dirty) {
 			static bool bos_arrived = false;
 			bool bos_held = false;
@@ -555,10 +515,7 @@ int main(int argc, char* argv[]) {
 				if (tmpOldScreen)
 					SDL_SetSurfaceBlendMode(tmpOldScreen, SDL_BLENDMODE_BLEND);
 			}
-			// the GPU sprites are this frame's to add (the Consoles carousel, a game list's Grid, Carousel and Backdrop:
-			// RowView_beginSprites), those under the screen too (the Backdrop picture); a frame that adds none leaves
-			// none. After the capture above: the outgoing frame keeps its sprites.
-			PLAT_spritesClear();
+			PLAT_spritesClear(); // after the capture above: the outgoing frame keeps its sprites
 
 			if (lastScreen == SCREEN_GAME || lastScreen == SCREEN_OFF) {
 				GFX_clearLayers(LAYER_ALL);
@@ -570,104 +527,18 @@ int main(int argc, char* argv[]) {
 				if (lastScreen != SCREEN_GAMELIST)
 					GFX_clearLayers(LAYER_THUMBNAIL);
 				GFX_clearLayers(LAYER_SCROLLTEXT);
-				// a List frame keeps its info band on the overlay layer while it is unchanged (it clears and redraws
-				// it itself on a change): only a page change, a transition or another view starts it over
-				if (!(drawScreen == SCREEN_GAMELIST && lastScreen == SCREEN_GAMELIST && !startgame &&
-					  animationdirection == ANIM_NONE && GameList_keepsOverlay()))
-					GFX_clearLayers(LAYER_OVERLAY);
+				GFX_clearLayers(LAYER_OVERLAY);
 			}
-			// a Backdrop game row's picture drawn the software way paints every pixel: no clear under it. After a sprite
-			// frame the screen's body still holds what that frame left there (it drew it nowhere but on the GPU; a
-			// Backdrop's transparent over its picture, else black, and the row refills it when another kind of frame
-			// left it): only the bars' rows need clearing. Only when this frame is a Grid, Carousel or Backdrop one too
-			// (they fill their body themselves): any other (a List, Home's) is drawn over a clear body, or the
-			// sprite frame's black stays in it, over the art under the screen (Home's List back from Consoles).
-			bool screen_clear = false; // the whole screen is clear (0,0,0,0) here: the top fade can be written, not blended
+			// Brick OS pages fill the whole screen themselves
 			bool bos_fills = drawScreen == SCREEN_GAMELIST && !startgame && (HomeBos_active() || BosGames_active());
-			if (bos_fills) {
-				// nothing to clear
-			} else if (!(drawScreen == SCREEN_GAMELIST && !startgame && RowView_paintsScreen())) {
-				bool body_kept = sprites_last && GFX_flipCount() == last_frame_flip && drawScreen == SCREEN_GAMELIST &&
-								 !startgame &&
-								 (GridView_active() || RowView_active() || MinView_active());
-				if (body_kept && screen->h > 2 * BAR_HEIGHT) {
-					SDL_FillRect(screen, &(SDL_Rect){0, 0, screen->w, BAR_HEIGHT}, 0);
-					SDL_FillRect(screen, &(SDL_Rect){0, screen->h - BAR_HEIGHT, screen->w, BAR_HEIGHT}, 0);
-				} else if (list_clear_last && GFX_flipCount() == last_frame_flip && drawScreen == SCREEN_GAMELIST &&
-						   lastScreen == SCREEN_GAMELIST &&
-						   animationdirection == ANIM_NONE && !startgame) {
-					// the last frame was a List that left its body clear: only the header with its fade and the hint
-					// bar's rows hold anything to clear
-					int top_h = BAR_HEIGHT + NX_DP(48), hint_top = UI_buttonHintBarTop(screen->h);
-					SDL_FillRect(screen, &(SDL_Rect){0, 0, screen->w, top_h}, 0);
-					SDL_FillRect(screen, &(SDL_Rect){0, hint_top, screen->w, screen->h - hint_top}, 0);
-					if (list_row_last.h > 0) // and its marquee row
-						SDL_FillRect(screen, &list_row_last, 0);
-					screen_clear = true;
-				} else {
-					GFX_clear(screen);
-					screen_clear = true;
-				}
-			}
-
-			// A Backdrop game list's picture: the bottom-most layer, under the band and the bar. With it on screen
-			// the eased top band is skipped and the bar's text gets the dark "over art" shadows. (Never at the root:
-			// a main-menu tab has no picture.)
+			if (!bos_fills)
+				GFX_clear(screen);
 			BOS_sfxFlush(); // the press's sound before the frame is drawn, not after
-			bool over_art = drawScreen == SCREEN_GAMELIST && !startgame && RowView_renderPicture(screen);
 
-			// render top menu bar
-			char list_title[MAX_PATH * 2];
-			const char* menu_title;
-			if (currentScreen == SCREEN_GAMESWITCHER)
-				menu_title = sw_list ? "Recent" : NULL; // Full screen draws the game's name itself, larger
-			else if (!CFG_getPageTitle())
-				menu_title = NULL; // Layouts > Top bar: Hide (no title, stats or header); the status icons stay
-			else if (stack->count > 1 && drawScreen == SCREEN_GAMELIST && GridView_headerHidesTitle())
-				menu_title = NULL; // the Grid's header has the selected game's info on the title's line
-			else if (stack->count > 1)
-				menu_title = listTitle(list_title, sizeof(list_title));
-			else if (MenuTabs_count() <= 1)
-				menu_title = BRAND_NAME; // a lone tab draws no row (MenuTabs_renderRow): the bar shows the name instead
-			else
-				menu_title = NULL; // the root: the tab row is in the bottom bar, the top keeps the status icons
-			int ow;
-			if (currentScreen == SCREEN_GAMELIST || currentScreen == SCREEN_GAMESWITCHER) {
-				// an eased fade from the top edge replaces the bar's flat scrim: over the art, under the text
-				int bar_h = BAR_HEIGHT;
-				int fade_h = drawScreen == SCREEN_GAMESWITCHER
-								 ? GameSwitcher_headerBottom() + NX_DP(64) // 64 dp below the subtitle
-								 : bar_h + NX_DP(48);
-				// Home shows it only while its page is scrolled, under a page title (its List: always, as every List)
-				bool home = drawScreen == SCREEN_GAMELIST && Home_active() && !Home_isList();
-				// Brick OS pages draw their own bar: no fade over it (a partial frame would stack it into black)
-				bool bos_own = drawScreen == SCREEN_GAMELIST && !startgame && (HomeBos_active() || BosGames_active());
-				SDL_Surface* fade = !over_art && !bos_own && (!home || (Home_scrolled() && CFG_getPageTitle()))
-										? UI_easedFadeSurface(screen->w, fade_h, 0.9f, 3.5f, true)
-										: NULL;
-				// cached: blit right away. Home draws the part below the strip itself, over its page; a Grid screen
-				// paints its body plain black, so the part below the strip would only be painted over.
-				// Carousel and Backdrop: their body is plain black, or the picture with no fade (over_art), or a sprite
-				// frame's body that must hold nothing but what the row left there.
-				bool strip_only =
-					home || (drawScreen == SCREEN_GAMELIST && (GridView_active() || RowView_active() || MinView_active()));
-				if (fade && screen_clear && !over_art) // nothing drawn under it yet: the fade's own pixels
-					UI_fillFade(fade, strip_only ? &(SDL_Rect){0, 0, screen->w, bar_h} : NULL, screen, 0, 0);
-				else if (fade)
-					UI_blitFade(fade, strip_only ? &(SDL_Rect){0, 0, screen->w, bar_h} : NULL, screen, 0, 0);
-				// a game list's title where its content starts: a List's rows' text (as its hint bar), else the side
-				// margin (the Grid's tiles, the Carousel's and Backdrop's captions)
-				int title_x = currentScreen != SCREEN_GAMELIST ? -1
-							  : GameList_listShown()		   ? GameList_textX()
-															   : NX_DP(NX_MENU_GUTTER_DP);
-				if ((drawScreen == SCREEN_GAMELIST && !startgame && (HomeBos_active() || BosGames_active())) ||
-					(drawScreen == SCREEN_GAMESWITCHER && GameSwitcher_isBos()))
-					ow = 0; // Brick OS Home and Game Switcher: their own status bar
-				else
-					ow = UI_renderMenuBarAt(screen, menu_title, NULL, title_x, false, over_art);
-			} else {
-				ow = UI_renderMenuBar(screen, menu_title);
-			}
+			// Home, เกม and สลับเกม draw their own status bar; anything else (a launch's last frame) gets the plain one
+			int ow = 0;
+			if (!(drawScreen == SCREEN_GAMELIST && bos_fills) && drawScreen != SCREEN_GAMESWITCHER)
+				ow = UI_renderMenuBar(screen, NULL);
 
 			// capture menu bar for fixed overlay during animation
 			SDL_Surface* menuBarSurface = NULL;
@@ -686,11 +557,7 @@ int main(int argc, char* argv[]) {
 				GameSwitcher_render(lastScreen, blackBG, gsanimdir, ow);
 				lastScreen = SCREEN_GAMESWITCHER;
 			} else {
-				GameSwitcher_readyList(); // the switcher's List: its selection's resume state (a no-op otherwise)
 				GameList_render(screen, lastScreen, show_setting, blackBG);
-				if (stack->count == 1 && !HomeBos_active() && !BosGames_active())
-					MenuTabs_renderRow(screen, ow); // the root's tab row in the bottom bar (Layouts > Bottom bar)
-				RowView_renderExit(screen);			// B's fade out of a Backdrop game list: the whole frame toward black
 				lastScreen = SCREEN_GAMELIST;
 			}
 
@@ -766,9 +633,6 @@ int main(int argc, char* argv[]) {
 						}
 						GFX_clearLayers(LAYER_THUMBNAIL);
 						GFX_clearLayers(LAYER_OVERLAY);
-						// the slide is over: the list's info lines go back on their layer
-						if (lastScreen == SCREEN_GAMELIST)
-							GameList_renderInfoLayer();
 						SDL_FreeSurface(tmpNewScreen);
 					}
 				}
@@ -779,71 +643,22 @@ int main(int argc, char* argv[]) {
 				SDL_FreeSurface(menuBarSurface);
 
 			if (lastScreen == SCREEN_GAMELIST) {
-				// Both GPU-layer uploads are deferred while the selection pill
-				// is gliding: a full-screen layer upload costs ~25ms in one
-				// frame — a visible mid-glide hitch. folderbgchanged /
-				// thumbchanged stay latched, so the new background/thumbnail
-				// lands on the first frame after the glide settles (via the
-				// idle thumbchanged branch below). The Consoles carousel's background
-				// (Layouts > Consoles background: Background) waits out the row's slide the same way.
-				if (!GameList_pillAnimating() &&
-					!(RowView_consoleBackground() && RowView_animating())) {
-					updateBackgroundLayer(blackBG);
-				}
+				updateBackgroundLayer(blackBG);
 
 				GFX_clearLayers(LAYER_TRANSITION);
-				if (!GameList_scrollIsScrolling())
-					GFX_clearLayers(LAYER_SCROLLTEXT);
+				GFX_clearLayers(LAYER_SCROLLTEXT);
 			}
 			if (ContextMenu_isOpen()) {
 				GFX_clearLayers(LAYER_SCROLLTEXT);
 				ContextMenu_render(screen);
 			}
 			if (!startgame) {								  // dont flip if game gonna start
-				unsigned long work_ms = SDL_GetTicks() - now; // this frame's input and render
-				// The Consoles carousel, a game list's Grid, Carousel or Backdrop drew its pictures as GPU sprites and
-				// nothing into the screen's body: only the bars' rows need uploading. Not on the first such frame (the
-				// texture's body may hold the last screen), nor one whose row filled the body anew (another kind of
-				// sprite frame left it otherwise), nor under a context menu or a transition (both draw over the body).
-				bool sprites_now = RowView_takeSpritesUsed() && drawScreen == SCREEN_GAMELIST;
-				bool body_changed = RowView_takeBodyChanged();
-				int bar_ys[2] = {0, screen->h - BAR_HEIGHT}, bar_hs[2] = {BAR_HEIGHT, BAR_HEIGHT};
-				if (sprites_now && sprites_last && GFX_flipCount() == last_frame_flip && !body_changed && !frame_animated &&
-					!ContextMenu_isOpen())
-					PLAT_setUploadBands(bar_ys, bar_hs, 2);
-				// A List with all its rows on the GPU, after one: the body between the header's fade and the hint bar
-				// is clear in both (the rows, pill and art are sprites, the band its layer): only the header with its
-				// fade and the hint bar's rows go up, not a hash of the whole screen.
-				SDL_Rect list_row = {0, 0, 0, 0};
-				bool list_clear_now =
-					drawScreen == SCREEN_GAMELIST && !sprites_now && GameList_listBodyClear(&list_row);
-				if (list_clear_now && list_clear_last && GFX_flipCount() == last_frame_flip && !frame_animated &&
-					!ContextMenu_isOpen()) {
-					// the header with its fade, the hint bar, and the marquee row where it was and where it is
-					int top_h = BAR_HEIGHT + NX_DP(48);
-					int hint_top = UI_buttonHintBarTop(screen->h);
-					int ys[4] = {0, hint_top}, hs[4] = {top_h, screen->h - hint_top}, n = 2;
-					if (list_row_last.h > 0)
-						ys[n] = list_row_last.y, hs[n++] = list_row_last.h;
-					if (list_row.h > 0 && !(list_row_last.h > 0 && list_row.y == list_row_last.y))
-						ys[n] = list_row.y, hs[n++] = list_row.h;
-					PLAT_setUploadBands(ys, hs, n);
-				}
-				list_clear_last = list_clear_now && !frame_animated && !ContextMenu_isOpen();
-				list_row_last = list_row;
-				// a Backdrop sprite frame's body is clear (its picture shows through from under the screen): only the
-				// bars' rows of the screen texture are composited, not a full-screen blend of clear pixels
-				if (sprites_now && !frame_animated && !ContextMenu_isOpen() && RowView_hasPicture() &&
-					RowView_gameSprites())
-					PLAT_setScreenDrawBands(bar_ys, bar_hs, 2);
-				sprites_last = sprites_now;
 				if (ContextMenu_isOpen() || BOS_transActive() || frame_animated || !bos_fills)
 					BOS_partialCancel();
 				bos_held = HomeBos_pending() && BOS_transHold(screen, 150);
 				if (!bos_held)
 					BOS_transFrame(screen);
 				GFX_flip(screen);
-				last_frame_flip = GFX_flipCount();
 				static bool first_frame_stamped = false;
 				if (!first_frame_stamped) {
 					first_frame_stamped = true;
@@ -864,11 +679,6 @@ int main(int argc, char* argv[]) {
 					if (!cpu_policy_started)
 						startCPUPolicy(cpuBootDone());
 				}
-				// build ahead in what's left of the frame, assuming the next costs what this one did: a held D-pad
-				// redraws every frame, and this is what lands its steps on cached items. No redraw: the next frame
-				// picks them up.
-				if (drawScreen == SCREEN_GAMELIST && !ContextMenu_isOpen() && work_ms + PREFETCH_MARGIN_MS < 16)
-					GameList_prefetchIdle(SDL_GetTicks() + (Uint32)(16 - PREFETCH_MARGIN_MS - work_ms));
 			}
 
 			if (tmpOldScreen)
@@ -877,23 +687,9 @@ int main(int argc, char* argv[]) {
 			if (BOS_transActive() && !BOS_transMoving() && !bos_held)
 				BOS_transCancel(); // this frame was never shown (a game starting): no move to make
 			dirty = false;
-		} else if (backgroundLayerPending() ||
-				   (GameList_scrollBusy() && !ContextMenu_isOpen())) {
+		} else if (backgroundLayerPending()) {
 			updateBackgroundLayer(blackBG);
-			// Same flash as the dirty pass (see gamelist.c / 81a0c40a): the idle
-			// marquee tick presents the screen itself (ScrollText_animateOnly ->
-			// GFX_scrollTextTexture -> PLAT_GPU_Flip), which would blink the
-			// marquee band out from under the context menu's scrim. Gate the
-			// scrollBusy *term* too, not just the tick: needs_scroll stays
-			// latched while the menu is open, so an otherwise-idle loop must
-			// fall through to the sleeping path below instead of spinning here.
-			if (drawScreen != SCREEN_GAMESWITCHER && !ContextMenu_isOpen()) {
-				GameList_scrollTickIdle();
-			} else {
-				SDL_Delay(16);
-			}
-			// Flush layer changes (e.g. new thumbnail) to screen
-			if (getNeedDraw()) {
+			if (getNeedDraw()) { // flush layer changes to the screen
 				PLAT_GPU_Flip();
 				setNeedDraw(0);
 			}
@@ -909,14 +705,9 @@ int main(int argc, char* argv[]) {
 				PLAT_GPU_Flip();
 				setNeedDraw(0);
 			} else {
-				// build ahead what the view's next move draws first, in part of the slot (no redraw: the next real
-				// frame picks it up). Done (or nothing to build), it returns at once; while more remains the 16 ms
-				// cadence holds, and only then does the deep-idle one take over.
-				bool prefetching = drawScreen == SCREEN_GAMELIST && !ContextMenu_isOpen() &&
-								   GameList_prefetchIdle((Uint32)now + PREFETCH_IDLE_MS);
 				unsigned long elapsed = SDL_GetTicks() - now;
 				int frame_target =
-					(!prefetching && !HomeBos_videoPlaying() && SDL_GetTicks() - last_active_input > IDLE_TIMEOUT_MS)
+					(!HomeBos_videoPlaying() && SDL_GetTicks() - last_active_input > IDLE_TIMEOUT_MS)
 						? IDLE_FRAME_MS
 						: 16;
 				if (elapsed < frame_target)
@@ -970,13 +761,7 @@ int main(int argc, char* argv[]) {
 	PWR_quit();
 	PAD_quit();
 
-	// Cleanup scroll text state
-	GameList_clearScroll();
 	Home_quit();
-	GridView_quit();
-	MinView_quit();
-	RowView_quit();
-	Tiles_quit();
 	UIFont_quit(); // before GFX_quit: TTF fonts close while the TTF state is intact
 
 	// Cleanup worker threads and their synchronization primitives

@@ -727,38 +727,12 @@ HomeArtState HomeArt_continue(const char* rom_path, const char* preview_path, in
 	return lookup(KIND_CONTINUE, rom_path, preview_path, w, h, radius_px, out, NULL, NULL);
 }
 
-HomeArtState HomeArt_pin(const char* rom_path, int w, int h, int radius_px, SDL_Surface** out) {
-	return lookup(KIND_PIN, rom_path, NULL, w, h, radius_px, out, NULL, NULL);
-}
-
 HomeArtState HomeArt_cover(const char* rom_path, int w, int h, int radius_px, SDL_Surface** out) {
 	return lookup(KIND_COVER, rom_path, NULL, w, h, radius_px, out, NULL, NULL);
 }
 
 HomeArtState HomeArt_coverFit(const char* rom_path, int w, int h, int radius_px, SDL_Surface** out) {
 	return lookup(KIND_COVERFIT, rom_path, NULL, w, h, radius_px, out, NULL, NULL);
-}
-
-HomeArtState HomeArt_boxart(const char* rom_path, int art, int w, int h, SDL_Surface** out, int* ox, int* oy) {
-	int kind = art == BACKDROP_ART_BOXART2D ? KIND_BOXART_2D : art == BACKDROP_ART_WHEEL ? KIND_WHEEL
-																						 : KIND_BOXART;
-	return lookup(kind, rom_path, NULL, w, h, 0, out, ox, oy);
-}
-
-HomeArtState HomeArt_boxPlaceholder(const char* rom_path, int w, int h, SDL_Surface** out) {
-	return lookup(KIND_BOXPH, rom_path, NULL, w, h, 0, out, NULL, NULL);
-}
-
-HomeArtState HomeArt_backdrop(const char* rom_path, int screen_w, int screen_h, SDL_Surface** out) {
-	return lookup(KIND_BACKDROP, rom_path, NULL, screen_w, screen_h, 0, out, NULL, NULL);
-}
-
-unsigned HomeArt_lastGen(void) {
-	return lastGen;
-}
-
-unsigned HomeArt_changes(void) {
-	return (unsigned)SDL_AtomicGet(&changes);
 }
 
 bool HomeArt_checkAsyncLoaded(void) {
@@ -832,41 +806,12 @@ typedef struct {
 } DrainedSlot;
 
 static DrainedSlot drained[DRAINED_MAX];
-static unsigned drained_clock = 0;
 
 static void drainedFree(void) {
 	for (int i = 0; i < DRAINED_MAX; i++) {
 		GFX_freeSurfaceAndTexture(drained[i].surf);
 		drained[i] = (DrainedSlot){0};
 	}
-}
-
-SDL_Surface* HomeArt_drained(SDL_Surface* pic, unsigned gen, int level) {
-	if (!pic || pic->w <= 0 || pic->h <= 0)
-		return NULL;
-	DrainedSlot* victim = &drained[0];
-	for (int i = 0; i < DRAINED_MAX; i++) {
-		DrainedSlot* d = &drained[i];
-		if (d->surf && d->src == pic && d->gen == gen && d->w == pic->w && d->h == pic->h && d->level == level) {
-			d->lru = ++drained_clock;
-			return d->surf;
-		}
-		if (!d->surf ? victim->surf != NULL : (victim->surf && d->lru < victim->lru))
-			victim = d;
-	}
-	SDL_Surface* s = SDL_CreateRGBSurfaceWithFormat(0, pic->w, pic->h, 32, SDL_PIXELFORMAT_ARGB8888);
-	if (!s)
-		return NULL;
-	SDL_BlendMode bm;
-	SDL_GetSurfaceBlendMode(pic, &bm);
-	SDL_SetSurfaceBlendMode(pic, SDL_BLENDMODE_NONE); // a plain copy, its alpha with it
-	SDL_BlitSurface(pic, NULL, s, NULL);
-	SDL_SetSurfaceBlendMode(pic, bm);
-	SDL_SetSurfaceBlendMode(s, bm);
-	HomeArt_drain(s->pixels, s->w, s->h, s->pitch / 4, level);
-	GFX_freeSurfaceAndTexture(victim->surf);
-	*victim = (DrainedSlot){.src = pic, .gen = gen, .lru = ++drained_clock, .w = pic->w, .h = pic->h, .level = level, .surf = s};
-	return s;
 }
 
 void HomeArt_quit(void) {
@@ -901,26 +846,8 @@ void HomeArt_quit(void) {
 ///////////////////////////////////////
 // Continue entry
 
-Entry* Home_continueEntry(void) {
-	return Recents_firstRom();
-}
-
 ///////////////////////////////////////
 // The Home List's background (the thumbnail loader's pictures)
-
-// HOMEART_LIST_PREFIX paths (homeart_model.h): never a file's path (a control character leads)
-void HomeArt_listPath(const char* rom_path, const char* preview_path, char* out, size_t size) {
-	out[0] = '\0';
-	if (!rom_path || !rom_path[0])
-		return;
-	if (preview_path && preview_path[0] && HomeArt_listPathCont(preview_path, rom_path, out, size))
-		return;
-	// the scraped screenshot, else the root .media picture (Ports), else a .p8.png cart's label (not a file: the
-	// loader's CartLabel_load reads it)
-	if (ROM_findScreenshot(rom_path, out, size))
-		return;
-	HomeArt_listPathAbs(rom_path, out, size);
-}
 
 bool HomeArt_isListPath(const char* path) {
 	return path && strncmp(path, HOMEART_LIST_PREFIX, sizeof(HOMEART_LIST_PREFIX) - 1) == 0;

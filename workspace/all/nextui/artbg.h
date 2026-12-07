@@ -49,6 +49,5 @@ SDL_Surface* ArtBg_composeFit(SDL_Surface* art, int screen_w, int screen_h, int 
 SDL_Rect ArtBg_fitRect(int screen_w, int screen_h, int margin);
 
 // The fitted box's left x (ArtBg_fitRect(...).x).
-int ArtBg_fitOriginX(int screen_w, int screen_h, int margin);
 
 #endif // ARTBG_H

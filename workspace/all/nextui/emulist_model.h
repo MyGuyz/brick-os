@@ -12,7 +12,6 @@
 // every Roms folder whose path starts with its own path cut after the last '(' ("Roms/Game Boy (GB)" ->
 // "Roms/Game Boy ("), case-insensitively. A path with no '(' collates only itself and that path plus a
 // tag ("Roms/Ports" -> "Roms/Ports (PORTS)"), never a longer name ("Roms/GB" is not "Roms/GBA (GBA)").
-void Emulist_collatedPrefix(const char* path, char* out, size_t size);
 // True when folder_path is collated by the console row at row_path (the rule above).
 bool Emulist_collates(const char* row_path, const char* folder_path);
 // Splits one row in place: exactly "path\tname\tcount" with a non-empty path and name and a decimal

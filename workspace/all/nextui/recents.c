@@ -302,20 +302,6 @@ Array* Recents_getEntries(void) {
 	return entries;
 }
 
-// The newest recent the Continue card can resume: the first available one that is not a .pak (a tool), built with
-// the same constructor Recents_getEntries uses. NULL when there is none. The caller owns the Entry.
-Entry* Recents_firstRom(void) {
-	if (!recents)
-		return NULL;
-	for (int i = 0; i < recents->count; i++) {
-		Recent* recent = recents->items[i];
-		if (!recent || !recent->available || suffixMatch(".pak", recent->path)) // Recents_entryFromRecent's .pak test
-			continue;
-		return Recents_entryFromRecent(recent);
-	}
-	return NULL;
-}
-
 ///////////////////////////////////////
 // Alias management
 

@@ -61,7 +61,7 @@ int BosGames_page(void) {
 }
 
 bool BosGames_active(void) {
-	return stack && stack->count == 1 && MenuTabs_current() == MENU_TAB_CONSOLES && !GameSwitcher_isList();
+	return stack && stack->count == 1 && MenuTabs_current() == MENU_TAB_CONSOLES;
 }
 
 static void freePics(BgConsole* c) {
@@ -650,23 +650,6 @@ static void gamePic(SDL_Surface* s, Entry* e, int x, int y, int w, int h, int r,
 	}
 	if (ring) // last, over the picture (DESIGN 1: draw order)
 		BOS_focusRing(s, x, y, w, h, r);
-}
-
-// A cover of the carousel in box b at colour a: the picture pinned once at the centre size, scaled by carPic
-static void coverPic(SDL_Surface* s, Entry* e, SDL_Rect b, int r, float a, int cw, int ch) {
-	SDL_Surface* pic = NULL;
-	if (e->type == ENTRY_ROM) {
-		HomeArtState st = HomeArt_cover(e->path, cw, ch, BOS_px(24), &pic);
-		if (st == HOMEART_LOADING)
-			pending = true;
-	}
-	if (pic) {
-		carPic(s, pic, b, a);
-	} else {
-		BOS_rrect(s, b.x, b.y, b.w, b.h, r, over(BOS_theme()->surface, a));
-		int ic = b.h / 3;
-		BOS_icon(s, e->type == ENTRY_DIR ? "folder" : "game", BOS_C_TEXTOFF, a, b.x + (b.w - ic) / 2, b.y + (b.h - ic) / 2, ic);
-	}
 }
 
 static void lastPlayed(Entry* e, char* out, size_t size) {

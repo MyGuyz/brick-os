@@ -272,53 +272,6 @@ void CollCount_quit(void) {
 	dirty = false;
 }
 
-int CollCount_get(const char* collection_path) {
-	if (!worker_running || !collection_path || strlen(collection_path) >= MAX_PATH)
-		return -1;
-	char name[sizeof(lines[0].name)];
-	if (!keyFor(collection_path, name, sizeof(name)))
-		return -1;
-	// a count is only trusted against the library it was resolved in
-	const char* libfp = Content_libraryFingerprint();
-	if (!libfp[0] || strlen(libfp) >= sizeof(pending_fp))
-		return -1;
-	// the file's stamps: stat()ed once per generation (see `stamps`), not once per tile per frame
-	unsigned gen = stamp_gen + (unsigned)SDL_AtomicGet(&reports) + MenuTabs_generation();
-	const CollCountStamp* stamp = CollCount_stampFind(&stamps, name, gen);
-	bool ok;
-	long long mtime = 0, size = 0;
-	if (stamp) {
-		ok = stamp->ok;
-		mtime = stamp->mtime;
-		size = stamp->size;
-	} else {
-		struct stat st;
-		ok = stat(collection_path, &st) == 0;
-		if (ok) {
-			mtime = (long long)st.st_mtime;
-			size = (long long)st.st_size;
-		}
-		CollCount_stampPut(&stamps, name, ok, mtime, size, gen); // false: stat again next call
-	}
-	if (!ok)
-		return -1;
-
-	int count = -1;
-	pthread_mutex_lock(&lock);
-	CollCountLine* line = findLine(name);
-	if (line && CollCount_matches(line, mtime, size, libfp)) {
-		count = line->count; // -1 when it was unreadable at these stamps: not retried
-	} else if (exactMatch(computing, collection_path)) {
-		pending[0] = '\0'; // its result is on the way; drop a stale newer request
-	} else {
-		snprintf(pending, sizeof(pending), "%s", collection_path);
-		snprintf(pending_fp, sizeof(pending_fp), "%s", libfp);
-		pthread_cond_signal(&wake);
-	}
-	pthread_mutex_unlock(&lock);
-	return count;
-}
-
 void CollCount_invalidate(const char* collection_path) {
 	stamp_gen++; // the file changed: every tile re-stats it on its next call
 	char name[sizeof(lines[0].name)];

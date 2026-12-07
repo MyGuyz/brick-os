@@ -18,7 +18,6 @@ typedef struct {
 // host test's "before" reference. The band sits on the hint bar (band_bottom == fill_bottom == screen_h - bar_h), its
 // text line dp2 above the bar and dp12 of fade above that. Rows end at the top of the text line (landscape rule):
 // rows = (text_top - list_top) / row_h, floored, at least 1.
-InfoBandLayout InfoBand_layout(int screen_h, int bar_h, int list_top, int row_h, int text_h, int dp2, int dp12);
 
 // The List geometry (main-menu tabs and game lists alike; only list_top differs, LIST-LAYOUT §3.3): a fixed band just
 // above the hints, whatever the list length. It is line_h + 2 * pad tall (18 dp line, 4 dp each side) with its bottom
@@ -56,7 +55,6 @@ typedef int (*InfoBand_measureFn)(void* ctx, const char* text);
 // UTF-8 code points and trims trailing spaces before the "...", and must keep more than `min_bytes` bytes
 // (min_bytes = strlen("Next: ") keeps at least one title character). Returns the cut width, or -1 with
 // `text` untouched when no cut fits.
-int InfoBand_cutText(char* text, size_t size, int room, size_t min_bytes, InfoBand_measureFn measure, void* ctx);
 
 // Fit one line of segments into avail px (sep_w: one separator; trophy_w: the trophy + its gap, added to the
 // ACH segment), cutting texts in place. Returns the kept count; kept segments are segs[0..n). In order:

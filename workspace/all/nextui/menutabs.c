@@ -100,10 +100,6 @@ void MenuTabs_init(void) {
 	refreshInputs(&full);
 }
 
-int MenuTabs_count(void) {
-	return tab_count;
-}
-
 MenuTabId MenuTabs_at(int index) {
 	if (index < 0 || index >= tab_count)
 		return MENU_TAB_HOME;
@@ -132,32 +128,12 @@ void MenuTabs_setCurrent(MenuTabId id) {
 	root_gen = Content_libraryGen();
 }
 
-void MenuTabs_dropCached(MenuTabId id) {
-	if (id != current) // the current tab's root is the stack's: its caller reloads it if it must
-		dropSlot(id);
-}
-
 void MenuTabs_quit(void) {
 	dropAllSlots();
 }
 
 bool MenuTabs_isVisible(MenuTabId id) {
 	return MenuTabs_indexOf(tabs, tab_count, id) >= 0;
-}
-
-bool MenuTabs_pushable(MenuTabId id) {
-	if (simple_mode || MenuTabs_isVisible(id))
-		return false;
-	switch (id) {
-	case MENU_TAB_CONSOLES:
-		return last_in.has_consoles;
-	case MENU_TAB_COLLECTIONS:
-		return last_in.has_collections;
-	case MENU_TAB_TOOLS:
-		return last_in.has_tools;
-	default:
-		return false;
-	}
 }
 
 // The hidden tab whose list sits pushed at stack[1] (the root context menu's item), else MENU_TAB_HOME.
@@ -169,19 +145,6 @@ static MenuTabId pushedTab(void) {
 		if (!MenuTabs_isVisible((MenuTabId)id) && exactMatch((char*)path, (char*)MenuTabs_path((MenuTabId)id)))
 			return (MenuTabId)id;
 	return MENU_TAB_HOME;
-}
-
-int MenuTabs_styleCategory(MenuTabId id) {
-	switch (id) {
-	case MENU_TAB_CONSOLES:
-		return MENU_CAT_CONSOLES;
-	case MENU_TAB_COLLECTIONS:
-		return MENU_CAT_COLLECTIONS;
-	case MENU_TAB_TOOLS:
-		return MENU_CAT_TOOLS;
-	default:
-		return -1; // Home has no style setting
-	}
 }
 
 const char* MenuTabs_path(MenuTabId id) {
@@ -274,14 +237,6 @@ void MenuTabs_openRoot(MenuTabId id) {
 	}
 	Array_push(stack, dir);
 	top = dir;
-}
-
-bool MenuTabs_step(int delta) {
-	if (tab_count < 2 || stack->count != 1)
-		return false;
-	int i = MenuTabs_indexOf(tabs, tab_count, current);
-	MenuTabs_openRoot(tabs[MenuTabs_wrap(tab_count, i < 0 ? 0 : i, delta)]);
-	return true;
 }
 
 void MenuTabs_reload(int keep_selected, unsigned what) {
@@ -405,12 +360,6 @@ static MenuTabId pushedFromLine(const char* second) {
 	return id;
 }
 
-MenuTabId MenuTabs_savedPush(void) {
-	const char *key, *second;
-	readSavedState(&key, &second);
-	return pushedFromLine(second);
-}
-
 bool MenuTabs_savedHomeLaunch(void) {
 	const char *key, *second;
 	readSavedState(&key, &second);
@@ -469,248 +418,6 @@ MenuTabId MenuTabs_initialTab(const char* last_path) {
 	return MenuTabs_pickInitial(tabs, tab_count, saved_valid, saved, has_path, path_tab, owns);
 }
 
-// ---- Tab row ----
-// Drawn in the bottom bar at the root (nx-mobile's tabs at the bottom), over the hint bar's scrim: the labels,
-// left-aligned on the title's edge, the current one white and the others dimmed (no underline), and on the right
-// SELECT RECENT and START SEARCH (each by its toggle; only the first where both don't fit); no other hints at the root.
-// When the labels don't fit they scroll (current tab kept 16 dp clear of the edges), with a 16 dp fade on each side
-// that has more to scroll.
-
-// The tab row keeps the page title's size: its font is the page title's (UI_pageTitleFont) and its measures dp
-#define TAB_LABEL_GAP NX_DP(20) // pixels between labels
-#define TAB_EDGE NX_DP(16)		// scroll margin + edge fade width
-#define TAB_DIM_ALPHA 97		// 38%: labels of the other tabs
-
-// A tab's label as the row shows it: in capitals (as the hints beside it), made once per tab.
-static const char* rowLabel(MenuTabId id) {
-	static char labels[MENU_TAB_COUNT][32];
-	if ((int)id < 0 || (int)id >= MENU_TAB_COUNT)
-		return MenuTabs_label(id);
-	char* out = labels[id];
-	if (!out[0]) {
-		const char* in = MenuTabs_label(id);
-		size_t i = 0;
-		for (; in && in[i] && i + 1 < sizeof(labels[id]); i++)
-			out[i] = (char)toupper((unsigned char)in[i]);
-		out[i] = '\0';
-	}
-	return out;
-}
-
-// The label strip, cached so an idle frame only blits it.
-static struct {
-	SDL_Surface* surf;
-	TTF_Font* font;
-	int off, cur, count, w, h;
-	MenuTabId ids[MENU_TAB_COUNT];
-	float scale;
-} strip;
-
-// The last layoutLabels result, so a dirty frame doesn't re-measure the labels: keyed on the font, the visible tabs
-// (each id's label is a fixed string) and FIXED_SCALE.
-static struct {
-	TTF_Font* font;
-	int count, width;
-	float scale;
-	MenuTabId ids[MENU_TAB_COUNT];
-	int xs[MENU_TAB_COUNT], ws[MENU_TAB_COUNT];
-} label_layout;
-
-// Label strip layout for one font: label x/width per visible tab (strip x 0
-// = the first label's left edge); returns the strip's width.
-static int layoutLabels(TTF_Font* f, int xs[MENU_TAB_COUNT], int ws[MENU_TAB_COUNT]) {
-	if (label_layout.font != f || label_layout.count != tab_count || label_layout.scale != FIXED_SCALE ||
-		memcmp(label_layout.ids, tabs, sizeof(MenuTabId) * tab_count) != 0) {
-		int x = 0;
-		for (int i = 0; i < tab_count; i++) {
-			int w = 0;
-			GFX_measureText(f, rowLabel(tabs[i]), &w, NULL); // Brick OS: translated + Thai width
-			label_layout.xs[i] = x;
-			label_layout.ws[i] = w;
-			x += w + (i + 1 < tab_count ? TAB_LABEL_GAP : 0);
-		}
-		label_layout.font = f;
-		label_layout.count = tab_count;
-		label_layout.scale = FIXED_SCALE;
-		label_layout.width = x;
-		memcpy(label_layout.ids, tabs, sizeof(MenuTabId) * tab_count);
-	}
-	memcpy(xs, label_layout.xs, sizeof(int) * tab_count);
-	memcpy(ws, label_layout.ws, sizeof(int) * tab_count);
-	return label_layout.width;
-}
-
-// Multiply the alpha of columns [x0, x0 + n) by a linear ramp (rising: 0 -> 1 left to right, else 1 -> 0).
-static void fadeColumns(SDL_Surface* s, int x0, int n, bool rising) {
-	if (n <= 0 || SDL_LockSurface(s) != 0)
-		return;
-	for (int i = 0; i < n; i++) {
-		int x = x0 + i;
-		if (x < 0 || x >= s->w)
-			continue;
-		int k = rising ? i : n - 1 - i; // 0 at the outer edge
-		Uint32 f = (Uint32)(k * 256 / n);
-		for (int y = 0; y < s->h; y++) {
-			Uint32* px = (Uint32*)((Uint8*)s->pixels + y * s->pitch + x * 4);
-			Uint32 a = (*px >> 24) & 0xff;
-			*px = (*px & 0x00ffffff) | (((a * f) >> 8) << 24);
-		}
-	}
-	SDL_UnlockSurface(s);
-}
-
-static bool stripMatches(TTF_Font* f, int off, int cur, int w, int h) {
-	if (!strip.surf || strip.font != f || strip.off != off || strip.cur != cur || strip.count != tab_count ||
-		strip.w != w || strip.h != h || strip.scale != FIXED_SCALE)
-		return false;
-	return memcmp(strip.ids, tabs, sizeof(MenuTabId) * tab_count) == 0;
-}
-
-// The labels as one ARGB surface (band_w x bar_h), edge-faded on a side with more to scroll.
-static SDL_Surface* labelStrip(TTF_Font* f, const int* xs, int labels_w, int off, int cur, int band_w, int bar_h,
-							   int band_h) {
-	if (stripMatches(f, off, cur, band_w, bar_h))
-		return strip.surf;
-	if (strip.surf)
-		SDL_FreeSurface(strip.surf);
-	strip.surf = NULL;
-	SDL_Surface* s = SDL_CreateRGBSurfaceWithFormat(0, band_w, bar_h, 32, SDL_PIXELFORMAT_ARGB8888);
-	if (!s)
-		return NULL;
-	// Transparent *white*: the labels alpha-blend onto it and are white masks, so anti-aliased edges keep their white
-	// instead of darkening towards a 0x00000000 fill (a dark fringe once blended again).
-	SDL_FillRect(s, NULL, SDL_MapRGBA(s->format, 255, 255, 255, 0));
-	SDL_SetSurfaceBlendMode(s, SDL_BLENDMODE_BLEND);
-	for (int i = 0; i < tab_count; i++) {
-		SDL_Surface* text = GFX_getCachedText(f, rowLabel(tabs[i]), COLOR_WHITE);
-		if (!text)
-			continue;
-		SDL_Rect dst = {xs[i] - off, (band_h - text->h) / 2};
-		if (i == cur) {
-			SDL_BlitSurface(text, NULL, s, &dst);
-		} else {
-			// The text cache is shared: dim for this blit only.
-			SDL_SetSurfaceAlphaMod(text, TAB_DIM_ALPHA);
-			SDL_BlitSurface(text, NULL, s, &dst);
-			SDL_SetSurfaceAlphaMod(text, 255);
-		}
-	}
-	int edge = TAB_EDGE < band_w / 2 ? TAB_EDGE : band_w / 2;
-	if (off > 0)
-		fadeColumns(s, 0, edge, true);
-	if (off < labels_w - band_w)
-		fadeColumns(s, band_w - edge, edge, false);
-
-	strip.surf = s;
-	strip.font = f;
-	strip.off = off;
-	strip.cur = cur;
-	strip.count = tab_count;
-	strip.w = band_w;
-	strip.h = bar_h;
-	strip.scale = FIXED_SCALE;
-	memcpy(strip.ids, tabs, sizeof(MenuTabId) * tab_count);
-	return s;
-}
-
-// A glyph's height above the baseline (px) in f: its maxy, or `fallback` when the font can't tell.
-static int glyphTop(TTF_Font* f, Uint16 ch, int fallback) {
-	int minx, maxx, miny, maxy, adv;
-	return f && TTF_GlyphMetrics(f, ch, &minx, &maxx, &miny, &maxy, &adv) == 0 && maxy > 0 ? maxy : fallback;
-}
-
-bool MenuTabs_rowShown(void) {
-	return tab_count > 1 && CFG_getButtonHints(); // Layouts > Bottom bar (buttonhints): the tabs and the hints
-}
-
-int MenuTabs_rowInkTop(int screen_h) {
-	if (!MenuTabs_rowShown())
-		return -1;
-	TTF_Font* f = UI_pageTitleFont(); // as MenuTabs_renderRow: each label centred in the bar by its whole height
-	if (!f)
-		f = font.medium;
-	int asc = TTF_FontAscent(f);
-	return screen_h - BAR_HEIGHT + (BAR_HEIGHT - TTF_FontHeight(f)) / 2 + asc - glyphTop(f, 'H', asc * 7 / 10);
-}
-
 bool MenuTabs_bottomBar(void) {
 	return CFG_getButtonHints(); // the tab row at the root, the hint bar elsewhere: both shown by Layouts > Bottom bar
-}
-
-void MenuTabs_renderRow(SDL_Surface* screen, int ow) {
-	(void)ow; // the status group stays in the top bar
-	// one tab left (the others hidden or empty): no row, a lone label has nothing to switch to; Layouts > Bottom bar
-	// hidden: none either (L1/R1 still switch tabs)
-	if (!MenuTabs_rowShown())
-		return;
-
-	// the row fills the bottom bar, over the hint bar's scrim
-	int bar_h = BAR_HEIGHT;
-	int row_h = bar_h;
-	int row_y = screen->h - bar_h;
-	int band_h = row_h;
-	static SDL_Surface* scrim = NULL;
-	SDL_Surface* sc = UI_getScrimAlpha(&scrim, screen->w, bar_h, 204);
-	if (sc)
-		UI_blitFade(sc, NULL, screen, 0, row_y);
-	int margin = Home_edgePx();									 // NX_EDGE_DP, as Home rounds it: in line with the Continue card's left, the tools' right
-	int left = GameList_listShown() ? GameList_textX() : margin; // over a List: in line with its rows' text
-
-	int xs[MENU_TAB_COUNT], ws[MENU_TAB_COUNT];
-	// the page title's font; labels that don't fit scroll (never a smaller font)
-	TTF_Font* f = UI_pageTitleFont();
-	if (!f)
-		f = font.medium;
-	int labels_w = layoutLabels(f, xs, ws);
-
-	// the hints on the right, each as its toggle allows: SELECT RECENT and START SEARCH while the labels still fit
-	// beside both (the Smart Pro S), else the first alone (the Bricks)
-	const char* hb[2] = {NULL, NULL};
-	const char* hl[2] = {NULL, NULL};
-	int nh = 0;
-	if (CFG_getShowRecentHint())
-		hb[nh] = "SELECT", hl[nh++] = "RECENT";
-	if (CFG_getShowSearchHint())
-		hb[nh] = "START", hl[nh++] = "SEARCH";
-	// the glyphs as tall as the labels' capitals (their visible text), not the hint bar's buttons
-	int glyph_h = glyphTop(font.tiny, 'H', TTF_FontAscent(font.tiny) * 7 / 10);
-	int hw[2] = {0, 0}, hints_w = 0;
-	for (int i = 0; i < nh; i++) {
-		hw[i] = GFX_blitButtonScaled((char*)hl[i], (char*)hb[i], NULL, 0, 0, glyph_h);
-		hints_w += hw[i] + SCALE1(BUTTON_MARGIN);
-	}
-	if (nh == 2 && screen->w - margin - hints_w - TAB_LABEL_GAP - left < labels_w) {
-		hints_w -= hw[1] + SCALE1(BUTTON_MARGIN); // no room: the first alone
-		nh = 1;
-	}
-	int right_limit = screen->w - margin - (nh ? hints_w + TAB_LABEL_GAP : 0);
-	int band_w = right_limit - left;
-	if (nh) {
-		int hx = screen->w - margin - hints_w + SCALE1(BUTTON_MARGIN);
-		for (int i = 0; i < nh; i++) {
-			GFX_blitButtonScaled((char*)hl[i], (char*)hb[i], screen, hx, row_y + bar_h / 2, glyph_h);
-			hx += hw[i] + SCALE1(BUTTON_MARGIN);
-		}
-	}
-	if (band_w <= 0)
-		return;
-
-	int cur = MenuTabs_indexOf(tabs, tab_count, current);
-	if (cur < 0)
-		cur = 0;
-	int cur_x = xs[cur], cur_w = ws[cur];
-
-	// The labels scroll inside the band, the current one kept 16 dp from its edges.
-	int band_x = left;
-	int off = MenuTabs_scrollOffset(labels_w, band_w, cur_x, cur_w, TAB_EDGE);
-
-	SDL_Rect prev_clip;
-	SDL_GetClipRect(screen, &prev_clip);
-	SDL_SetClipRect(screen, &(SDL_Rect){band_x, row_y, band_w, bar_h});
-
-	SDL_Surface* labels = labelStrip(f, xs, labels_w, off, cur, band_w, row_h, band_h);
-	if (labels)
-		SDL_BlitSurface(labels, NULL, screen, &(SDL_Rect){band_x, row_y});
-
-	SDL_SetClipRect(screen, &prev_clip);
 }

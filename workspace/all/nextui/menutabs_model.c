@@ -5,7 +5,6 @@
 
 #include <string.h>
 
-static const char* tab_labels[MENU_TAB_COUNT] = {"Home", "Consoles", "Collections", "Tools"};
 static const char* tab_keys[MENU_TAB_COUNT] = {"home", "consoles", "collections", "tools"};
 
 int MenuTabs_visible(const MenuTabInputs* in, MenuTabId out[MENU_TAB_COUNT]) {
@@ -14,21 +13,9 @@ int MenuTabs_visible(const MenuTabInputs* in, MenuTabId out[MENU_TAB_COUNT]) {
 		out[n++] = MENU_TAB_HOME;
 	if (in->show_consoles && in->has_consoles)
 		out[n++] = MENU_TAB_CONSOLES;
-	if (in->show_collections && in->has_collections)
-		out[n++] = MENU_TAB_COLLECTIONS;
-	// simple mode keeps Settings reachable whatever the Tools toggle says
-	if (in->simple_mode ? in->has_settings : (in->show_tools && in->has_tools))
-		out[n++] = MENU_TAB_TOOLS;
 	if (n == 0) // Home hidden and nothing else to show: keep it, the menu needs a tab
 		out[n++] = MENU_TAB_HOME;
 	return n;
-}
-
-int MenuTabs_wrap(int count, int index, int delta) {
-	if (count <= 0)
-		return 0;
-	int i = (index + delta) % count;
-	return i < 0 ? i + count : i;
 }
 
 int MenuTabs_indexOf(const MenuTabId* tabs, int count, MenuTabId id) {
@@ -85,10 +72,6 @@ MenuTabId MenuTabs_forPath(const char* path, const MenuTabPaths* paths) {
 	return MENU_TAB_HOME;
 }
 
-const char* MenuTabs_label(MenuTabId id) {
-	return (id >= 0 && id < MENU_TAB_COUNT) ? tab_labels[id] : "";
-}
-
 const char* MenuTabs_key(MenuTabId id) {
 	return (id >= 0 && id < MENU_TAB_COUNT) ? tab_keys[id] : "";
 }
@@ -108,22 +91,6 @@ bool MenuTabs_parseKey(const char* key, MenuTabId* out) {
 		return true;
 	}
 	return false;
-}
-
-int MenuTabs_scrollOffset(int content_w, int view_w, int cur_x, int cur_w, int margin) {
-	if (content_w <= view_w)
-		return 0;
-	int off = cur_x + cur_w / 2 - view_w / 2;
-	// keep the label inside [margin, view_w - margin] (its left edge wins when it can't fit)
-	if (cur_x + cur_w - off > view_w - margin)
-		off = cur_x + cur_w - (view_w - margin);
-	if (cur_x - off < margin)
-		off = cur_x - margin;
-	if (off < 0)
-		off = 0;
-	if (off > content_w - view_w)
-		off = content_w - view_w;
-	return off;
 }
 
 MenuTabId MenuTabs_pickInitial(const MenuTabId* tabs, int count, bool saved_valid, MenuTabId saved,

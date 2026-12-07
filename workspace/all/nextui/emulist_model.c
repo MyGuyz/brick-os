@@ -7,15 +7,6 @@
 #include <string.h>
 #include <strings.h>
 
-void Emulist_collatedPrefix(const char* path, char* out, size_t size) {
-	if (!size)
-		return;
-	snprintf(out, size, "%s", path ? path : "");
-	char* paren = strrchr(out, '(');
-	if (paren)
-		paren[1] = '\0';
-}
-
 bool Emulist_collates(const char* row_path, const char* folder_path) {
 	if (!row_path || !folder_path)
 		return false;

@@ -46,7 +46,6 @@ void closeDirectory(void);
 void readyResume(Entry* entry);
 // Bumped by every readyResume call, from any screen: a caller that skips a repeat probe for the same entry
 // compares it to tell whether something else (Search, the switcher, Home) overwrote `resume` since.
-unsigned readyResumeCount(void);
 // The state readyResume would give `entry`, into *out, leaving the shared `resume` and its count as they are: for a
 // look ahead (the Game Switcher List's neighbours' resume frames).
 void readyResumeInto(Entry* entry, ResumeState* out);
@@ -72,7 +71,6 @@ void openArtFetch(const char* rom, const char* out, const char* tag, const char*
 
 // Push a hidden tab's list (Consoles, Collections or Tools) over the current tab with select_path's row selected
 // (NULL: the first), so B comes back to the tab.
-void pushTabOverTab(MenuTabId id, const char* select_path);
 
 // State persistence
 void saveLast(char* path);

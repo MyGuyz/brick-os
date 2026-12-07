@@ -794,38 +794,6 @@ static Array* readEmulistCache(uint64_t fp, int** counts_out) {
 	return read.entries;
 }
 
-const char* Content_libraryFingerprint(void) {
-	ensureEmulist();
-	if (!library_fp[0]) {
-		// an empty library is still a library, so counts of pak-only collections stay cacheable
-		if (emu_memo->count == 0)
-			snprintf(library_fp, sizeof(library_fp), "empty");
-		else
-			snprintf(library_fp, sizeof(library_fp), "%016" PRIx64, emu_fp);
-	}
-	return library_fp;
-}
-
-int Content_consoleGameCount(const Entry* console_row) {
-	if (!console_row || !console_row->path || !isConsoleDir(console_row->path))
-		return -1;
-	ensureEmulist();
-	for (int i = 0; i < emu_memo->count; i++) {
-		if (exactMatch(((Entry*)emu_memo->items[i])->path, console_row->path))
-			return emu_counts ? emu_counts[i] : 0;
-	}
-	// a console folder that lost the display-name dedupe (a pinned "(MD)" beside a listed "(GPGX)") opens
-	// the same merged list as the row that won it: getEntries collates by prefix (Emulist_collates)
-	char want[MAX_PATH], have[MAX_PATH];
-	Emulist_collatedPrefix(console_row->path, want, sizeof(want));
-	for (int i = 0; i < emu_memo->count; i++) {
-		Emulist_collatedPrefix(((Entry*)emu_memo->items[i])->path, have, sizeof(have));
-		if (strcasecmp(want, have) == 0)
-			return emu_counts ? emu_counts[i] : 0;
-	}
-	return 0; // not listed under Consoles: no emulator, or no roms
-}
-
 // readEntryCacheFile plus the staleness gate: NULL (forcing a rescan) when any
 // cache source changed since the file was written.
 static Array* readEntryCache(const char* cache_path, int type) {

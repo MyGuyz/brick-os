@@ -281,10 +281,6 @@ SDL_Rect ArtBg_fitRect(int screen_w, int screen_h, int margin) {
 	return (SDL_Rect){screen_w - margin - w, (screen_h - h) / 2, w, h};
 }
 
-int ArtBg_fitOriginX(int screen_w, int screen_h, int margin) {
-	return ArtBg_fitRect(screen_w, screen_h, margin).x;
-}
-
 SDL_Surface* ArtBg_composeFit(SDL_Surface* art, int screen_w, int screen_h, int margin, Uint32 pixel_format) {
 	if (!art || art->w <= 0 || art->h <= 0 || screen_w <= 0 || screen_h <= 0)
 		return NULL;

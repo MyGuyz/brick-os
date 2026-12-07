@@ -542,6 +542,9 @@ The network category is labelled "WiFi" in Thai too (user, 2026-11-11), not "เ
 - **Appearance colours → ธีมสี:** Main color, Main color opacity, Primary/Secondary accent color and opacity, Hint info color, List text, List text selected.
 - **Show search / recent / netplay hint:** the hint bar now shows what the screen does.
 - **Show menu animations / transitions → ภาพเคลื่อนไหว.**
+- **The v1 layout engines themselves (2026-12-08):** the List, Row, Grid and Backdrop drawing code, the old game
+  switcher looks, the Collections and Tools tabs and their MENU items (คอลเลกชัน, เครื่องมือ) are deleted from the code,
+  about 6,900 lines. What is left draws only the new screens: หน้าแรก (§6.1), the game pages (§6.2-6.4c) and สลับเกม.
 
 ### 6.8 ตั้งค่า › หน้าตา › ธีมสี
 - Large title "ธีมสี".

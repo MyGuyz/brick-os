@@ -237,13 +237,3 @@ bool HomeStats_parse(const char* text, const HomeStatsKey* key, HomeStats* out) 
 	*out = st;
 	return true;
 }
-
-int HomeStats_shadeAlpha(int seconds) {
-	if (seconds <= 0)
-		return 20; // 8%
-	if (seconds < 30 * 60)
-		return 51; // 20%
-	if (seconds < 2 * 3600)
-		return 115; // 45%
-	return 204;		// 80%
-}

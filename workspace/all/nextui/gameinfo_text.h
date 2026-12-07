@@ -9,7 +9,6 @@
 // "2 years ago": whole 24 h spans since `then`; a future `then` is Today.
 void GameInfo_whenText(time_t now, time_t then, char* out, size_t size);
 // "1h 5m" / "3m 12s" / "45s"; "" when seconds < 0.
-void GameInfo_durationText(int seconds, char* out, size_t size);
 
 typedef enum { INFO_SEG_TIME,
 			   INFO_SEG_ACH,
@@ -26,8 +25,6 @@ typedef struct {
 int GameInfo_segments(time_t now, time_t last, int seconds, int unlocked, int total, const char* next, bool full,
 					  InfoSeg out[3]);
 // "1 game" / "N games"; "" for n < 0.
-void GameInfo_gamesLabel(int n, char* out, size_t size);
 // Cut `text` to at most `max_bytes` bytes without splitting a UTF-8 sequence; returns the kept byte count.
-size_t GameInfo_utf8Cut(const char* text, size_t max_bytes);
 
 #endif

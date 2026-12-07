@@ -93,24 +93,3 @@ void PlaceholderArt_render(uint32_t* px, int w, int h, int pitch, const char* se
 	float hue = (hs % 360) / 360.0f;
 	render(px, w, h, pitch, hs, hue, fmodf(hue + (40 + (hs >> 9) % 60) / 360.0f, 1.0f), 1.0f);
 }
-
-void PlaceholderArt_renderRgb(uint32_t* px, int w, int h, int pitch, const char* seed, uint32_t rgb) {
-	if (!px || w <= 0 || h <= 0)
-		return;
-	float r = ((rgb >> 16) & 0xFF) / 255.0f, g = ((rgb >> 8) & 0xFF) / 255.0f, b = (rgb & 0xFF) / 255.0f;
-	float mx = fmaxf(r, fmaxf(g, b)), mn = fminf(r, fminf(g, b)), d = mx - mn;
-	float hue = 0;
-	if (d > 0) {
-		if (mx == r)
-			hue = fmodf((g - b) / d, 6.0f);
-		else if (mx == g)
-			hue = (b - r) / d + 2.0f;
-		else
-			hue = (r - g) / d + 4.0f;
-		hue /= 6.0f;
-		if (hue < 0)
-			hue += 1.0f;
-	}
-	float sat = mx > 0 ? d / mx : 0; // a grey or white accent: a neutral picture
-	render(px, w, h, pitch, PlaceholderArt_seedHash(seed), hue, hue, sat);
-}

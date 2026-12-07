@@ -238,12 +238,6 @@ bool Shortcuts_replacePath(const char* old_path, const char* new_path, const cha
 	return true;
 }
 
-int Shortcuts_isInToolsFolder(const char* path) {
-	char paks_tools_path[MAX_PATH];
-	snprintf(paks_tools_path, sizeof(paks_tools_path), "%s/Tools", PAKS_PATH);
-	return MenuTabs_underPath(path, TOOLS_PATH) || MenuTabs_underPath(path, paks_tools_path);
-}
-
 int Shortcuts_getCount(void) {
 	return shortcuts ? shortcuts->count : 0;
 }
@@ -282,21 +276,4 @@ int Shortcuts_validate(void) {
 	if (needs_save)
 		saveShortcuts();
 	return needs_save;
-}
-
-char* Shortcuts_getPakBasename(const char* path) {
-	static char basename[STR_MAX];
-
-	// Extract filename from path
-	const char* pakname = strrchr(path, '/');
-	pakname = pakname ? pakname + 1 : path;
-
-	// Copy and remove .pak extension
-	strncpy(basename, pakname, sizeof(basename) - 1);
-	basename[sizeof(basename) - 1] = '\0';
-	char* dot = strrchr(basename, '.');
-	if (dot)
-		*dot = '\0';
-
-	return basename;
 }

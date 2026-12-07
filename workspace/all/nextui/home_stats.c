@@ -291,22 +291,6 @@ void HomeStats_quit(void) {
 	worker_running = false;
 }
 
-void HomeStats_request(void) {
-	if (!worker_running)
-		return;
-	pthread_mutex_lock(&lock);
-	pending = true; // one queued recompute however many requests arrive
-	pthread_cond_signal(&wake);
-	pthread_mutex_unlock(&lock);
-}
-
-bool HomeStats_get(HomeStats* out) {
-	pthread_mutex_lock(&lock);
-	*out = result;
-	pthread_mutex_unlock(&lock);
-	return out->ready;
-}
-
 bool HomeStats_checkAsyncLoaded(void) {
 	return SDL_AtomicSet(&loaded, 0) != 0;
 }
