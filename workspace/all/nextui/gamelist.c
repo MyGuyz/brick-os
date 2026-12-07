@@ -57,7 +57,6 @@
 #include "menutabs.h"
 #include "tabbg_model.h"
 #include "recents.h"
-#include "search.h"
 #include "types.h"
 #include "i18n.h"
 
@@ -1873,6 +1872,7 @@ void GameList_switchTab(int delta, bool* dirty) {
 void GameList_openTab(MenuTabId id, bool* dirty) {
 	if (!MenuTabs_isVisible(id) || stack->count != 1)
 		return;
+	BosGames_endSearch();
 	GameListResult ignored = {0};
 	MenuTabs_openRoot(id);
 	tabChanged(&ignored, dirty);
@@ -2040,22 +2040,10 @@ GameListResult GameList_handleInput(unsigned long now, int currentScreen,
 	tap_select = PAD_tappedSelect(now);
 
 	// ปุ่มพิเศษ (DESIGN §6.9b): a pick Settings asked for takes every press; an action keymon left runs here
-	if (BosPick_poll(dirty) && BosPick_searching()) {
-		// เปิดเกม…'s search results: the list moves and B goes back as usual; A answers; nothing else
-		if (PAD_justPressed(BTN_A) && top->entries->count > 0) {
-			BosPick_pickEntry(top->entries->items[top->selected]);
-			*dirty = true;
-			return result;
-		}
-		if (PAD_justPressed(BTN_X) || PAD_justReleased(BTN_Y) || PAD_justPressed(BTN_MENU) || tap_menu || tap_select ||
-			PAD_justPressed(BTN_START) || PAD_justPressed(BTN_L1) || PAD_justPressed(BTN_R1))
-			return result;
-	} else if (BosPick_active()) {
-		if (BosGames_active()) {
-			if (BosGames_handleInput(now, dirty, false, tap_select) == BOSGAMES_SEARCH && Search_open()) {
-				result.animdir = SLIDE_LEFT;
-				result.folderbgchanged = true;
-			}
+	if (BosPick_poll(dirty)) {
+		if (BosGames_active()) { // เปิดเกม…'s Y: the usual search, its A answers (DESIGN §6.9b)
+			if (BosGames_handleInput(now, dirty, false, tap_select) == BOSGAMES_SEARCH)
+				BosGames_search(false, dirty);
 			*dirty = true;
 		} else if (Home_active() && HomeBos_active())
 			HomeBos_handleInput(now, dirty, false);
@@ -2108,13 +2096,7 @@ GameListResult GameList_handleInput(unsigned long now, int currentScreen,
 			return result;
 		}
 		if (r == BOSGAMES_SEARCH) {
-			if (Search_open()) {
-				result.animdir = SLIDE_LEFT;
-				result.folderbgchanged = true;
-				if (top->entries->count > 0)
-					readyResume(top->entries->items[top->selected]);
-			}
-			*dirty = true;
+			BosGames_search(false, dirty);
 			return result;
 		}
 		if (r == BOSGAMES_HOME) {
@@ -2146,13 +2128,8 @@ GameListResult GameList_handleInput(unsigned long now, int currentScreen,
 			return result;
 		}
 		if (r == HOMEBOS_SEARCH) {
-			if (Search_open()) {
-				result.animdir = SLIDE_LEFT;
+			if (BosGames_search(true, dirty))
 				result.folderbgchanged = true;
-				if (top->entries->count > 0)
-					readyResume(top->entries->items[top->selected]);
-			}
-			*dirty = true;
 			return result;
 		}
 		if (r == HOMEBOS_HANDLED) {
@@ -2371,16 +2348,9 @@ GameListResult GameList_handleInput(unsigned long now, int currentScreen,
 	// START to search at root (was Y; pin/unpin lives in the context menu): the results slide in as a game list.
 	// Use a tap, not a raw release: holding START + volume is the color-temp
 	// combo (BTN_MOD_COLORTEMP), and that release must not open search.
-	else if (stack->count == 1 && tap_start) {
-		if (Search_open()) {
-			result.animdir = SLIDE_LEFT;
+	else if (stack->count == 1 && tap_start) { // the same search as Y (DESIGN §6.4b)
+		if (BosGames_search(!BosGames_active(), dirty))
 			result.folderbgchanged = true;
-			GFX_clearLayers(LAYER_SCROLLTEXT);
-			ScrollText_clear(&list_scroll);
-			if (top->entries->count > 0)
-				readyResume(top->entries->items[top->selected]);
-		}
-		*dirty = true;
 		return result;
 	}
 	// START in the results closes them again, as B (#112)
@@ -2735,13 +2705,6 @@ static void renderHints(SDL_Surface* screen, IndicatorType show_setting) {
 	Entry* entry = total > 0 ? top->entries->items[top->selected] : NULL;
 	char* right_pairs[16] = {NULL};
 	int p = 0;
-
-	if (BosPick_searching()) { // เปิดเกม…'s search results (DESIGN §6.9b): pick or go back, nothing else
-		char* pick[] = {"B", "BACK", total > 0 ? "A" : NULL, "CHOOSE", NULL};
-		UI_renderButtonHintBarAt(screen, pick, 204,
-								 GameList_listShown() ? GameList_textX() : SCALE1(PADDING) + SCALE1(BUTTON_MARGIN));
-		return;
-	}
 
 	// main menu tabs: the Game Switcher first
 	if (stack->count == 1 && CFG_getShowRecentHint()) {

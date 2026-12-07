@@ -1638,3 +1638,5 @@ Skip	ข้าม
 Choose console	เลือกเครื่อง
 Opening game…	กำลังเปิดเกม…
 %d games from %d consoles	%d เกม จาก %d เครื่อง
+Search "%s"	ค้นหา "%s"
+New search	ค้นหาใหม่

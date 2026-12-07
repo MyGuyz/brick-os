@@ -31,6 +31,12 @@ static uint32_t bg_menu_down;
 // The game to stand on whenever its console's list is loaded (BosGames_restore). Kept until the first move: the
 // page is reset and its list loaded again (Home_reset) after the restore.
 static char bg_want_rom[MAX_PATH];
+// Search (DESIGN §6.4b): its results are step 2 of this page, the games of every console that match. B goes back to
+// where Y was pressed: the wheel, a console's games (on the same game) or Home.
+static bool bg_search;		// step 2 shows the search's results (bg_games is them)
+static char bg_query[128];
+static bool bg_s_step2, bg_s_home; // before the search: on a console's games; on Home
+static char bg_s_rom[MAX_PATH];	   // the game stood on before
 
 // the wheel (§6.2, board v2-GamesMotion): the centred console fills the middle, the others keep their size; box
 // w, h, how much lower than the centre, alpha, one and two steps out. In between, everything follows the distance.
@@ -149,7 +155,7 @@ static void nextView(void) {
 }
 
 static void bgLoadGames(void) {
-	if (bg_games_for == bg_sel && bg_games)
+	if (bg_search || (bg_games_for == bg_sel && bg_games))
 		return;
 	if (bg_games)
 		Directory_free(bg_games);
@@ -194,6 +200,7 @@ static void bgLoadGames(void) {
 void BosGames_restore(const char* console_path, const char* rom_path) {
 	if (!bg_built)
 		bgBuild();
+	bg_search = false; // the list below replaces the results
 	for (int i = 0; i < bg_ncons; i++) {
 		if (strcmp(bg_cons[i].path, console_path))
 			continue;
@@ -214,6 +221,84 @@ void BosGames_openConsole(const char* console_path) {
 	bg_step2 = false;
 	BosGames_restore(console_path, NULL);
 	bg_from_home = bg_step2;
+}
+
+// the search's results go; the page is as it was before Y (bg_s_home: the caller goes on to Home)
+void BosGames_endSearch(void) {
+	if (!bg_search)
+		return;
+	bg_search = false;
+	if (bg_games)
+		Directory_free(bg_games);
+	bg_games = NULL;
+	bg_games_for = -1;
+	bg_step2 = bg_s_step2;
+	snprintf(bg_want_rom, sizeof(bg_want_rom), "%s", bg_s_rom);
+}
+
+Entry* BosGames_focusedGame(void);
+bool BosGames_search(bool from_home, bool* dirty) {
+	char* q = UIKeyboard_openEx("Search", KB_START_CANCELS);
+	requestBackgroundReupload(); // the keyboard cleared every GPU layer
+	PAD_poll();
+	PAD_reset();
+	*dirty = true;
+	if (!q || !q[0]) { // nothing typed: the page stays as it is
+		free(q);
+		return false;
+	}
+	if (from_home)
+		GameList_openTab(MENU_TAB_CONSOLES, dirty);
+	if (!bg_built)
+		bgBuild();
+	if (!bg_search) { // a new search (Y on the results searches again and keeps where B goes)
+		Entry* e = BosGames_focusedGame();
+		bg_s_step2 = bg_step2;
+		bg_s_home = from_home;
+		snprintf(bg_s_rom, sizeof(bg_s_rom), "%s", e ? e->path : "");
+	}
+	snprintf(bg_query, sizeof(bg_query), "%s", q);
+	Content_setSearchQuery(q);
+	free(q);
+	if (bg_games)
+		Directory_free(bg_games);
+	bg_games = Directory_new(FAUX_SEARCH_PATH, 0);
+	for (int i = 0; bg_games && i < bg_games->entries->count; i++) { // "Name (PS)": the console is the line under it
+		Entry* e = bg_games->entries->items[i];
+		char tag[32], end[40];
+		tagOf(e->path, tag, sizeof(tag));
+		snprintf(end, sizeof(end), " (%s)", tag);
+		size_t n = strlen(e->name), m = strlen(end);
+		if (tag[0] && n > m && !strcmp(e->name + n - m, end))
+			e->name[n - m] = '\0';
+	}
+	bg_games_for = -1;
+	bg_search = true;
+	bg_step2 = true;
+	bg_gsel = bg_gtop = 0;
+	bg_gpos = 0;
+	bg_gstart = 0;
+	int view = viewRead();
+	bg_listmode = view == 2, bg_infomode = view == 1;
+	return true;
+}
+
+// a search result's console, as the wheel names it ("" if none)
+static const char* consoleOf(Entry* e) {
+	for (int i = 0; i < bg_ncons; i++) {
+		size_t l = strlen(bg_cons[i].path);
+		if (!bg_cons[i].fav && !strncmp(e->path, bg_cons[i].path, l) && e->path[l] == '/')
+			return bg_cons[i].name;
+	}
+	return "";
+}
+
+// the line under a result's name: its console (narrow: its tag, as Home's "FC · วันนี้"), then when it was last played
+static void searchMeta(Entry* e, char* meta, size_t size, bool narrow) {
+	char t[160], tag[32];
+	tagOf(e->path, tag, sizeof(tag));
+	snprintf(t, sizeof(t), meta[0] ? "%s · %s" : "%s", narrow && tag[0] ? tag : consoleOf(e), meta);
+	snprintf(meta, size, "%s", t);
 }
 
 void BosGames_reset(void) {
@@ -650,8 +735,10 @@ static void coversRender(SDL_Surface* s, int top) {
 	int y = top + ch + BOS_px(14);
 	centredName(s, e->name, BOS_FS_BODY, 600, BOS_C_TEXT, 1, y);
 	y += BOS_lineH(BOS_FS_BODY) + BOS_px(4);
-	char meta[128];
+	char meta[160];
 	lastPlayed(e, meta, sizeof(meta));
+	if (bg_search)
+		searchMeta(e, meta, sizeof(meta), false);
 	bool res = canResume(e);
 	const char* rl = I18N_text("Continue");
 	int mw = BOS_textW(meta, BOS_FS_SMALL, 400), pw = res ? (meta[0] ? BOS_px(16) : 0) + pillW(rl, true) : 0;
@@ -731,6 +818,10 @@ static void infoRender(SDL_Surface* s, int top) {
 	int rx = bx0 + box + BOS_px(40), rw = s->w - BOS_px(BOS_PAGE_PAD) - rx, y = top + BOS_px(56);
 	if (ta > 0) {
 		y += BOS_textWrap(s, g->name, BOS_FS_BODY, 700, BOS_C_TEXT, ta, rx, y, rw, 3) + BOS_px(16);
+		if (bg_search) {
+			BOS_text(s, consoleOf(g), BOS_FS_SMALL, 600, BOS_C_TEXT, ta, rx, y);
+			y += BOS_lineH(BOS_FS_SMALL) + BOS_px(8);
+		}
 		char line[160];
 		lastPlayed(g, line, sizeof(line));
 		if (line[0]) {
@@ -753,7 +844,7 @@ static void infoRender(SDL_Surface* s, int top) {
 		}
 		char tag[32];
 		tagOf(g->path, tag, sizeof(tag));
-		if (tag[0]) {
+		if (tag[0] && !bg_search) {
 			BOS_text(s, tag, BOS_FS_SMALL, 400, BOS_C_TEXT2, ta, rx, y);
 			y += BOS_lineH(BOS_FS_SMALL) + BOS_px(8);
 		}
@@ -767,6 +858,13 @@ static void listRowText(SDL_Surface* s, Entry* e, int x, int y, int w, int h, bo
 	int pad = BOS_px(24), pill_w = 0; // no เล่นต่อ pill on the rows (user, 2026-12-07): the name has the room; the
 	float a = on ? 1.0f : BOS_DIM;	   // focused game's pill is under its cover
 	uint32_t fg = on ? BOS_theme()->onfocus : BOS_C_TEXT;
+	if (bg_search) { // a result: its console's tag at the row's end
+		char cn[32];
+		tagOf(e->path, cn, sizeof(cn));
+		int cw = BOS_textW(cn, BOS_FS_SMALL, 400);
+		BOS_textMid(s, cn, BOS_FS_SMALL, 400, on ? fg : BOS_C_TEXT2, a, x + w - pad - cw, y + h / 2);
+		pill_w = cw + BOS_px(16);
+	}
 	if (marquee) // the focused row's long name scrolls
 		BOS_textMarquee(s, e->name, BOS_FS_BODY, 600, fg, a, x + pad, y + h / 2, w - 2 * pad - pill_w);
 	else {
@@ -855,8 +953,10 @@ static void listRender(SDL_Surface* s, int top) { // §6.4: rows of 96 on the le
 		launch_rect = (SDL_Rect){rx + (cw - pw) / 2, top, pw, ch};
 	}
 	BOS_benchLap("pic");
-	char meta[128];
+	char meta[160];
 	lastPlayed(e, meta, sizeof(meta));
+	if (bg_search)
+		searchMeta(e, meta, sizeof(meta), true);
 	int y = top + ch + BOS_px(12);
 	if (meta[0])
 		BOS_text(s, meta, BOS_FS_SMALL, 400, BOS_C_TEXT2, 1, rx, y);
@@ -871,7 +971,9 @@ static void gamesRender(SDL_Surface* s) {
 	int top = BOS_px(BOS_BAR_H);
 	{ // the status bar's title: "<console> · n/N" (6.3), in every frame (it is in the moving band)
 		char t[200];
-		const char* cn = bg_from_home ? "Ports" : bg_cons[bg_sel].name; // opened from Home's Ports: its name, as on Home
+		char q[160];
+		snprintf(q, sizeof(q), I18N_text("Search \"%s\""), bg_query);
+		const char* cn = bg_search ? q : bg_from_home ? "Ports" : bg_cons[bg_sel].name; // from Home's Ports: its name
 		if (gamesCount() > 0)
 			snprintf(t, sizeof(t), "%s · %d/%d", cn, bg_gsel + 1, gamesCount());
 		else
@@ -880,7 +982,7 @@ static void gamesRender(SDL_Surface* s) {
 	}
 	BOS_benchLap("title");
 	if (gamesCount() == 0) {
-		const char* t = I18N_text("No games yet");
+		const char* t = I18N_text(bg_search ? "No results" : "No games yet");
 		BOS_text(s, t, BOS_FS_BODY, 400, BOS_C_TEXT2, 1, (s->w - BOS_textW(t, BOS_FS_BODY, 400)) / 2, top + BOS_px(120));
 	} else if (bg_listmode)
 		listRender(s, top + BOS_px(20));
@@ -892,16 +994,21 @@ static void gamesRender(SDL_Surface* s) {
 	if (part)
 		return;
 	if (pick_kind) { // nothing to pick in an empty console: only B
-		BosHint p[] = {{"A", I18N_text("Choose")}, {"B", I18N_text("Back")}, {"Y", I18N_text("Search")}};
+		BosHint p[] = {{"A", I18N_text("Choose")}, {"B", I18N_text("Back")}, {"Y", I18N_text(bg_search ? "New search" : "Search")}};
 		if (gamesCount() > 0)
 			BOS_hintBar(s, p, 3, NULL, 0);
 		else
 			BOS_hintBar(s, p + 1, 2, NULL, 0);
 		return;
 	}
-	BosHint r[] = {{"A", I18N_text("Play")}, {"B", I18N_text("Back")}, {"X", I18N_text("Favorite")}, {"Y", I18N_text("Search")}};
+	BosHint r[] = {{"A", I18N_text("Play")}, {"B", I18N_text("Back")}, {"X", I18N_text("Favorite")}, {"Y", I18N_text(bg_search ? "New search" : "Search")}};
 	BosHint l[] = {{"MENU", I18N_text("Options")}};
-	BOS_hintBar(s, r, 4, l, gamesCount() > 0 ? 1 : 0);
+	if (gamesCount() > 0)
+		BOS_hintBar(s, r, 4, l, 1);
+	else { // nothing to play or keep: back, or search
+		BosHint e[] = {r[1], r[3]};
+		BOS_hintBar(s, e, 2, NULL, 0);
+	}
 	BOS_benchLap("hint");
 }
 
@@ -930,6 +1037,7 @@ void BosGames_render(SDL_Surface* s) {
 	// (the focused game shows only inside the games' rows; the minute is in the bar they leave out)
 	uint32_t key = BOS_keyMix(BOS_keyMix(BOS_keyMix(20 + kind, bg_sel), bg_step2 ? (uint32_t)(time(NULL) / 60) : 0), pick_kind);
 	key = BOS_keyMix(BOS_keyMix(key, bg_step2 ? gamesCount() : bg_ncons), bg_ncons > 0 ? bg_cons[bg_sel].count : 0);
+	key = BOS_keyMix(key, bg_search ? 1 + (uint32_t)(uintptr_t)bg_games : 0); // a new search: a whole frame
 	BOS_partialBegin(s, key, can, bg_band_y[kind], bg_band_h[kind]);
 	SDL_FillRect(s, NULL, BOS_map(s, BOS_theme()->bg));
 	BOS_benchLap("fill");
@@ -1040,9 +1148,12 @@ static BosGamesInput pickGamesInput(bool tap_select) {
 	bgLoadGames();
 	int ng = gamesCount();
 	int prev = bg_listmode ? BTN_UP : BTN_LEFT, next = bg_listmode ? BTN_DOWN : BTN_RIGHT;
-	if (PAD_justPressed(BTN_B))
-		bg_step2 = false;
-	else if (tap_select) {
+	if (PAD_justPressed(BTN_B)) {
+		if (bg_search)
+			BosGames_endSearch();
+		else
+			bg_step2 = false;
+	} else if (tap_select) {
 		nextView();
 	} else if (PAD_justRepeated(prev))
 		gameStep(-1, prev);
@@ -1054,9 +1165,11 @@ static BosGamesInput pickGamesInput(bool tap_select) {
 		gameMove(bg_gsel + LIST_ROWS < ng ? bg_gsel + LIST_ROWS : ng - 1);
 	else if (PAD_justPressed(BTN_A) && ng > 0) {
 		Entry* e = bg_games->entries->items[bg_gsel];
-		char v[MAX_PATH + 16];
+		char v[MAX_PATH + 16], name[256];
 		snprintf(v, sizeof(v), "game:%s", e->path);
-		pickDone(v, e->name);
+		snprintf(name, sizeof(name), "%s", e->name);
+		BosGames_endSearch(); // frees e
+		pickDone(v, name);
 	}
 	return BOSGAMES_HANDLED;
 }
@@ -1105,6 +1218,11 @@ BosGamesInput BosGames_handleInput(unsigned long now, bool* dirty, bool tap_menu
 	if (tap_menu)
 		return ng > 0 ? BOSGAMES_OPTIONS : BOSGAMES_HANDLED;
 	if (PAD_justPressed(BTN_B)) {
+		if (bg_search) {
+			bool home = bg_s_home;
+			BosGames_endSearch();
+			return home ? BOSGAMES_HOME : BOSGAMES_HANDLED;
+		}
 		bg_step2 = false;
 		if (bg_from_home) {
 			bg_from_home = false;
@@ -1134,7 +1252,10 @@ BosGamesInput BosGames_handleInput(unsigned long now, bool* dirty, bool tap_menu
 			BOS_bump(dir);
 	} else if (PAD_justPressed(BTN_X) && ng > 0) {
 		Entry* e = bg_games->entries->items[bg_gsel];
-		if (e->type == ENTRY_ROM) {
+		if (e->type == ENTRY_ROM && bg_search) { // the results stay; only the Favorites count changes
+			toggleFavorite(e->path);
+			bgBuild();
+		} else if (e->type == ENTRY_ROM) {
 			bool in_favs = bg_cons[bg_sel].fav;
 			char keep[MAX_PATH];
 			snprintf(keep, sizeof(keep), "%s", bg_cons[bg_sel].path);

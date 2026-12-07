@@ -57,10 +57,12 @@ void BosGames_render(SDL_Surface* screen);
 bool BosGames_animating(void);
 BosGamesInput BosGames_handleInput(unsigned long now, bool* dirty, bool tap_menu, bool tap_select);
 Entry* BosGames_focusedGame(void); // step 2's focused game, else NULL
+// Y (DESIGN §6.4b): the keyboard, then its results as เกม's step 2 (from_home: เกม opens, B goes back to Home).
+// false when nothing was typed: the page stays as it is.
+bool BosGames_search(bool from_home, bool* dirty);
+void BosGames_endSearch(void); // leaving เกม: the results go, the page is as it was before Y
 // ปุ่มพิเศษ (DESIGN.md §6.9b)
 bool BosPick_poll(bool* dirty); // a pick Settings asked for: starts it; true while picking
 bool BosPick_active(void);
-bool BosPick_searching(void);	// เปิดเกม…'s search results are showing (a list over the wheel)
-void BosPick_pickEntry(Entry* e); // A on a search result: that game is the answer
 int BosAction_poll(bool* dirty); // an action keymon left: 0 none, 1 run, 2 open the Game Switcher
 #endif

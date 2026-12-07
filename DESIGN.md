@@ -449,6 +449,20 @@ User, 2026-12-06: the other pages in the same tone as สุ่มเกม (§6
   30 `text2` under the picture; pill.
 - Same hint bar as 6.3. SELECT goes round the views (6.3); one view for every console.
 
+### 6.4b ผลการค้นหา (APPROVED 2026-12-07, mockup "แบบใหม่ (หน้าเดียวกับหน้าเกมของแต่ละเครื่อง)")
+- Y (or START) anywhere on Home or เกม opens the keyboard; the games of every console that match show as เกม's
+  step 2: the same three views (6.3, 6.3b, 6.4) and SELECT goes round them. Nothing typed: the page stays as it was.
+  The old Search list (a game list pushed over the page) is gone.
+- Status bar: `ค้นหา "a" · 1/9`. A game's name has no "(PS)"; its console is the line under it instead:
+  ปกใหญ่ "Sony PlayStation · เล่นล่าสุด …"; ปก + ข้อมูล the console's name on its own line under the name (no tag
+  line); list: the tag ("PS") at each row's end and "PS · เล่นล่าสุด …" under the cover (as Home's "FC · วันนี้").
+- Hints: A เล่น · B กลับ · X โปรด · Y ค้นหาใหม่ · MENU ตัวเลือก. No match: "ไม่พบผลลัพธ์" and only Y ค้นหาใหม่ · B กลับ
+  (a console with no games likewise shows only Y ค้นหา · B กลับ).
+- B goes back to where Y was pressed: the wheel, the console's games (on the same game) or Home. Y on the results
+  searches again and B still goes back there. X keeps the results where they are.
+- เปิดเกม… (6.9b pick mode): Y searches the same way; A answers with the game, B goes back to the wheel.
+- Back from a game started here: that console's games, on the game (as from any console).
+
 ### 6.5 สลับเกม (same look as 6.3)
 - Status bar "สลับเกม". Large title "เกมที่เปิดค้าง", with "<N> เกม · ล่าสุดก่อน" under it.
 - Carousel (full size, §5.3) of resume screenshots: the cards are read when the selection changes, not on every frame

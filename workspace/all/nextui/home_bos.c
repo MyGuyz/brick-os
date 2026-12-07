@@ -36,6 +36,8 @@
 #include "gameswitcher.h"
 #include "home.h"
 #include "homeart.h"
+#include "imgloader.h"
+#include "ui_keyboard.h"
 #include "launcher.h"
 #include "menutabs.h"
 #include "recents.h"
@@ -1333,22 +1335,6 @@ static void pickDone(const char* value, const char* label) {
 
 bool BosPick_active(void) {
 	return pick_kind != PICK_NONE;
-}
-
-// เปิดเกม…: Y searches (DESIGN §6.9b); the results are the usual Search list, where A answers instead of playing
-bool BosPick_searching(void) {
-	return pick_kind == PICK_GAME && stack->count > 1 && GameList_isSearch();
-}
-
-void BosPick_pickEntry(Entry* e) {
-	if (!e || e->type != ENTRY_ROM)
-		return;
-	char v[MAX_PATH + 16], name[256];
-	snprintf(v, sizeof(v), "game:%s", e->path);
-	snprintf(name, sizeof(name), "%s", e->name);
-	while (stack->count > 1) // the entry goes with its list: copied above
-		closeDirectory();
-	pickDone(v, name);
 }
 
 // a pick Settings asked for (/tmp/bos_pick): starts on its screen; true while picking
