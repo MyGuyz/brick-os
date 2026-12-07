@@ -1328,7 +1328,6 @@ SettingsPage* emu_page_create(void);
 const char* emu_count_text(void);
 SettingsPage* art_page_create(void); // ภาพปก (DESIGN 6.7d)
 const char* art_count_text(void);
-bool SettingsArt_busy(void);
 static SettingsPage simple_mode_page;
 static SettingsPage main_page;
 static SettingsPage battery_page;
@@ -2794,13 +2793,6 @@ int main(int argc, char* argv[]) {
 		settings_menu_handle_input(&quit, &dirty);
 		if (SettingsBos_keyTick(&quit))
 			dirty = true;
-		if (quit && SettingsArt_busy() && // ภาพปก is still downloading: ask first (DESIGN 6.7d)
-			!run_confirm_dialog("Stop downloading cover art?", "The games not done yet stay without pictures.")) {
-			quit = false;
-			dirty = true;
-			if (!settings_menu_current())
-				settings_menu_push(&main_page);
-		}
 
 		BOS_sfxFlush();
 		if (BOS_transMoving() && PAD_anyJustPressed())

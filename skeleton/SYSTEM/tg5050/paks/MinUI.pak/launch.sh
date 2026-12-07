@@ -273,6 +273,12 @@ fi
 
 #######################################
 
+# Cover art downloads left from before (DESIGN.md 6.7d): the background job goes on; it waits for WiFi itself.
+ART_Q="$SHARED_USERDATA_PATH/.art"
+if [ -s "$ART_Q/queue.txt" ] || [ -f "$ART_Q/work.txt" ]; then
+	sh "$SYSTEM_PATH/paks/Tools/Artwork Manager.pak/artd.sh" > /dev/null 2>&1 &
+fi
+
 AUTO_PATH=$USERDATA_PATH/auto.sh
 if [ -f "$AUTO_PATH" ]; then
 	echo before auto.sh `cat /proc/uptime` >> /tmp/nextui_boottime

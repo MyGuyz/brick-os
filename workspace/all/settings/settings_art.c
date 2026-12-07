@@ -1,7 +1,11 @@
 // ตั้งค่า › หน้าแรกและเกม › ภาพปก (DESIGN §6.7d): the Artwork Manager's pages, drawn by Settings. The work stays in
-// scraper.elf: a worker thread runs its one-game mode (fetchart.sh = scraper.elf --fetch) for each queued game, so
-// the files and rules are the app's. The queue (scrape_queue.c) and the game walk (scraper_scan.c) are the app's too.
+// scraper.elf: a background job (artd.sh) runs its one-game mode (scraper.elf --fetch) for each queued game, so the
+// files and rules are the app's, and the downloads go on after Settings closes. The game walk is the app's too.
+#include <fcntl.h>
 #include <pthread.h>
+#include <sys/file.h>
+#include <sys/stat.h>
+#include <sys/wait.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -135,95 +139,196 @@ static int totalMissing(void) {
 	return n;
 }
 
-// ---- the queue and its worker ----
-static ScrapeQueue queue;
-static pthread_mutex_t qlock = PTHREAD_MUTEX_INITIALIZER;
-static pthread_t worker;
-static volatile int worker_on;
-static volatile int qdirty;
+// ---- the download queue ----
+// The queue lives in files a background job works through (artd.sh, DESIGN 6.7d): it goes on after Settings closes,
+// in a game, after sleep and after a restart. Settings adds lines, asks the job to start, and reads where it is.
+#define AQ_DIR SHARED_USERDATA_PATH "/.art"
+#define AQ_QUEUE AQ_DIR "/queue.txt"	  // added here: "<rom>\t<out png>\t<console tag>"
+#define AQ_WORK AQ_DIR "/work.txt"		  // the job's batch (queue.txt moved), done up to line <pos>
+#define AQ_POS AQ_DIR "/pos"
+#define AQ_RESULTS AQ_DIR "/results.txt" // "<done|notfound|error>\t<the queue line>"
+#define AQ_STOP AQ_DIR "/stop"
+#define AQ_LOCK "/tmp/artd.lock" // held while the job runs
 
-static ScrapeStatus runFetch(const ScrapeQueueItem* it) {
-	const char* st = "/tmp/bos_art_status";
-	unlink(st);
-	char* a = shellQuoteAlloc(it->rom_path);
-	char* b = shellQuoteAlloc(it->out_png);
-	char* c = shellQuoteAlloc(it->system_name); // the console's tag (see queueGame)
-	char cmd[MAX_PATH * 4];
-	snprintf(cmd, sizeof(cmd), "sh \"%s/fetchart.sh\" %s %s %s %s >/dev/null 2>&1", ART_PAK, a ? a : "''",
-			 b ? b : "''", c ? c : "''", st);
-	free(a), free(b), free(c);
-	system(cmd);
-	char res[32] = "";
-	getFile((char*)st, res, sizeof(res));
-	if (!strncmp(res, "done", 4))
-		return SCRAPE_STATUS_DONE;
-	if (!strncmp(res, "notfound", 8))
-		return SCRAPE_STATUS_NOT_FOUND;
-	return SCRAPE_STATUS_ERROR;
+static ScrapeQueue queue; // what the files say: waiting, in hand, failed
+static int qdirty;
+static long res_seen = -1; // bytes of results.txt already counted into the consoles' numbers (-1: not read yet)
+static FILE* aq_out;	   // queue.txt while games are being added
+
+static bool artdRunning(void) {
+	int fd = open(AQ_LOCK, O_RDWR | O_CREAT | O_CLOEXEC, 0644);
+	if (fd < 0)
+		return false;
+	bool held = flock(fd, LOCK_EX | LOCK_NB) != 0;
+	close(fd); // our lock, if we got it, goes with the fd
+	return held;
 }
 
-static void* workerMain(void* arg) {
-	(void)arg;
-	for (;;) {
-		ScrapeQueueItem it;
-		pthread_mutex_lock(&qlock);
-		bool got = ScrapeQueue_takeNext(&queue, &it);
-		if (!got)
-			worker_on = 0;
-		pthread_mutex_unlock(&qlock);
-		if (!got)
-			return NULL;
-		qdirty = 1;
-		ScrapeStatus r = runFetch(&it);
-		pthread_mutex_lock(&qlock);
-		ScrapeQueue_finish(&queue, it.rom_path, r);
-		pthread_mutex_unlock(&qlock);
-		qdirty = 1;
+static void artdStart(void) { // a session of its own, so it outlives Settings
+	if (artdRunning())
+		return;
+	pid_t pid = fork();
+	if (pid == 0) {
+		setsid();
+		if (fork() == 0) {
+			int nul = open("/dev/null", O_RDWR);
+			if (nul >= 0)
+				dup2(nul, 0), dup2(nul, 1), dup2(nul, 2);
+			for (int fd = 3; fd < 256; fd++)
+				close(fd);
+			execl("/bin/sh", "sh", ART_PAK "/artd.sh", (char*)NULL);
+			_exit(127);
+		}
+		_exit(0);
 	}
+	if (pid > 0)
+		waitpid(pid, NULL, 0);
 }
 
-static void startWorker(void) {
-	pthread_mutex_lock(&qlock);
-	bool start = !worker_on && ScrapeQueue_isBusy(&queue);
-	if (start)
-		worker_on = 1;
-	pthread_mutex_unlock(&qlock);
-	if (start) {
-		if (pthread_create(&worker, NULL, workerMain, NULL) == 0)
-			pthread_detach(worker);
-		else
-			worker_on = 0;
+static long fileSize(const char* p) {
+	struct stat st;
+	return stat(p, &st) == 0 ? (long)st.st_size : -1;
+}
+
+bool SettingsArt_busy(void) { // games left to do (the job may be waiting for WiFi)
+	return fileSize(AQ_QUEUE) > 0 || fileSize(AQ_WORK) >= 0;
+}
+
+// "<rom>\t<out png>\t<tag>" (cut in place) into a queue item
+static bool aqParse(char* line, ScrapeQueueItem* it) {
+	line[strcspn(line, "\r\n")] = 0;
+	char* out = strchr(line, '\t');
+	char* tag = out ? strchr(out + 1, '\t') : NULL;
+	if (!tag)
+		return false;
+	*out++ = 0, *tag++ = 0;
+	memset(it, 0, sizeof(*it));
+	const char* base = strrchr(line, '/');
+	snprintf(it->filename, sizeof(it->filename), "%s", base ? base + 1 : line);
+	snprintf(it->rom_path, sizeof(it->rom_path), "%s", line);
+	snprintf(it->out_png, sizeof(it->out_png), "%s", out);
+	snprintf(it->system_name, sizeof(it->system_name), "%s", tag);
+	it->system_id = ScraperSystems_getId(tag);
+	return true;
+}
+
+static void artGot(const char* path); // a game the job found: its console's count, its row
+
+// the files, read again: results first (failed rows stay listed), then what is left, in order
+static void aqLoad(void) {
+	ScrapeQueue_free(&queue);
+	memset(&queue, 0, sizeof(queue));
+	char line[MAX_PATH * 3];
+	ScrapeQueueItem it;
+	long size = fileSize(AQ_RESULTS);
+	if (res_seen < 0 || size < res_seen) // first read (the numbers already have these) or a new batch
+		res_seen = res_seen < 0 && size > 0 ? size : 0;
+	FILE* f = fopen(AQ_RESULTS, "r");
+	long off = 0;
+	while (f && fgets(line, sizeof(line), f)) {
+		long at = off;
+		off = ftell(f);
+		char* rest = strchr(line, '\t');
+		if (!rest)
+			continue;
+		*rest++ = 0;
+		if (!aqParse(rest, &it))
+			continue;
+		ScrapeStatus st = !strcmp(line, "done")		  ? SCRAPE_STATUS_DONE
+						  : !strcmp(line, "notfound") ? SCRAPE_STATUS_NOT_FOUND
+													  : SCRAPE_STATUS_ERROR;
+		ScrapeQueue_add(&queue, &it);
+		ScrapeQueue_finish(&queue, it.rom_path, st);
+		if (st == SCRAPE_STATUS_DONE && at >= res_seen)
+			artGot(it.rom_path);
 	}
+	if (f)
+		fclose(f), res_seen = off;
+	for (char* p; (p = ScrapeQueue_popFinished(&queue));)
+		free(p);
+	int pos = 0;
+	f = fopen(AQ_POS, "r");
+	if (f) {
+		if (fscanf(f, "%d", &pos) != 1)
+			pos = 0;
+		fclose(f);
+	}
+	const char* files[] = {AQ_WORK, AQ_QUEUE};
+	for (int k = 0; k < 2; k++) {
+		f = fopen(files[k], "r");
+		for (int n = 0; f && fgets(line, sizeof(line), f); n++)
+			if ((k || n >= pos) && aqParse(line, &it))
+				ScrapeQueue_add(&queue, &it);
+		if (f)
+			fclose(f);
+	}
+	if (artdRunning()) // the first one waiting is the one in hand
+		for (int i = 0; i < queue.count; i++)
+			if (queue.items[i].status == SCRAPE_STATUS_IDLE) {
+				queue.items[i].status = SCRAPE_STATUS_DOWNLOADING;
+				break;
+			}
+}
+
+// whether the files (or the job) changed since the last look
+static bool aqChanged(void) {
+	static long seen[5];
+	const char* files[] = {AQ_QUEUE, AQ_WORK, AQ_POS, AQ_RESULTS};
+	long now[5];
+	struct stat st;
+	for (int i = 0; i < 4; i++)
+		now[i] = stat(files[i], &st) == 0 ? (long)st.st_mtime * 7919 + (long)st.st_size : -1;
+	now[4] = artdRunning();
+	bool changed = memcmp(now, seen, sizeof(now)) != 0;
+	memcpy(seen, now, sizeof(now));
+	return changed;
+}
+
+// fresh: a new download (not "try again"), which starts a new batch when nothing is left to do
+static void aqAdd(const ScrapeQueueItem* q, bool fresh) {
+	if (!aq_out) {
+		mkdir(AQ_DIR, 0755);
+		if (fresh && !SettingsArt_busy()) { // a new batch: the last one's results go
+			unlink(AQ_RESULTS);
+			res_seen = 0;
+		}
+		aq_out = fopen(AQ_QUEUE, "a");
+		if (!aq_out)
+			return;
+	}
+	fprintf(aq_out, "%s\t%s\t%s\n", q->rom_path, q->out_png, q->system_name);
+	ScrapeQueue_add(&queue, q);
+}
+
+static void aqFlush(void) { // the lines out, then the job on (artd.sh looks once more after letting the lock go)
+	if (!aq_out)
+		return;
+	fclose(aq_out);
+	aq_out = NULL;
+	artdStart();
+	qdirty = 1;
 }
 
 // 1 queued, 0 already there
 static int queueGame(const ArtConsole* c, const ScanGame* g) {
+	int i = ScrapeQueue_find(&queue, g->path);
+	if (i >= 0 && !ScrapeQueue_isTerminal(queue.items[i].status))
+		return 0;
 	ScrapeQueueItem q;
 	memset(&q, 0, sizeof(q));
 	snprintf(q.filename, sizeof(q.filename), "%s", g->filename);
 	snprintf(q.rom_path, sizeof(q.rom_path), "%s", g->path);
 	snprintf(q.system_path, sizeof(q.system_path), "%s", c->path);
-	snprintf(q.system_name, sizeof(q.system_name), "%s", c->tag); // fetchart.sh wants the tag
+	snprintf(q.system_name, sizeof(q.system_name), "%s", c->tag); // scraper.elf --system wants the tag
 	snprintf(q.out_png, sizeof(q.out_png), "%s", g->art_png);
 	q.system_id = c->sid;
-	pthread_mutex_lock(&qlock);
-	int r = ScrapeQueue_add(&queue, &q);
-	pthread_mutex_unlock(&qlock);
-	return r == 1;
-}
-
-bool SettingsArt_busy(void) {
-	pthread_mutex_lock(&qlock);
-	bool b = ScrapeQueue_isBusy(&queue);
-	pthread_mutex_unlock(&qlock);
-	return b;
+	aqAdd(&q, true);
+	return 1;
 }
 
 static ScrapeStatus statusOf(const char* rom_path, bool* listed) {
-	pthread_mutex_lock(&qlock);
 	int i = ScrapeQueue_find(&queue, rom_path);
 	ScrapeStatus s = i >= 0 ? queue.items[i].status : SCRAPE_STATUS_IDLE;
-	pthread_mutex_unlock(&qlock);
 	*listed = i >= 0;
 	return s;
 }
@@ -343,7 +448,7 @@ static void gamePress(void) {
 	if (i < 0 || i >= ngames)
 		return;
 	queueGame(&cons[cur_con], &games[i].g);
-	startWorker();
+	aqFlush();
 	gameRow(i);
 }
 
@@ -358,32 +463,89 @@ static int gameInput(SettingItem* it) {
 	return 0;
 }
 
+// Pictures are read and shrunk on a thread of their own (a box art PNG takes tens of ms), one at a time, the focused
+// row first then outward: the list scrolls on while they come.
+static pthread_mutex_t th_lock = PTHREAD_MUTEX_INITIALIZER;
+static pthread_cond_t th_cond = PTHREAD_COND_INITIALIZER;
+static bool th_started;
+static char th_path[MAX_PATH]; // the job: a game's art_png ("": none)
+static int th_idx, th_gen;	   // its row, and the list it was for
+static SDL_Surface* th_out;	   // the picture made, waiting for the page
+static bool th_ready;
+static int games_gen; // bumped whenever the game list is made anew or let go
+
+static void* thumbMain(void* arg) {
+	(void)arg;
+	char p[MAX_PATH];
+	for (;;) {
+		pthread_mutex_lock(&th_lock);
+		while (!th_path[0])
+			pthread_cond_wait(&th_cond, &th_lock);
+		snprintf(p, sizeof(p), "%s", th_path);
+		pthread_mutex_unlock(&th_lock);
+		SDL_Surface* img = loadThumb(p);
+		pthread_mutex_lock(&th_lock);
+		th_out = img, th_ready = true, th_path[0] = 0;
+		pthread_mutex_unlock(&th_lock);
+	}
+	return NULL;
+}
+
 static void gamesTick(SettingsPage* page) {
 	page->needs_layout = artPoll();
-	// pictures for the rows near the focus, two a frame; far ones are let go
-	int sel = page->selected, loaded = 0;
-	for (int i = 0; i < ngames; i++) {
-		ArtGame* a = &games[i];
-		bool near = i >= sel - 7 && i <= sel + 7;
-		if (!near && a->thumb) {
-			SDL_FreeSurface(a->thumb);
-			a->thumb = NULL, a->thumb_tried = false;
-			gameRow(i);
-		} else if (near && !a->thumb_tried && a->art && loaded < 2) {
-			a->thumb = loadThumb(a->g.art_png);
-			a->thumb_tried = true;
-			loaded++;
+	int sel = page->selected;
+	for (int i = 0; i < ngames; i++) // far rows let their pictures go
+		if (games[i].thumb && (i < sel - 7 || i > sel + 7)) {
+			SDL_FreeSurface(games[i].thumb);
+			games[i].thumb = NULL, games[i].thumb_tried = false;
 			gameRow(i);
 		}
+	if (!th_started) {
+		pthread_t t;
+		th_started = pthread_create(&t, NULL, thumbMain, NULL) == 0;
+		if (th_started)
+			pthread_detach(t);
+		else
+			return;
 	}
-	if (loaded)
-		page->needs_layout = 1;
+	pthread_mutex_lock(&th_lock);
+	if (th_ready) {
+		bool ours = th_gen == games_gen && th_idx < ngames;
+		if (ours && th_idx >= sel - 7 && th_idx <= sel + 7 && !games[th_idx].thumb) {
+			games[th_idx].thumb = th_out;
+			gameRow(th_idx);
+			page->needs_layout = 1;
+		} else {
+			if (th_out)
+				SDL_FreeSurface(th_out);
+			if (ours)
+				games[th_idx].thumb_tried = false; // gone by before it came: again when near
+		}
+		th_out = NULL, th_ready = false;
+	}
+	if (!th_path[0] && !th_ready)
+		for (int d = 0; d <= 7; d++) {
+			int i = sel + d, j = sel - d, pick = -1;
+			if (i < ngames && games[i].art && !games[i].thumb_tried)
+				pick = i;
+			else if (d && j >= 0 && games[j].art && !games[j].thumb_tried)
+				pick = j;
+			if (pick < 0)
+				continue;
+			games[pick].thumb_tried = true;
+			th_idx = pick, th_gen = games_gen;
+			snprintf(th_path, sizeof(th_path), "%s", games[pick].g.art_png);
+			pthread_cond_signal(&th_cond);
+			break;
+		}
+	pthread_mutex_unlock(&th_lock);
 }
 
 static void gamesHide(SettingsPage* page) {
 	(void)page;
 	freeThumbs();
 	cur_con = -1;
+	games_gen++;
 }
 
 static void openConsole(void) {
@@ -397,6 +559,7 @@ static void openConsole(void) {
 	freeThumbs();
 	ngames = 0;
 	cur_con = ci;
+	games_gen++;
 	Scan_walk(cons[ci].path, gameCb, NULL);
 	qsort(games, ngames, sizeof(ArtGame), byLabel);
 	free(game_items);
@@ -434,15 +597,19 @@ static char q_paths[QMAX][SCAN_PATH_MAX];
 static SettingsPage queue_page;
 static char q_head[96];
 
-static void queueStop(void) { // X: forget everything not yet started
-	pthread_mutex_lock(&qlock);
+static void queueStop(void) { // X: forget everything not yet started (the game in hand finishes)
+	if (aq_out)
+		fclose(aq_out), aq_out = NULL;
+	if (artdRunning())
+		putFile(AQ_STOP, "1");
+	else
+		unlink(AQ_QUEUE), unlink(AQ_WORK), unlink(AQ_POS), unlink(AQ_RESULTS), res_seen = 0;
 	int w = 0;
 	for (int i = 0; i < queue.count; i++)
 		if (queue.items[i].status != SCRAPE_STATUS_IDLE)
 			queue.items[w++] = queue.items[i];
 	queue.count = w;
 	ScrapeQueue_dropFinished(&queue);
-	pthread_mutex_unlock(&qlock);
 	qdirty = 1;
 }
 
@@ -452,35 +619,32 @@ static void queueRetry(void) { // A on a failed game
 	if (!it || !it->user_data)
 		return;
 	const char* path = it->user_data;
-	pthread_mutex_lock(&qlock);
 	int i = ScrapeQueue_find(&queue, path);
 	if (i >= 0 && ScrapeQueue_isTerminal(queue.items[i].status)) {
 		ScrapeQueueItem copy = queue.items[i];
-		ScrapeQueue_add(&queue, &copy);
+		aqAdd(&copy, false);
 	}
-	pthread_mutex_unlock(&qlock);
-	startWorker();
-	qdirty = 1;
+	aqFlush();
 }
 
 static void queueBuild(SettingsPage* page) {
 	int done = 0, total = 0, failed = 0;
-	pthread_mutex_lock(&qlock);
 	ScrapeQueue_stats(&queue, &done, &total, &failed);
 	bool busy = ScrapeQueue_isBusy(&queue);
 	page->title = busy ? "Settings | Downloading cover art" : "Settings | Cover art results";
 	int n = queue.count < QMAX ? queue.count : QMAX;
 	SettingItem* h = &q_items[0];
 	*h = (SettingItem)ITEM_STATIC_INIT("", "", NULL);
+	// done counts the games found; the ones not found stay listed (failed)
 	if (busy)
-		snprintf(q_head, sizeof(q_head), I18N_text("Done %d of %d games"), done, total);
+		snprintf(q_head, sizeof(q_head), I18N_text("Done %d of %d games"), done + failed, total);
 	else
-		snprintf(q_head, sizeof(q_head), I18N_text("Found %d of %d games"), done - failed, total);
+		snprintf(q_head, sizeof(q_head), I18N_text("Found %d of %d games"), done, total);
 	h->name = q_head;
 	if (failed)
 		snprintf(h->display_text, sizeof(h->display_text), I18N_text("Not found %d"), failed),
 			h->value_rgb = BOS_C_DANGER, h->value_rgb_hot = HOT_DANGER;
-	h->bar_pct = busy ? 1 + (total ? done * 100 / total : 0) : 0;
+	h->bar_pct = busy ? 1 + (total ? (done + failed) * 100 / total : 0) : 0;
 	h->on_clear = n && busy ? queueStop : NULL;
 	h->clear_label = "Stop all";
 	for (int i = 0; i < n; i++) {
@@ -507,7 +671,6 @@ static void queueBuild(SettingsPage* page) {
 			snprintf(it->display_text, sizeof(it->display_text), "%s", "Downloading"), it->value_icon = "update",
 				it->value_rgb = BOS_C_PRIMARY, it->value_rgb_hot = BOS_C_ONFOCUS;
 	}
-	pthread_mutex_unlock(&qlock);
 	page->item_count = n + 1;
 	if (page->selected >= page->item_count)
 		page->selected = page->item_count - 1;
@@ -636,8 +799,7 @@ static void queueAllOf(int ci) {
 		free(games);
 		games = keep, ngames = kn, games_cap = kc;
 	}
-	startWorker();
-	qdirty = 1;
+	aqFlush();
 }
 
 static void queueAllMissing(void) {
@@ -712,19 +874,17 @@ static void doReset(void) {
 
 static void artRefresh(void) {
 	int done = 0, total = 0, failed = 0;
-	pthread_mutex_lock(&qlock);
 	ScrapeQueue_stats(&queue, &done, &total, &failed);
 	bool busy = ScrapeQueue_isBusy(&queue);
-	pthread_mutex_unlock(&qlock);
 	SettingItem* q = &main_items[0];
 	q->visible = total > 0;
 	if (busy)
-		snprintf(queue_val, sizeof(queue_val), "%d/%d", done, total);
+		snprintf(queue_val, sizeof(queue_val), "%d/%d", done + failed, total);
 	else if (failed)
 		snprintf(queue_val, sizeof(queue_val), I18N_text("Not found %d"), failed);
 	else
 		snprintf(queue_val, sizeof(queue_val), "%s", I18N_text("Finished"));
-	q->bar_pct = busy ? 1 + (total ? done * 100 / total : 0) : 0;
+	q->bar_pct = busy ? 1 + (total ? (done + failed) * 100 / total : 0) : 0;
 	q->name = busy ? "Queue" : "Last download";
 	snprintf(missing_val, sizeof(missing_val), I18N_text(totalMissing() == 1 ? "%d game" : "%d games"), totalMissing());
 	snprintf(main_sub, sizeof(main_sub), I18N_text("Has cover art: %d of %d games"), totalArt(), totalGames());
@@ -807,37 +967,39 @@ static void artShow(SettingsPage* page) {
 		art_page.selected = 0;
 }
 
-// the queue's news (games finished): counts, rows. True when something changed.
+// a game the job found: its console's count and, when open, its row
+static void artGot(const char* path) {
+	for (int i = 0; i < ncons; i++) {
+		size_t l = strlen(cons[i].path);
+		if (strncmp(path, cons[i].path, l) || path[l] != '/')
+			continue;
+		if (cur_con == i) {
+			for (int g = 0; g < ngames; g++)
+				if (!strcmp(games[g].g.path, path) && !games[g].art) {
+					games[g].art = true;
+					cons[i].with_art++;
+					games[g].thumb_tried = false;
+				}
+		} else
+			cons[i].with_art++;
+		if (cons[i].with_art > cons[i].games)
+			cons[i].with_art = cons[i].games;
+		return;
+	}
+}
+
+// the queue's news (from the files, looked at every 0.4 s): counts, rows. True when something changed.
 static bool artPoll(void) {
+	static uint32_t last;
+	uint32_t now = SDL_GetTicks();
+	if (!qdirty && last && now - last < 400)
+		return false;
+	last = now;
+	if (aqChanged())
+		aqLoad(), qdirty = 1;
 	if (!qdirty)
 		return false;
 	qdirty = 0;
-	// finished games: their console's count and, when open, their row
-	for (;;) {
-		pthread_mutex_lock(&qlock);
-		char* path = ScrapeQueue_popFinished(&queue);
-		pthread_mutex_unlock(&qlock);
-		if (!path)
-			break;
-		for (int i = 0; i < ncons; i++) {
-			size_t l = strlen(cons[i].path);
-			if (!strncmp(path, cons[i].path, l) && path[l] == '/') {
-				if (cur_con == i) {
-					for (int g = 0; g < ngames; g++)
-						if (!strcmp(games[g].g.path, path) && !games[g].art) {
-							games[g].art = true;
-							cons[i].with_art++;
-							games[g].thumb_tried = false;
-						}
-				} else
-					cons[i].with_art++;
-				if (cons[i].with_art > cons[i].games)
-					cons[i].with_art = cons[i].games;
-				break;
-			}
-		}
-		free(path);
-	}
 	for (int g = 0; g < ngames && cur_con >= 0 && game_items; g++)
 		gameRow(g);
 	if (cur_con >= 0)

@@ -765,8 +765,6 @@ Making the pictures smaller…	กำลังลดขนาดไฟล์ภ�
 Delete the downloaded pictures?	ลบภาพที่ดาวน์โหลด?
 Only pictures this page downloaded. Your own pictures in .media are kept.	ลบเฉพาะภาพที่หน้านี้ดาวน์โหลด · ภาพที่คุณใส่เองใน .media ยังอยู่
 Deleting…	กำลังลบ…
-Stop downloading cover art?	หยุดดาวน์โหลดภาพปก?
-The games not done yet stay without pictures.	เกมที่ยังโหลดไม่เสร็จจะยังไม่มีภาพ
 Cover art results	ผลการดาวน์โหลด
 Found %d of %d games	เจอ %d จาก %d เกม
 Finished	เสร็จแล้ว

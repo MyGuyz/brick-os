@@ -812,8 +812,20 @@ User request: "like the theme colour page, with colour choice and a colour code"
 - Description under the list: "ปักหมุดได้ไม่จำกัด · เกิน 6 แอป แถวหน้าแรกเลื่อนได้".
 
 ### 6.7d ตั้งค่า › หน้าแรกและเกม › ภาพปก (boards v2-SettingsArt, -ArtMore, -ArtGames, -ArtQueue, -ArtKinds, -ArtAccount; user approved 2026-11-12)
-- Replaces the Artwork Manager app, drawn by Settings. The work itself stays in `scraper.elf`: Settings runs its
-  one-game mode (`--fetch`) for each queued game on a worker thread, so the download rules and files are unchanged.
+- Replaces the Artwork Manager app, drawn by Settings. The work itself stays in `scraper.elf`: a background job
+  (`artd.sh` in the Artwork Manager pak) runs its one-game mode (`--fetch`) for each queued game, so the download rules
+  and files are unchanged.
+- **Downloads go on in the background (user, 2026-12-07):** for many games left downloading.
+  - They go on after Settings closes, during a game, after sleep and after a restart. Leaving Settings asks nothing.
+  - The queue lives in files in `.userdata/shared/.art/`: Settings adds games to `queue.txt`, starts the job and reads
+    `results.txt` (one line a finished game). The job keeps its place in `work.txt` + `pos`.
+  - One game at a time, at the lowest CPU priority (`nice 19`), so a game being played is not slowed.
+  - **No WiFi** (off, asleep, out of range): the job waits and tries the same game again once WiFi is back. It never
+    marks a game "ไม่เจอ" for that.
+  - **After a restart:** `MinUI.pak/launch.sh` starts the job again while games are left.
+  - **When a batch ends** (all games done, found or not): a toast "โหลดภาพปกเสร็จแล้ว" (a ready-made picture,
+    `hud/art_done_{th,en}.png` from `scripts/design/make_brand.py`), where the screenshot toast is. No toast after หยุดทั้งหมด.
+  - A new download when nothing is waiting starts a new batch: the last batch's results go. ลองอีกครั้ง keeps them.
 - **Where the pictures come from:**
   - ScreenScraper when the build has a ScreenScraper developer key (it refuses every request without one).
   - Otherwise libretro-thumbnails (thumbnails.libretro.com): free, no account. It matches by file name (No-Intro names),
@@ -831,9 +843,13 @@ User request: "like the theme colour page, with colour choice and a colour code"
   - Each row: the game's box art (else its screenshot) 50×64 on the left, or a dashed frame with an image icon; the name; its state on
     the right: มีแล้ว ✓ (`ok`), ยังไม่มี (`text-off`), รอคิว, กำลังโหลด (`primary`, download icon), ไม่เจอ (`danger`, ! icon).
   - **A** ดาวน์โหลด (ดาวน์โหลดใหม่ when it has art) · **Y** โหลดที่ขาดทั้งเครื่อง · **B** กลับ.
+  - The small pictures are read and shrunk on a thread of their own, the focused row first, then outward (7 rows each
+    way): the list scrolls without a stop while they come in.
 - **คิว:** title "กำลังดาวน์โหลด", a first row "เสร็จ <n> จาก <total> เกม" with a bar and "ไม่เจอ <n>" in `danger`, then
   the waiting / in-progress / failed games. **A** on a failed game ลองอีกครั้ง · **X** หยุดทั้งหมด · **B** กลับ.
-  - Downloading goes on while any Settings page is open. Leaving Settings while it runs asks "หยุดดาวน์โหลดภาพปก?".
+  - "เสร็จ" counts every finished game, found or not. When the batch is over the title is "ผลการดาวน์โหลด" and the first
+    row "เจอ <found> จาก <total> เกม".
+  - หยุดทั้งหมด: the game in hand finishes, the rest are forgotten.
 - **ภาพที่ดาวน์โหลด:** ภาพเกมและกล่อง 3D "เสมอ" (not pressable), กล่อง 2D, โลโก้เกม, ภาพรวม (switches; the same
   `download.txt` as the app). ภาพรวม turns โลโก้เกม on and locks it. Thai description under the focused row.
 - **บัญชี ScreenScraper:** ชื่อผู้ใช้, รหัสผ่าน (A opens the keyboard; the password shows as dots), a description of what
