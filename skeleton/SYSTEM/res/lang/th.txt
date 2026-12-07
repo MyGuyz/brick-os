@@ -93,7 +93,6 @@ Show	แสดง
 Hide	ซ่อน
 Left	ซ้าย
 Right	ขวา
-Horizontal	แนวนอน
 Vertical	แนวตั้ง
 Error	ผิดพลาด
 Unknown	ไม่ทราบ
@@ -112,23 +111,11 @@ Update Available	มีอัปเดต
 Update available	มีอัปเดต
 Muted	ปิดเสียง
 Press B to cancel	กด B เพื่อยกเลิก
-List	รายการ
 Grid	ตาราง
-Carousel	ภาพหมุน
-Minimal	มินิมอล
-Wheel	วงล้อ
-Backdrop	ภาพพื้นหลัง
 Layouts	รูปแบบหน้าจอ
 Home layout	รูปแบบหน้าแรก
-Home tab	แท็บหน้าแรก
-Consoles tab	แท็บเกม
-Collections tab	แท็บคอลเลกชัน
-Tools tab	แท็บเครื่องมือ
-Top bar	แถบบน
 Top edge	ขอบบน
-Bottom bar	แถบล่าง
 Default view	มุมมองเริ่มต้น
-Full screen	เต็มจอ
 Language	ภาษา
 Menu language	ภาษาของเมนู
 Appearance	หน้าตา
@@ -736,8 +723,6 @@ Done %d of %d games	เสร็จ %d จาก %d เกม
 Not found %d	ไม่เจอ %d
 Stop all	หยุดทั้งหมด
 Always	เสมอ
-2D box art	กล่อง 2D
-Mix	ภาพรวม
 Username	ชื่อผู้ใช้
 Password	รหัสผ่าน
 ScreenScraper is a website of game cover art. It works without an account but slower. Sign up free at screenscraper.fr	ScreenScraper คือเว็บรวมภาพปกเกม · ไม่มีบัญชีก็โหลดได้ แต่ช้ากว่า · สมัครฟรีที่ screenscraper.fr
@@ -770,10 +755,8 @@ Brightness when FN is on	ความสว่างเมื่อเปิด�
 BusyBox version	เวอร์ชัน BusyBox
 Change the device boot logo.	เปลี่ยนโลโก้ตอนเปิดเครื่อง
 Clears the cached emulator/roms list so it rescans on next launch.	ล้างรายชื่อเกมที่จำไว้ แล้วสแกนใหม่ครั้งหน้า
-Collections layout	รูปแบบคอลเลกชัน
 Colour temperature (0 to 40)	อุณหภูมิสีของจอ (0 ถึง 40)
 Colour temperature when FN is on	อุณหภูมิสีเมื่อเปิดสวิตช์ FN
-Consoles layout	รูปแบบหน้าเกม
 Contrast enhancement (-4 to 5)	ความคมชัดของจอ (-4 ถึง 5)
 Contrast when FN is on	คอนทราสต์เมื่อเปิดสวิตช์ FN
 Current audio sink and sample rate	อุปกรณ์เสียงและอัตราสุ่มตอนนี้
@@ -787,14 +770,9 @@ Exposure when FN is on	แสงเมื่อเปิดสวิตช์ FN
 F1 launches	F1 เปิด
 F2 launches	F2 เปิด
 FN switch disables LED	สวิตช์ FN ปิดไฟ LED
-Game lists layout	รูปแบบรายชื่อเกม
-How a console's or collection's games draw.	รูปแบบการแสดงเกมของแต่ละเครื่องหรือคอลเลกชัน
 How hard the motor rumbles in games and for haptic feedback	แรงสั่นในเกมและตอนกดปุ่ม
 How it works	ทำงานอย่างไร
 How long notifications stay on screen	การแจ้งเตือนค้างบนจอนานเท่าไร
-How the Collections tab draws.	รูปแบบหน้าคอลเลกชัน
-How the Consoles tab draws.	รูปแบบหน้าเกม
-How the Tools tab draws.	รูปแบบหน้าเครื่องมือ
 Keep the screen on and block sleep while connected to a computer over USB.	ไม่ปิดจอและไม่พักเครื่องขณะต่อคอมด้วย USB
 Output	เอาต์พุต
 Output device and sample-rate policy	อุปกรณ์เสียงและอัตราสุ่ม
@@ -812,10 +790,6 @@ Show notification when loading game state	แจ้งเตือนเมื�
 Show notification when saving game state	แจ้งเตือนเมื่อบันทึกสถานะเกม
 Show notification when taking a screenshot	แจ้งเตือนเมื่อจับภาพหน้าจอ
 Show overlay for volume, brightness, and color temp adjustments	แสดงแถบระดับเมื่อปรับเสียง ความสว่าง หรืออุณหภูมิสี
-Show the Collections tab.	แสดงแท็บคอลเลกชัน
-Show the Consoles tab.	แสดงแท็บเกม
-Show the Home tab. It still shows when no other tab does.	แสดงแท็บหน้าแรก (ยังแสดงอยู่ถ้าไม่มีแท็บอื่น)
-Show the Tools tab.	แสดงแท็บเครื่องมือ
 Speaker volume (0-20)	ระดับเสียงลำโพง (0-20)
 Switch will also disable LEDs	สวิตช์จะปิดไฟ LED ด้วย
 Sync time via NTP (requires internet)	ตั้งเวลาอัตโนมัติจากอินเทอร์เน็ต
@@ -827,7 +801,6 @@ Third-party licenses are in .system/licenses	สัญญาอนุญาต�
 Time before device goes to sleep after screen is off (5-600s)	ปิดจอแล้วนานเท่าไรจึงพักเครื่อง (5-600 วินาที)
 Tool the F1 key opens from the main menu.	เครื่องมือที่ปุ่ม F1 เปิดจากเมนูหลัก
 Tool the F2 key opens from the main menu.	เครื่องมือที่ปุ่ม F2 เปิดจากเมนูหลัก
-Tools layout	รูปแบบหน้าเครื่องมือ
 Use the extracted file name instead of the archive name.	ใช้ชื่อไฟล์ที่แตกออกมาแทนชื่อไฟล์บีบอัด
 Vol / Display Adjustments	การปรับเสียงและจอ
 Volume when FN is on	ระดับเสียงเมื่อเปิดสวิตช์ FN
