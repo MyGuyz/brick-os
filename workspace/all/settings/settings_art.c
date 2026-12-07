@@ -28,7 +28,7 @@
 #define ART_PAK PAKS_PATH "/Tools/Artwork Manager.pak"
 #define MAX_CONS 64
 #define MAIN_FIXED 2  // คิว, โหลดภาพที่ขาด
-#define MAIN_TAIL 3	  // บัญชี, ลดขนาดไฟล์ภาพ, ลบภาพที่ดาวน์โหลด
+#define MAIN_TAIL 2	  // บัญชี, ลบภาพที่ดาวน์โหลด
 #define HOT_OK 0x1E8F3C
 #define HOT_DANGER 0xC0261D
 
@@ -427,7 +427,7 @@ static void gameRow(int i) {
 static void gamesSub(void) {
 	const ArtConsole* c = &cons[cur_con];
 	char n[96];
-	snprintf(n, sizeof(n), I18N_text("Has cover art: %d of %d games"), c->with_art, c->games);
+	snprintf(n, sizeof(n), I18N_text("Box art and screenshots · %d of %d games"), c->with_art, c->games);
 	snprintf(games_sub, sizeof(games_sub), "%s \xC2\xB7 %s", n, I18N_text("A–Z"));
 }
 
@@ -746,7 +746,7 @@ static void acctShow(SettingsPage* page) {
 // ---- the main page ----
 static SettingItem main_items[MAIN_FIXED + MAX_CONS + MAIN_TAIL];
 static SettingsPage art_page;
-static char main_sub[96], queue_val[32], missing_val[32];
+static char main_sub[192], queue_val[32], missing_val[32];
 static char con_vals[MAX_CONS][24];
 static char count_text[32];
 
@@ -792,16 +792,6 @@ static void openQueue(void) {
 }
 
 static volatile int job_done, job_busy;
-static char opt_status[] = "/tmp/bos_art_optimize";
-static void* optimizeMain(void* arg) {
-	(void)arg;
-	char cmd[MAX_PATH * 2];
-	snprintf(cmd, sizeof(cmd), "\"%s/scraper.elf\" --optimize %s >/dev/null 2>&1", ART_PAK, opt_status);
-	system(cmd);
-	job_done = 1;
-	job_busy = 0;
-	return NULL;
-}
 static void* resetMain(void* arg) {
 	(void)arg;
 	Scraper_deleteAllArtwork(ROMS_PATH);
@@ -811,23 +801,6 @@ static void* resetMain(void* arg) {
 }
 
 static void artRefresh(void);
-
-static void doOptimize(void) {
-	if (SettingsArt_busy()) {
-		settings_confirm("Cover art is downloading", "Wait for the queue to finish first.");
-		return;
-	}
-	if (!settings_confirm("Make the pictures smaller?",
-						  "Saves the downloaded pictures with fewer colours: about a third of the space."))
-		return;
-	char stop[64];
-	snprintf(stop, sizeof(stop), "%s.stop", opt_status);
-	unlink(stop);
-	job_done = 0;
-	settings_run_async(settings_screen(), I18N_text("Making the pictures smaller…"), optimizeMain, NULL, &job_done, &job_busy);
-	if (!job_done)
-		putFile(stop, "1"); // B: stop after the picture in hand
-}
 
 static void doReset(void) {
 	if (SettingsArt_busy()) {
@@ -858,7 +831,7 @@ static void artRefresh(void) {
 	q->bar_pct = busy ? 1 + (total ? (done + failed) * 100 / total : 0) : 0;
 	q->name = busy ? "Queue" : "Last download";
 	snprintf(missing_val, sizeof(missing_val), I18N_text(totalMissing() == 1 ? "%d game" : "%d games"), totalMissing());
-	snprintf(main_sub, sizeof(main_sub), I18N_text("Has cover art: %d of %d games"), totalArt(), totalGames());
+	snprintf(main_sub, sizeof(main_sub), I18N_text("Box art and screenshots · %d of %d games"), totalArt(), totalGames());
 	main_items[0].header = q->visible ? main_sub : NULL;
 	main_items[1].header = q->visible ? NULL : main_sub;
 	for (int i = 0; i < ncons; i++) {
@@ -892,10 +865,6 @@ static void artBuild(void) {
 	int first_tail = n;
 	main_items[n] = (SettingItem)ITEM_SUBMENU_INIT("ScreenScraper account", "", &acct_page);
 	main_items[n].visible = devkey == 1;
-	n++;
-	main_items[n] = (SettingItem)ITEM_BUTTON_INIT("Make pictures smaller",
-												  "Saves the downloaded pictures with fewer colours to free space.",
-												  doOptimize);
 	n++;
 	main_items[n] = (SettingItem)ITEM_BUTTON_INIT("Delete downloaded pictures",
 												  "Your own pictures in .media are kept.", doReset);

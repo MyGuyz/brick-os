@@ -832,13 +832,13 @@ User request: "like the theme colour page, with colour choice and a colour code"
     trying the name as it is, then with "(USA)", "(USA, Europe)", "(Europe)", "(World)", "(Japan)". Box art → boxart/,
     snap → screenshot/.
   - Brick OS 0.7.x builds have no developer key, so they use libretro-thumbnails.
-- **Main page:** title "ภาพปก", "มีภาพปกแล้ว <n> จาก <total> เกม" under it.
+- **Main page:** title "ภาพปก", "ปกเกมและภาพในเกม · มีแล้ว <n> จาก <total> เกม" under it (what is downloaded, then the count).
   - Group 1:
     - คิว › "<done>/<total>" with a 110 px progress bar. Shown only while something is queued or failed.
     - โหลดภาพที่ขาด › "<n> เกม": **A** queues every game without art on every console.
   - Group "เครื่อง": each console with games (as the launcher lists them; PORTS left out) › "<with art>/<games>".
-  - Group "ตั้งค่า": บัญชี ScreenScraper › (only with a developer key), ลดขนาดไฟล์ภาพ, ลบภาพที่ดาวน์โหลด (`danger`
-    text; asks first).
+  - Group "ตั้งค่า": บัญชี ScreenScraper › (only with a developer key), ลบภาพที่ดาวน์โหลด (`danger` text; asks first).
+    No ลดขนาดไฟล์ภาพ (user, 2026-12-07): every picture is already saved with 256 colours as it is downloaded.
 - **What is downloaded (user, 2026-12-07):** only the two pictures the game pages use, the box art (`boxart/`, the
   cover of เกม's cards and the game loading scene) and the screenshot (`screenshot/`). Nothing to choose. The 2D box
   art, logo and mix options are gone (no Brick OS page showed them), and so is the Artwork Manager's own window:
@@ -856,7 +856,7 @@ User request: "like the theme colour page, with colour choice and a colour code"
   - หยุดทั้งหมด: the game in hand finishes, the rest are forgotten.
 - **บัญชี ScreenScraper:** ชื่อผู้ใช้, รหัสผ่าน (A opens the keyboard; the password shows as dots), a description of what
   ScreenScraper is; once set: ใช้วันนี้ "<n> / <max>", ออกจากระบบ (`danger`).
-- **ลดขนาดไฟล์ภาพ / ลบภาพที่ดาวน์โหลด:** confirm, then a progress overlay; not while the queue runs.
+- **ลบภาพที่ดาวน์โหลด:** confirm, then a progress overlay; not while the queue runs.
 - The Artwork Manager app leaves the app list (as Emulator Settings did).
 
 ### 6.7c ตั้งค่า › ในเกม › ตั้งค่าแยกเครื่อง (boards v2-SettingsInGame, v2-SettingsEmuList, v2-SettingsEmuOptions)

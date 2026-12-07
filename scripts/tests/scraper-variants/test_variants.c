@@ -1,7 +1,6 @@
 // Host test for the Artwork Manager art variants: the variant-path helper
 // (workspace/all/scraper/scraper_paths.c), the single-image compositor and
 // its 256-colour save (workspace/all/scraper/scraper_compositor.c), and the
-// "Optimize images" pass (workspace/all/scraper/scraper_optimize.c) and the
 // per-.media "Reset artwork" delete (scraper_paths.c). Nothing
 // is built for a device: the device TUs are compiled with the host SDL2 +
 // SDL2_image and driven directly. The saved palette PNGs are read back with
@@ -19,7 +18,6 @@
 
 #include "scraper_core.h"		// Scraper_variantPath, Scraper_deleteMediaArtwork, Scraper_deleteAllArtwork
 #include "scraper_compositor.h" // Compositor_createSingle, Compositor_savePNG
-#include "scraper_optimize.h"
 #include "png_palette.h"
 #include "utils.h" // mkdir_p
 
@@ -83,27 +81,6 @@ static bool make_art_png(const char* path, int w, int h, bool corners, bool soft
 	return rc == 0;
 }
 
-// A w x h PNG filled with one opaque colour, except that when `half_clear`
-// the right half is fully transparent (a wheel logo on a clear background).
-static bool make_solid_png(const char* path, int w, int h, Uint8 r, Uint8 g, Uint8 b, bool half_clear) {
-	SDL_Surface* s = SDL_CreateRGBSurfaceWithFormat(0, w, h, 32, SDL_PIXELFORMAT_ARGB8888);
-	if (!s)
-		return false;
-	SDL_FillRect(s, NULL, SDL_MapRGBA(s->format, r, g, b, 255));
-	if (half_clear) {
-		SDL_Rect right = {w / 2, 0, w - w / 2, h};
-		SDL_FillRect(s, &right, SDL_MapRGBA(s->format, 0, 0, 0, 0));
-	}
-	int rc = IMG_SavePNG(s, path);
-	SDL_FreeSurface(s);
-	return rc == 0;
-}
-
-// ARGB8888 pixel (x, y) of a surface already in that format.
-static Uint32 pixel_at(SDL_Surface* s, int x, int y) {
-	return ((Uint32*)s->pixels)[y * (s->pitch / 4) + x];
-}
-
 static long file_size(const char* path) {
 	struct stat st;
 	return stat(path, &st) == 0 ? (long)st.st_size : -1;
@@ -124,13 +101,6 @@ static int loaded_alpha(const char* path, int x, int y, int* w, int* h) {
 	Uint32 p = ((Uint32*)argb->pixels)[y * (argb->pitch / 4) + x];
 	SDL_FreeSurface(argb);
 	return (int)(p >> 24);
-}
-
-static bool in_list(const OptimizeList* l, const char* path) {
-	for (int i = 0; i < l->count; i++)
-		if (strcmp(l->paths[i], path) == 0)
-			return true;
-	return false;
 }
 
 static void write_byte(const char* path) {
@@ -227,70 +197,7 @@ int main(int argc, char** argv) {
 	CHECK(a_soft > 100 && a_soft < 160, "translucent pixels keep their alpha (tRNS expanded to RGBA)");
 	CHECK(loaded_alpha(soft_saved, 0, 0, &lw, &lh) == 0, "and the transparent corner stays transparent");
 
-	// --- 4. Optimize_collect: which files the pass touches ---
-	char sys[600], p[900];
-	snprintf(sys, sizeof(sys), "%s/Game Boy (GB)", ROMS_PATH);
-	snprintf(p, sizeof(p), "%s/.media/screenshot", sys);
-	mkdir_p(p);
-	snprintf(p, sizeof(p), "%s/.media/boxart", sys);
-	mkdir_p(p);
-	snprintf(p, sizeof(p), "%s/Hacks/.media/screenshot", sys);
-	mkdir_p(p);
-	const char* kept_full[] = {"boxart2d", "wheel", "mix"}; // folders made here; only boxart2d is optimized
-	for (size_t i = 0; i < sizeof(kept_full) / sizeof(kept_full[0]); i++) {
-		snprintf(p, sizeof(p), "%s/.media/%s", sys, kept_full[i]);
-		mkdir_p(p);
-	}
-	// The root .media/<name>.png is the user's own picture (Ports, hand-made art): never optimized.
-	const char* want[] = {"/.media/screenshot/Game.png", "/.media/boxart/Game.png",
-						  "/Hacks/.media/screenshot/Hack.png", "/.media/boxart/UPPER.PNG", "/.media/boxart2d/Game.png"};
-	const char* skip[] = {"/.media/Game.png", "/Hacks/.media/Hack.png", "/.media/UPPER.PNG",
-						  "/.media/bg.png", "/.media/bglist.png", "/.media/bg-1024.png", "/.media/notes.txt",
-						  "/.media/screenshot/.hidden.png", "/.media/screenshot/Game.png.tmp",
-						  "/.media/wheel/Game.png", "/.media/mix/Game.png"};
-	for (size_t i = 0; i < sizeof(want) / sizeof(want[0]); i++) {
-		snprintf(p, sizeof(p), "%s%s", sys, want[i]);
-		write_byte(p);
-	}
-	for (size_t i = 0; i < sizeof(skip) / sizeof(skip[0]); i++) {
-		snprintf(p, sizeof(p), "%s%s", sys, skip[i]);
-		write_byte(p);
-	}
-	OptimizeList list;
-	CHECK(Optimize_collect(ROMS_PATH, &list), "collect succeeds");
-	bool all_wanted = true, none_skipped = true;
-	for (size_t i = 0; i < sizeof(want) / sizeof(want[0]); i++) {
-		snprintf(p, sizeof(p), "%s%s", sys, want[i]);
-		all_wanted = all_wanted && in_list(&list, p);
-	}
-	for (size_t i = 0; i < sizeof(skip) / sizeof(skip[0]); i++) {
-		snprintf(p, sizeof(p), "%s%s", sys, skip[i]);
-		none_skipped = none_skipped && !in_list(&list, p);
-	}
-	CHECK(all_wanted, "collect finds screenshot, boxart and boxart2d art, nested game folders too");
-	CHECK(none_skipped, "collect leaves the root .media pictures, backgrounds, non-PNGs, hidden and tmp files, and the full-colour wheel and mix out");
-	CHECK(list.count == (int)(sizeof(want) / sizeof(want[0])), "collect lists nothing else");
-	Optimize_freeList(&list);
-
-	// --- 5. Optimize_file ---
-	char game[900];
-	snprintf(game, sizeof(game), "%s/.media/Game.png", sys);
-	make_art_png(game, 640, 480, false, false);
-	long before = file_size(game);
-	long long saved_bytes = 0;
-	CHECK(Optimize_file(game, &saved_bytes) == OPTIMIZE_DONE, "optimize converts a 32-bit PNG");
-	long after = file_size(game);
-	CHECK(after > 0 && after < before && saved_bytes == before - after, "optimize reports the bytes saved");
-	CHECK(PngPalette_isIndexedFile(game), "optimized file is indexed");
-	CHECK(loaded_alpha(game, 10, 10, &lw, &lh) == 255 && lw == 640 && lh == 480, "optimized file loads, same size");
-	printf("     (640x480 busy art: %ld -> %ld bytes)\n", before, after);
-	CHECK(Optimize_file(game, &saved_bytes) == OPTIMIZE_ALREADY, "a second pass skips it");
-
-	snprintf(p, sizeof(p), "%s/.media/boxart/Game.png", sys); // the 1-byte placeholder: not a PNG
-	CHECK(Optimize_file(p, &saved_bytes) == OPTIMIZE_FAILED, "an unreadable file fails");
-	CHECK(file_size(p) == 1, "and is left as it was");
-
-	// --- 6. Scraper_deleteMediaArtwork (Reset artwork, per .media) ---
+	// --- 4. Scraper_deleteMediaArtwork (Reset artwork, per .media) ---
 	char reset_media[700];
 	snprintf(reset_media, sizeof(reset_media), "%s/Reset (RS)/.media", ROMS_PATH);
 	const char* variants[] = {"screenshot", "boxart", "boxart2d", "wheel", "mix"};
@@ -329,7 +236,7 @@ int main(int argc, char** argv) {
 	snprintf(p, sizeof(p), "%s/Missing (MS)/.media", ROMS_PATH);
 	CHECK(Scraper_deleteMediaArtwork(p) == 0, "reset of a missing .media deletes nothing");
 
-	// --- 7. Scraper_deleteAllArtwork (Reset artwork, every Roms folder, nested game folders too) ---
+	// --- 5. Scraper_deleteAllArtwork (Reset artwork, every Roms folder, nested game folders too) ---
 	char all_root[700];
 	snprintf(all_root, sizeof(all_root), "%s/resetall", dir);
 	const char* all_deleted[] = {"/GB/.media/screenshot/Game.png", "/GB/Hacks/.media/screenshot/x.png",

@@ -2,8 +2,7 @@
 # Host unit test for the Artwork Manager art variants: the variant-path helper
 # Scraper_variantPath (workspace/all/scraper/scraper_core.c), the
 # single-image compositor (Compositor_createSingle and its 256-colour save,
-# scraper_compositor.c) and the "Optimize images" pass (scraper_optimize.c,
-# with the shared nextui/area_scale.c).
+# scraper_compositor.c) and the downloaded-picture delete (scraper_paths.c).
 # Compiles those device TUs with the host compiler + host SDL2/SDL2_image and
 # drives them directly; nothing is built for a device.
 #
@@ -43,7 +42,6 @@ CFLAGS=(-std=gnu99 -O1 -DUSE_SDL2 -DPLATFORM=\"tg5040\" -DHOSTTEST_SDCARD=\"$TMP
 # other host tests do; our test TU is held to -Wall -Wextra -Werror.
 for src in \
 	workspace/all/scraper/scraper_compositor.c \
-	workspace/all/scraper/scraper_optimize.c \
 	workspace/all/scraper/scraper_paths.c \
 	workspace/all/scraper/scraper_scan.c \
 	workspace/all/nextui/area_scale.c \

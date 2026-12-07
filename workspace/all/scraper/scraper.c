@@ -17,7 +17,6 @@
 #include "scraper_core.h"
 #include "scraper_fetch.h"
 #include "scraper_scan.h"
-#include "scraper_optimize.h"
 
 #define MAX_SYSTEMS 128
 
@@ -307,8 +306,7 @@ static int run_headless_scan(void) {
 
 // Headless modes for Settings › ภาพปก (DESIGN §6.7d), which draws the pages and leaves the work to this program.
 // --caps: "devkey=0|1". --userinfo: "<requests today> <max>" (needs a key and an account; "0 0" when it fails).
-// --reset: deletes the downloaded pictures, prints the count. --optimize <status>: Optimize images, writing
-// "<done> <total>" to the status file after each picture; touch <status>.stop to stop it.
+// --reset: deletes the downloaded pictures, prints the count.
 static int run_headless_tool(const char* mode, const char* status) {
 	SDL_Init(0);
 	ScraperAPI_init();
@@ -328,37 +326,18 @@ static int run_headless_tool(const char* mode, const char* status) {
 		printf("%d\n", Scraper_deleteAllArtwork(ROMS_PATH));
 		return 0;
 	}
-	if (!strcmp(mode, "--optimize") && status) {
-		OptimizeList list = {0};
-		if (!Optimize_collect(ROMS_PATH, &list))
-			return 1;
-		char stop[MAX_PATH], line[64];
-		snprintf(stop, sizeof(stop), "%s.stop", status);
-		for (int i = 0; i < list.count && !exists(stop); i++) {
-			long long saved = 0;
-			Optimize_file(list.paths[i], &saved);
-			snprintf(line, sizeof(line), "%d %d", i + 1, list.count);
-			putFile((char*)status, line);
-		}
-		snprintf(line, sizeof(line), "%d %d", list.count, list.count);
-		if (!list.count)
-			putFile((char*)status, "0 0");
-		Optimize_freeList(&list);
-		return 0;
-	}
 	return 2;
 }
 
 int main(int argc, char* argv[]) {
 	for (int i = 1; i < argc; i++) {
-		if (!strcmp(argv[i], "--caps") || !strcmp(argv[i], "--userinfo") || !strcmp(argv[i], "--reset") ||
-			!strcmp(argv[i], "--optimize"))
+		if (!strcmp(argv[i], "--caps") || !strcmp(argv[i], "--userinfo") || !strcmp(argv[i], "--reset"))
 			return run_headless_tool(argv[i], i + 1 < argc ? argv[i + 1] : NULL);
 		if (strcmp(argv[i], "--fetch") == 0)
 			return run_headless_fetch(argc, argv);
 		if (strcmp(argv[i], "--scan") == 0)
 			return run_headless_scan();
 	}
-	fprintf(stderr, "usage: scraper.elf --fetch ... | --scan | --caps | --userinfo | --reset | --optimize <status>\n");
+	fprintf(stderr, "usage: scraper.elf --fetch ... | --scan | --caps | --userinfo | --reset\n");
 	return 2;
 }
