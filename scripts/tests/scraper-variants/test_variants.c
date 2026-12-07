@@ -1,8 +1,6 @@
 // Host test for the Artwork Manager art variants: the variant-path helper
-// (workspace/all/scraper/scraper_paths.c), the single-image compositor, the
-// mix compositor, their 256-colour save and the full-colour (RGBA) save the
-// mix, 2D box art and wheel use
-// (workspace/all/scraper/scraper_compositor.c), and the
+// (workspace/all/scraper/scraper_paths.c), the single-image compositor and
+// its 256-colour save (workspace/all/scraper/scraper_compositor.c), and the
 // "Optimize images" pass (workspace/all/scraper/scraper_optimize.c) and the
 // per-.media "Reset artwork" delete (scraper_paths.c). Nothing
 // is built for a device: the device TUs are compiled with the host SDL2 +
@@ -20,7 +18,7 @@
 #include <sys/stat.h>
 
 #include "scraper_core.h"		// Scraper_variantPath, Scraper_deleteMediaArtwork, Scraper_deleteAllArtwork
-#include "scraper_compositor.h" // Compositor_create(Single/UpTo), Compositor_savePNG(RGBA), Compositor_saveMix
+#include "scraper_compositor.h" // Compositor_createSingle, Compositor_savePNG
 #include "scraper_optimize.h"
 #include "png_palette.h"
 #include "utils.h" // mkdir_p
@@ -228,180 +226,6 @@ int main(int argc, char** argv) {
 	int a_soft = loaded_alpha(soft_saved, 100, 479, &lw, &lh);
 	CHECK(a_soft > 100 && a_soft < 160, "translucent pixels keep their alpha (tRNS expanded to RGBA)");
 	CHECK(loaded_alpha(soft_saved, 0, 0, &lw, &lh) == 0, "and the transparent corner stays transparent");
-
-	// --- 3b. Compositor_create: the mix ---
-	// Inputs: an opaque 320x240 screenshot (blue), a 200x280 box (red) and a
-	// 300x100 wheel (green, right half transparent). On the 384x288 canvas (the
-	// List's fitted box width, 4:3) the screenshot fills the 338x254 inset at
-	// x 23, the box fits in 192x144 (102x143..144 at 7 px from the left and
-	// bottom) and the wheel in 192x86 (192x64 at 185,217).
-	char mss[512], mbox[512], mwheel[512];
-	snprintf(mss, sizeof(mss), "%s/mix_ss.png", dir);
-	snprintf(mbox, sizeof(mbox), "%s/mix_box.png", dir);
-	snprintf(mwheel, sizeof(mwheel), "%s/mix_wheel.png", dir);
-	if (!make_solid_png(mss, 320, 240, 0, 0, 255, false) || !make_solid_png(mbox, 200, 280, 255, 0, 0, false) ||
-		!make_solid_png(mwheel, 300, 100, 0, 255, 0, true)) {
-		fprintf(stderr, "could not generate the mix input PNGs\n");
-		return 2;
-	}
-	const int pad = 7, box_w = 102, box_h = 143, wheel_x = 185, wheel_y = 217, wheel_w = 192, wheel_h = 64;
-	const int box_cx = pad + box_w / 2, box_cy = 288 - pad - box_h / 2;
-	const int wheel_cx = wheel_x + wheel_w / 4, wheel_cy = wheel_y + wheel_h / 2;
-	SDL_Surface* mixs = Compositor_create(mss, mbox, mwheel);
-	CHECK(mixs && mixs->w == 384 && mixs->h == 288, "create(ss, box, wheel) -> 384x288");
-	if (mixs) {
-		CHECK((pixel_at(mixs, 5, 5) >> 24) == 0, "mix background outside the screenshot inset is transparent");
-		CHECK((pixel_at(mixs, 22, 40) >> 24) == 0 && pixel_at(mixs, 23, 40) == 0xFF0000FF &&
-				  pixel_at(mixs, 360, 40) == 0xFF0000FF && (pixel_at(mixs, 361, 40) >> 24) == 0,
-			  "screenshot inset is 6% in from each side (x 23..360)");
-		CHECK(pixel_at(mixs, 150, 253) == 0xFF0000FF && (pixel_at(mixs, 150, 254) >> 24) == 0,
-			  "screenshot inset leaves a 12% bottom gap (ends at y 254)");
-		CHECK(pixel_at(mixs, box_cx, box_cy) == 0xFFFF0000, "box art sits bottom-left, opaque");
-		CHECK(pixel_at(mixs, pad, 288 - pad - 1) == 0xFFFF0000 && (pixel_at(mixs, pad - 1, 280) >> 24) == 0 &&
-				  (pixel_at(mixs, pad + 10, 288 - pad + 2) >> 24) == 0,
-			  "box art is 7 px in from the left and bottom");
-		// the drop shadows (2 px under the box, 1 px under the wheel) still show at this size
-		Uint32 box_sh = pixel_at(mixs, pad + box_w + 1, 288 - pad - 10);
-		CHECK((box_sh >> 24) > 0 && (box_sh & 0xFFFFFF) == 0, "box art casts a visible 2 px shadow");
-		Uint32 wheel_sh = pixel_at(mixs, wheel_x + 10, wheel_y + wheel_h);
-		CHECK((wheel_sh >> 24) > 0 && (wheel_sh & 0xFFFFFF) == 0, "wheel casts a visible 1 px shadow");
-		CHECK(pixel_at(mixs, wheel_cx, wheel_cy) == 0xFF00FF00, "wheel sits bottom-right, opaque where the logo is");
-		CHECK(pixel_at(mixs, 192, 40) == 0xFF0000FF, "screenshot fills the inset");
-		SDL_FreeSurface(mixs);
-	}
-
-	SDL_Surface* no_ss = Compositor_create(NULL, mbox, mwheel);
-	CHECK(no_ss && pixel_at(no_ss, 192, 40) >> 24 == 0 && pixel_at(no_ss, box_cx, box_cy) == 0xFFFF0000,
-		  "create without a screenshot: clear top, box still drawn");
-	if (no_ss)
-		SDL_FreeSurface(no_ss);
-	SDL_Surface* no_box = Compositor_create(mss, NULL, mwheel);
-	CHECK(no_box && pixel_at(no_box, box_cx, box_cy) == 0xFF0000FF && pixel_at(no_box, wheel_cx, wheel_cy) == 0xFF00FF00,
-		  "create without box art: screenshot shows where the box was, wheel drawn");
-	if (no_box)
-		SDL_FreeSurface(no_box);
-	SDL_Surface* no_wheel = Compositor_create(mss, mbox, NULL);
-	CHECK(no_wheel && pixel_at(no_wheel, wheel_cx, wheel_cy) == 0xFF0000FF,
-		  "create without a wheel: screenshot shows where the wheel was");
-	if (no_wheel)
-		SDL_FreeSurface(no_wheel);
-	SDL_Surface* none = Compositor_create(NULL, NULL, NULL);
-	CHECK(none == NULL, "create with no layers -> NULL");
-	if (none)
-		SDL_FreeSurface(none);
-
-	// A 160x144 Game Boy screenshot grows ~2.1x into the inset: 2x nearest,
-	// then a short area step, so every source pixel stays a hard-edged block (a
-	// 2-colour checkerboard; the output pixel at each source pixel's centre is
-	// exactly its colour, never a blend).
-	char gb[512];
-	snprintf(gb, sizeof(gb), "%s/gb.png", dir);
-	{
-		SDL_Surface* s = SDL_CreateRGBSurfaceWithFormat(0, 160, 144, 32, SDL_PIXELFORMAT_ARGB8888);
-		for (int y = 0; y < 144; y++)
-			for (int x = 0; x < 160; x++)
-				((Uint32*)s->pixels)[y * (s->pitch / 4) + x] = ((x + y) & 1) ? 0xFFF0E000 : 0xFF102030;
-		IMG_SavePNG(s, gb);
-		SDL_FreeSurface(s);
-	}
-	SDL_Surface* gbmix = Compositor_create(gb, NULL, NULL);
-	bool crisp = gbmix != NULL;
-	int checked = 0;
-	// fill: 160x144 -> 338x304 (x2.1125), centre-cropped to 254 rows (25 off the top)
-	const double gsx = 338.0 / 160, gsy = 304.0 / 144;
-	for (int j = 0; crisp && j < 144; j++) {
-		int cy = (int)((j + 0.5) * gsy) - 25;
-		if (cy < 0 || cy > 253)
-			continue;
-		for (int i = 0; i < 160; i++) {
-			int cx = 23 + (int)((i + 0.5) * gsx);
-			Uint32 want = ((i + j) & 1) ? 0xFFF0E000 : 0xFF102030;
-			if (pixel_at(gbmix, cx, cy) != want)
-				crisp = false;
-			checked++;
-		}
-	}
-	CHECK(crisp && checked > 100 * 160, "a 160x144 screenshot keeps hard pixel edges in the mix");
-	if (gbmix)
-		SDL_FreeSurface(gbmix);
-
-	// A big screenshot shrinks with an area filter: a 1-px checkerboard at 1/2
-	// averages to one flat colour instead of nearest-neighbour picking one.
-	char big[512];
-	snprintf(big, sizeof(big), "%s/big.png", dir);
-	{
-		SDL_Surface* s = SDL_CreateRGBSurfaceWithFormat(0, 1804, 1352, 32, SDL_PIXELFORMAT_ARGB8888);
-		for (int y = 0; y < 1352; y++)
-			for (int x = 0; x < 1804; x++)
-				((Uint32*)s->pixels)[y * (s->pitch / 4) + x] = ((x + y) & 1) ? 0xFFFFFFFF : 0xFF000000;
-		IMG_SavePNG(s, big);
-		SDL_FreeSurface(s);
-	}
-	SDL_Surface* bigmix = Compositor_create(big, NULL, NULL);
-	Uint32 grey = bigmix ? pixel_at(bigmix, 192, 120) : 0;
-	int gr = (grey >> 16) & 0xFF;
-	CHECK(bigmix && (grey >> 24) == 0xFF && gr > 110 && gr < 145, "a large screenshot shrinks with an area filter");
-	if (bigmix)
-		SDL_FreeSurface(bigmix);
-
-	// --- 3c. Compositor_saveMix: full-colour RGBA under .media/mix/ ---
-	char media[512], out_png[600], mix_at[700];
-	snprintf(media, sizeof(media), "%s/media/.media", dir);
-	snprintf(out_png, sizeof(out_png), "%s/Game.png", media);
-	snprintf(mix_at, sizeof(mix_at), "%s/mix/Game.png", media);
-	CHECK(Compositor_saveMix(mss, mbox, mwheel, out_png), "saveMix builds and saves the mix");
-	CHECK(file_size(mix_at) > 0, "the mix is written to .media/mix/");
-	CHECK(file_size(out_png) < 0, "and not to the root .media/<name>.png");
-	CHECK(!PngPalette_isIndexedFile(mix_at), "the saved mix is not a 256-colour PNG");
-	{
-		SDL_Surface* raw = IMG_Load(mix_at);
-		CHECK(raw && raw->format->BitsPerPixel == 32 && raw->format->Amask != 0 && !raw->format->palette &&
-				  raw->w == 384 && raw->h == 288,
-			  "the saved mix reloads as 384x288 32-bit with alpha");
-		if (raw)
-			SDL_FreeSurface(raw);
-	}
-	CHECK(loaded_alpha(mix_at, 5, 5, &lw, &lh) == 0, "saved mix: corner keeps alpha 0");
-	CHECK(loaded_alpha(mix_at, box_cx, box_cy, &lw, &lh) == 255, "saved mix: box art opaque");
-	CHECK(loaded_alpha(mix_at, wheel_x + wheel_w * 3 / 4, 280, &lw, &lh) == 0,
-		  "saved mix: the wheel's clear half keeps alpha 0");
-	snprintf(tmp_left, sizeof(tmp_left), "%s.tmp", mix_at);
-	CHECK(file_size(tmp_left) < 0, "saveMix leaves no .tmp behind");
-	CHECK(!Compositor_saveMix(NULL, NULL, NULL, out_png), "saveMix with no layers fails");
-
-	// --- 3d. Compositor_createUpTo: 2D box art and wheel, full colour, capped at 480x576 (Backdrop slot + List box) ---
-	CHECK(COMPOSITOR_LIST_ART_MAX_W == 480 && COMPOSITOR_LIST_ART_MAX_H == 576,
-		  "2D box art and wheel are stored within 480x576 (Backdrop slot + List box)");
-	const int lw_max = COMPOSITOR_LIST_ART_MAX_W, lh_max = COMPOSITOR_LIST_ART_MAX_H;
-	char huge[512], tall[512];
-	snprintf(huge, sizeof(huge), "%s/huge.png", dir);
-	make_png(huge, 2048, 1200);
-	SDL_Surface* upto_big = Compositor_createUpTo(huge, lw_max, lh_max);
-	CHECK(upto_big && upto_big->w == 480 && upto_big->h == 281, "createUpTo 2048x1200 -> 480x281 (width-bound)");
-	if (upto_big)
-		SDL_FreeSurface(upto_big);
-	snprintf(tall, sizeof(tall), "%s/tall.png", dir);
-	make_png(tall, 600, 1200);
-	SDL_Surface* upto_tall = Compositor_createUpTo(tall, lw_max, lh_max);
-	CHECK(upto_tall && upto_tall->w == 288 && upto_tall->h == 576, "createUpTo 600x1200 -> 288x576 (height-bound)");
-	if (upto_tall)
-		SDL_FreeSurface(upto_tall);
-	SDL_Surface* upto_land = Compositor_createUpTo(land, lw_max, lh_max);
-	CHECK(upto_land && upto_land->w == 480 && upto_land->h == 360, "createUpTo 800x600 -> 480x360");
-	if (upto_land)
-		SDL_FreeSurface(upto_land);
-	CHECK(Compositor_createUpTo("/no/such/file.png", lw_max, lh_max) == NULL, "createUpTo nonexistent -> NULL");
-
-	char wheel_saved[512];
-	snprintf(wheel_saved, sizeof(wheel_saved), "%s/out/wheel/w.png", dir);
-	SDL_Surface* wheel_var = Compositor_createUpTo(mwheel, lw_max, lh_max); // 300x100 stays as is (no upscale)
-	CHECK(wheel_var && Compositor_savePNGRGBA(wheel_var, wheel_saved), "savePNGRGBA writes the wheel variant");
-	if (wheel_var)
-		SDL_FreeSurface(wheel_var);
-	CHECK(!PngPalette_isIndexedFile(wheel_saved), "saved wheel variant is full colour");
-	CHECK(loaded_alpha(wheel_saved, 225, 50, &lw, &lh) == 0 && lw == 300 && lh == 100,
-		  "saved wheel variant: clear half keeps alpha 0");
-	CHECK(loaded_alpha(wheel_saved, 75, 50, &lw, &lh) == 255, "saved wheel variant: logo opaque");
 
 	// --- 4. Optimize_collect: which files the pass touches ---
 	char sys[600], p[900];

@@ -32,7 +32,7 @@ typedef enum {
 	SCRAPE_RESULT_NOTFOUND = 2,
 } ScrapeResult;
 
-// stage is one of: "searching", "downloading", "saving", "compositing"
+// stage is one of: "searching", "downloading", "saving"
 typedef void (*ScrapeProgressCb)(const char* stage, void* userdata);
 
 // Variant art path: /Roms/GBA/.media/Game.png + "screenshot" ->
@@ -52,9 +52,8 @@ int Scraper_deleteAllArtwork(const char* roms_root);
 
 // Search ScreenScraper for `filename` (hashing `rom_path`) under `system_id`, download its screenshot and box art and
 // save each that exists as a PNG under .media/screenshot/ and .media/boxart/ next to `out_png` (the .media/<name>.png
-// base path). The download preferences (scraper_prefs.h) add .media/boxart2d/ and .media/wheel/ (full colour), and the
-// mix composite at .media/mix/ (full colour); `out_png` itself is not written. Reports each stage via `cb` (may be NULL). Pure worker: no GFX, no globals — safe to call from
-// the GUI queue thread or a headless process. OK when the screenshot or the box art saved.
+// base path); `out_png` itself is not written. Reports each stage via `cb` (may be NULL). Pure worker: no GFX, no
+// globals. OK when the screenshot or the box art saved.
 ScrapeResult scrapeOne(const char* filename, const char* rom_path, int system_id,
 					   const char* out_png, ScrapeProgressCb cb, void* userdata);
 

@@ -284,7 +284,6 @@ static bool lrMatch(const char* list_path, const char* base, char* out, size_t s
 static void lrFill(const char* dir, const char* name, ScraperGameInfo* info) {
 	lrUrl(dir, "Named_Boxarts", name, info->boxart_url, sizeof(info->boxart_url));
 	lrUrl(dir, "Named_Snaps", name, info->screenshot_url, sizeof(info->screenshot_url));
-	lrUrl(dir, "Named_Logos", name, info->wheel_url, sizeof(info->wheel_url));
 	snprintf(info->game_name, sizeof(info->game_name), "%s", name);
 	info->found = true;
 }
@@ -331,8 +330,7 @@ bool ScraperLibretro_search(const char* rom_filename, int system_id, ScraperGame
 			snprintf(info->boxart_url, sizeof(info->boxart_url), "%s", url);
 			lrUrl(dir, "Named_Snaps", clean, info->screenshot_url, sizeof(info->screenshot_url));
 		}
-		// the snap and the logo may be missing: scrapeOne's downloads just fail for them
-		lrUrl(dir, "Named_Logos", clean, info->wheel_url, sizeof(info->wheel_url));
+		// the snap may be missing: scrapeOne's download just fails for it
 		snprintf(info->game_name, sizeof(info->game_name), "%s", name);
 		info->found = true;
 		LOG_info("Scraper (libretro): %s -> %s\n", rom_filename, name);

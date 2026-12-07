@@ -104,14 +104,6 @@ bool ScraperParse_gameInfo(const char* json, ScraperGameInfo* info) {
 		const char* boxart_types[] = {"box-3D", "box-2D"};
 		ScraperParse_mediaURL(medias, boxart_types, 2,
 							  info->boxart_url, sizeof(info->boxart_url));
-
-		const char* boxart2d_types[] = {"box-2D"};
-		ScraperParse_mediaURL(medias, boxart2d_types, 1,
-							  info->boxart2d_url, sizeof(info->boxart2d_url));
-
-		const char* wheel_types[] = {"wheel-hd", "wheel"};
-		ScraperParse_mediaURL(medias, wheel_types, 2,
-							  info->wheel_url, sizeof(info->wheel_url));
 	}
 
 	cJSON_Delete(root);

@@ -74,8 +74,6 @@ int main(void) {
 	assert(strcmp(info.game_name, "Mega Man") == 0);
 	assert(strcmp(info.screenshot_url, "title") == 0); // sstitle when there is no ss
 	assert(strcmp(info.boxart_url, "b2d") == 0);	   // 2D when there is no 3D
-	assert(strcmp(info.boxart2d_url, "b2d") == 0);
-	assert(strcmp(info.wheel_url, "wh") == 0);
 
 	memset(&info, 0, sizeof(info));
 	assert(ScraperParse_gameInfo("{\"response\":{\"jeu\":{\"noms\":[{\"region\":\"jp\",\"text\":\"Rockman\"},"

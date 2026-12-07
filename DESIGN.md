@@ -830,15 +830,19 @@ User request: "like the theme colour page, with colour choice and a colour code"
   - ScreenScraper when the build has a ScreenScraper developer key (it refuses every request without one).
   - Otherwise libretro-thumbnails (thumbnails.libretro.com): free, no account. It matches by file name (No-Intro names),
     trying the name as it is, then with "(USA)", "(USA, Europe)", "(Europe)", "(World)", "(Japan)". Box art → boxart/,
-    snap → screenshot/, logo → wheel/. No 2D box art.
+    snap → screenshot/.
   - Brick OS 0.7.x builds have no developer key, so they use libretro-thumbnails.
 - **Main page:** title "ภาพปก", "มีภาพปกแล้ว <n> จาก <total> เกม" under it.
   - Group 1:
     - คิว › "<done>/<total>" with a 110 px progress bar. Shown only while something is queued or failed.
     - โหลดภาพที่ขาด › "<n> เกม": **A** queues every game without art on every console.
   - Group "เครื่อง": each console with games (as the launcher lists them; PORTS left out) › "<with art>/<games>".
-  - Group "ตั้งค่า": ภาพที่ดาวน์โหลด › "<n> แบบ", บัญชี ScreenScraper › (only with a developer key), ลดขนาดไฟล์ภาพ,
-    ลบภาพที่ดาวน์โหลด (`danger` text; asks first).
+  - Group "ตั้งค่า": บัญชี ScreenScraper › (only with a developer key), ลดขนาดไฟล์ภาพ, ลบภาพที่ดาวน์โหลด (`danger`
+    text; asks first).
+- **What is downloaded (user, 2026-12-07):** only the two pictures the game pages use, the box art (`boxart/`, the
+  cover of เกม's cards and the game loading scene) and the screenshot (`screenshot/`). Nothing to choose. The 2D box
+  art, logo and mix options are gone (no Brick OS page showed them), and so is the Artwork Manager's own window:
+  `scraper.elf` only runs the headless modes Settings and `artd.sh` call.
 - **A console's games:** title = console, "มีภาพปก <n> จาก <total> เกม · ก–ฮ" under it.
   - Each row: the game's box art (else its screenshot) 50×64 on the left, or a dashed frame with an image icon; the name; its state on
     the right: มีแล้ว ✓ (`ok`), ยังไม่มี (`text-off`), รอคิว, กำลังโหลด (`primary`, download icon), ไม่เจอ (`danger`, ! icon).
@@ -850,8 +854,6 @@ User request: "like the theme colour page, with colour choice and a colour code"
   - "เสร็จ" counts every finished game, found or not. When the batch is over the title is "ผลการดาวน์โหลด" and the first
     row "เจอ <found> จาก <total> เกม".
   - หยุดทั้งหมด: the game in hand finishes, the rest are forgotten.
-- **ภาพที่ดาวน์โหลด:** ภาพเกมและกล่อง 3D "เสมอ" (not pressable), กล่อง 2D, โลโก้เกม, ภาพรวม (switches; the same
-  `download.txt` as the app). ภาพรวม turns โลโก้เกม on and locks it. Thai description under the focused row.
 - **บัญชี ScreenScraper:** ชื่อผู้ใช้, รหัสผ่าน (A opens the keyboard; the password shows as dots), a description of what
   ScreenScraper is; once set: ใช้วันนี้ "<n> / <max>", ออกจากระบบ (`danger`).
 - **ลดขนาดไฟล์ภาพ / ลบภาพที่ดาวน์โหลด:** confirm, then a progress overlay; not while the queue runs.

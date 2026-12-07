@@ -1341,8 +1341,6 @@ static void artFetchModal_render(SDL_Surface* screen, void* vctx) {
 			sub = "Downloading...";
 		else if (strcmp(ctx->stage, "saving") == 0)
 			sub = "Adding art...";
-		else if (strcmp(ctx->stage, "compositing") == 0)
-			sub = "Building mix...";
 		else
 			sub = "Starting...";
 	}

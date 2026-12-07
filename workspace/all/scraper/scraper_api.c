@@ -134,9 +134,8 @@ static bool parseSearchResponse(HTTP_Response* resp, ScraperGameInfo* info) {
 		return false;
 
 	// which media were found, not their URLs: ScreenScraper's carry the dev and user passwords as query parameters
-	LOG_info("Scraper: game='%s' ss=%s box=%s box2d=%s wheel=%s\n", info->game_name,
-			 info->screenshot_url[0] ? "yes" : "no", info->boxart_url[0] ? "yes" : "no",
-			 info->boxart2d_url[0] ? "yes" : "no", info->wheel_url[0] ? "yes" : "no");
+	LOG_info("Scraper: game='%s' ss=%s box=%s\n", info->game_name, info->screenshot_url[0] ? "yes" : "no",
+			 info->boxart_url[0] ? "yes" : "no");
 
 	return true;
 }

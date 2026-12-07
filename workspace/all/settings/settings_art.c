@@ -19,7 +19,6 @@
 #include "i18n.h"
 #include "scrape_queue.h"
 #include "scraper_core.h"
-#include "scraper_prefs.h"
 #include "scraper_scan.h"
 #include "scraper_systems.h"
 #include "settings_menu.h"
@@ -29,7 +28,7 @@
 #define ART_PAK PAKS_PATH "/Tools/Artwork Manager.pak"
 #define MAX_CONS 64
 #define MAIN_FIXED 2  // คิว, โหลดภาพที่ขาด
-#define MAIN_TAIL 4	  // ภาพที่ดาวน์โหลด, บัญชี, ลดขนาดไฟล์ภาพ, ลบภาพที่ดาวน์โหลด
+#define MAIN_TAIL 3	  // บัญชี, ลดขนาดไฟล์ภาพ, ลบภาพที่ดาวน์โหลด
 #define HOT_OK 0x1E8F3C
 #define HOT_DANGER 0xC0261D
 
@@ -55,7 +54,6 @@ typedef struct {
 static ArtConsole cons[MAX_CONS];
 static int ncons;
 static bool counted;
-static ScraperPrefs prefs;
 static int devkey = -1; // scraper.elf --caps, asked once
 
 static bool hasArt(const char* art_png) {
@@ -63,10 +61,7 @@ static bool hasArt(const char* art_png) {
 	Scraper_variantPath(art_png, "screenshot", v, sizeof(v));
 	bool ss = ROM_artExists(v, sizeof(v));
 	Scraper_variantPath(art_png, "boxart", v, sizeof(v));
-	bool box = ROM_artExists(v, sizeof(v));
-	Scraper_variantPath(art_png, "mix", v, sizeof(v));
-	bool mix = ROM_artExists(v, sizeof(v));
-	return ScraperPrefs_isComplete(&prefs, ss, box, mix);
+	return ss || ROM_artExists(v, sizeof(v));
 }
 
 static bool countCb(const ScanGame* g, void* ud) {
@@ -84,7 +79,6 @@ static int byName(const void* a, const void* b) {
 // the launcher's console list cache: "<Roms dir>\t<name>\t<games>"
 static void scanConsoles(void) {
 	ncons = 0;
-	ScraperPrefs_load(&prefs);
 	FILE* f = fopen(USERDATA_PATH "/emulist_cache.txt", "r");
 	if (!f)
 		return;
@@ -687,29 +681,6 @@ static void queueTick(SettingsPage* page) {
 		queueBuild(page);
 }
 
-// ---- which pictures ----
-static SettingItem kind_items[4];
-static SettingsPage kinds_page;
-static const char* ONOFF[] = {"Off", "On"};
-static const char* always(void) { return "Always"; }
-static int getBox2d(void) { return prefs.box2d; }
-static void setBox2d(int v) { prefs.box2d = v, ScraperPrefs_save(&prefs); }
-static int getWheel(void) { return ScraperPrefs_wantWheel(&prefs); }
-static void setWheel(int v) {
-	if (prefs.mix) // the mix needs the logo: locked on
-		return;
-	prefs.wheel = v, ScraperPrefs_save(&prefs);
-}
-static int getMix(void) { return prefs.mix; }
-static void setMix(int v) {
-	prefs.mix = v, ScraperPrefs_save(&prefs);
-	kind_items[2].desc = prefs.mix ? "Needed by the mix" : "Also download the game's logo";
-	settings_item_sync(&kind_items[2]);
-}
-static int nKinds(void) {
-	return 1 + prefs.box2d + ScraperPrefs_wantWheel(&prefs) + prefs.mix;
-}
-
 // ---- the ScreenScraper account ----
 static SettingItem acct_items[4];
 static SettingsPage acct_page;
@@ -775,7 +746,7 @@ static void acctShow(SettingsPage* page) {
 // ---- the main page ----
 static SettingItem main_items[MAIN_FIXED + MAX_CONS + MAIN_TAIL];
 static SettingsPage art_page;
-static char main_sub[96], queue_val[32], missing_val[32], kinds_val[32];
+static char main_sub[96], queue_val[32], missing_val[32];
 static char con_vals[MAX_CONS][24];
 static char count_text[32];
 
@@ -898,7 +869,6 @@ static void artRefresh(void) {
 			snprintf(con_vals[i], sizeof(con_vals[i]), "%d/%d", cons[i].with_art, cons[i].games);
 		snprintf(it->display_text, sizeof(it->display_text), "%s", con_vals[i]);
 	}
-	snprintf(kinds_val, sizeof(kinds_val), I18N_text("%d kinds"), nKinds());
 }
 
 static void artBuild(void) {
@@ -920,8 +890,6 @@ static void artBuild(void) {
 		main_items[n].header = i == 0 ? "Console list" : NULL;
 	}
 	int first_tail = n;
-	main_items[n] = (SettingItem)ITEM_SUBMENU_INIT("Pictures to download", "", &kinds_page);
-	n++;
 	main_items[n] = (SettingItem)ITEM_SUBMENU_INIT("ScreenScraper account", "", &acct_page);
 	main_items[n].visible = devkey == 1;
 	n++;
@@ -934,7 +902,7 @@ static void artBuild(void) {
 	main_items[n].name_rgb = BOS_C_DANGER, main_items[n].name_rgb_hot = HOT_DANGER;
 	main_items[n].a_label = "Delete";
 	n++;
-	main_items[first_tail].header = "Settings";
+	main_items[devkey == 1 ? first_tail : first_tail + 1].header = "Settings";
 	art_page.item_count = n;
 	// value pointers that never move
 	main_items[1].get_display = NULL;
@@ -943,7 +911,6 @@ static void artBuild(void) {
 
 static const char* queueVal(void) { return queue_val; }
 static const char* missingVal(void) { return missing_val; }
-static const char* kindsVal(void) { return kinds_val; }
 
 static void artShow(SettingsPage* page) {
 	(void)page;
@@ -962,7 +929,6 @@ static void artShow(SettingsPage* page) {
 	artBuild();
 	main_items[0].get_display = queueVal;
 	main_items[1].get_display = missingVal;
-	main_items[ncons + MAIN_FIXED].get_display = kindsVal;
 	if (art_page.selected >= settings_page_visible_count(&art_page))
 		art_page.selected = 0;
 }
@@ -1020,22 +986,6 @@ SettingsPage* art_page_create(void) {
 	art_page.max_items = MAIN_FIXED + MAX_CONS + MAIN_TAIL;
 	art_page.on_show = artShow;
 	art_page.on_tick = artTick;
-
-	memset(&kinds_page, 0, sizeof(kinds_page));
-	kinds_page.title = "Settings | Pictures to download";
-	ScraperPrefs_load(&prefs);
-	kind_items[0] = (SettingItem)ITEM_STATIC_INIT("Screenshot and 3D box art", "Always downloaded.", always);
-	kind_items[1] = (SettingItem)ITEM_CYCLE_INIT("2D box art", "Also download the flat box art.", ONOFF, 2, NULL,
-												 getBox2d, setBox2d, NULL);
-	kind_items[2] = (SettingItem)ITEM_CYCLE_INIT("Game logo", "Also download the game's logo", ONOFF, 2, NULL, getWheel,
-												 setWheel, NULL);
-	kind_items[3] = (SettingItem)ITEM_CYCLE_INIT(
-		"Mix",
-		"Screenshot, box and logo in one picture, for the list view. Downloading is slower and uses more space; turns the game logo on.",
-		ONOFF, 2, NULL, getMix, setMix, NULL);
-	kinds_page.items = kind_items;
-	kinds_page.item_count = 4;
-	kinds_page.dynamic_start = -1;
 
 	memset(&acct_page, 0, sizeof(acct_page));
 	acct_page.title = "Settings | ScreenScraper account";
