@@ -31,6 +31,15 @@ static uint32_t bg_menu_down;
 // The game to stand on whenever its console's list is loaded (BosGames_restore). Kept until the first move: the
 // page is reset and its list loaded again (Home_reset) after the restore.
 static char bg_want_rom[MAX_PATH];
+// A folder inside the console (DESIGN §6.4c): its games on this same page; "" is the console itself
+static char bg_folder[MAX_PATH];
+typedef struct {
+	char path[MAX_PATH];
+	int count;
+	char first[3][MAX_PATH]; // its first games by name: the small covers on its card
+} BgFolder;
+static BgFolder* bg_fold;
+static int bg_nfold;
 // Search (DESIGN §6.4b): its results are step 2 of this page, the games of every console that match. B goes back to
 // where Y was pressed: the wheel, a console's games (on the same game) or Home.
 static bool bg_search;		// step 2 shows the search's results (bg_games is them)
@@ -154,12 +163,57 @@ static void nextView(void) {
 	bg_gstart = 0;
 }
 
+static bool notGame(const char* name) { // other OSes' art folders and game lists, hidden files
+	return name[0] == '.' || !strncasecmp(name, "Imgs", 4) || !strncasecmp(name, "miyoogamelist", 13);
+}
+
+// a folder's games (its files and folders), and the first three by name
+static void folderScan(BgFolder* f) {
+	f->count = 0;
+	for (int k = 0; k < 3; k++)
+		f->first[k][0] = '\0';
+	DIR* d = opendir(f->path);
+	if (!d)
+		return;
+	struct dirent* de;
+	while ((de = readdir(d))) {
+		if (notGame(de->d_name))
+			continue;
+		f->count++;
+		char p[MAX_PATH];
+		snprintf(p, sizeof(p), "%s/%s", f->path, de->d_name);
+		for (int k = 0; k < 3; k++)
+			if (!f->first[k][0] || strcasecmp(p, f->first[k]) < 0) {
+				for (int j = 2; j > k; j--)
+					snprintf(f->first[j], MAX_PATH, "%s", f->first[j - 1]);
+				snprintf(f->first[k], MAX_PATH, "%s", p);
+				break;
+			}
+	}
+	closedir(d);
+}
+
+static BgFolder* folderOf(Entry* e) {
+	for (int i = 0; e && e->type == ENTRY_DIR && i < bg_nfold; i++)
+		if (!strcmp(bg_fold[i].path, e->path))
+			return &bg_fold[i];
+	return NULL;
+}
+
 static void bgLoadGames(void) {
 	if (bg_search || (bg_games_for == bg_sel && bg_games))
 		return;
 	if (bg_games)
 		Directory_free(bg_games);
-	bg_games = bg_ncons > 0 ? Directory_new(bg_cons[bg_sel].path, 0) : NULL;
+	if (bg_ncons > 0 && bg_folder[0]) { // a folder of another console (the wheel moved): its console's own games
+		size_t l = strlen(bg_cons[bg_sel].path);
+		if (strncmp(bg_folder, bg_cons[bg_sel].path, l) || bg_folder[l] != '/')
+			bg_folder[0] = '\0';
+	}
+	bg_games = bg_ncons > 0 ? Directory_new(bg_folder[0] ? bg_folder : bg_cons[bg_sel].path, 0) : NULL;
+	free(bg_fold);
+	bg_fold = NULL;
+	bg_nfold = 0;
 	// other OSes' art folders and game lists left in a console's folder (Imgs_*, miyoogamelist.xml) aren't games
 	if (bg_games && bg_games->entries) {
 		Array* a = bg_games->entries;
@@ -169,6 +223,17 @@ static void bgLoadGames(void) {
 			const char* base = strrchr(e->path, '/');
 			base = base ? base + 1 : e->path;
 			bool junk = (e->type == ENTRY_DIR && !strncasecmp(base, "Imgs", 4)) || !strncasecmp(base, "miyoogamelist", 13);
+			BgFolder f;
+			if (!junk && e->type == ENTRY_DIR) { // a folder with no games isn't shown (§6.4c)
+				snprintf(f.path, sizeof(f.path), "%s", e->path);
+				folderScan(&f);
+				junk = f.count == 0;
+				BgFolder* n = junk ? NULL : realloc(bg_fold, (bg_nfold + 1) * sizeof(BgFolder));
+				if (n) {
+					bg_fold = n;
+					bg_fold[bg_nfold++] = f;
+				}
+			}
 			if (junk)
 				Entry_free(e);
 			else
@@ -208,6 +273,11 @@ void BosGames_restore(const char* console_path, const char* rom_path) {
 		bg_pos = (float)i;
 		bg_start = 0;
 		snprintf(bg_want_rom, sizeof(bg_want_rom), "%s", rom_path ? rom_path : "");
+		bg_folder[0] = '\0'; // a game in a folder: back in that folder
+		size_t l = strlen(console_path);
+		const char* sl = rom_path ? strrchr(rom_path, '/') : NULL;
+		if (sl && (size_t)(sl - rom_path) > l && !strncmp(rom_path, console_path, l) && rom_path[l] == '/')
+			snprintf(bg_folder, sizeof(bg_folder), "%.*s", (int)(sl - rom_path), rom_path);
 		bg_games_for = -1;
 		bgLoadGames();
 		bg_step2 = true;
@@ -540,6 +610,28 @@ static int gamesCount(void) {
 	return bg_games && bg_games->entries ? bg_games->entries->count : 0;
 }
 
+// a folder's card (§6.4c): the folder icon over the small covers of its first games
+static void folderCard(SDL_Surface* s, Entry* e, SDL_Rect b, int r, float a) {
+	BOS_rrect(s, b.x, b.y, b.w, b.h, r, over(BOS_theme()->surface, a));
+	BgFolder* f = folderOf(e);
+	int n = 0;
+	for (int k = 0; f && k < 3; k++)
+		n += f->first[k][0] != '\0';
+	int ic = b.h / 3, mh = n ? b.h / 4 : 0, mw = mh * 3 / 4, gap = b.h / 40 + 1;
+	int top = b.y + (b.h - ic - (n ? gap * 3 + mh : 0)) / 2;
+	BOS_icon(s, "folder", BOS_C_TEXT2, a, b.x + (b.w - ic) / 2, top, ic);
+	int x = b.x + (b.w - n * mw - (n - 1) * gap) / 2, y = top + ic + gap * 3;
+	for (int k = 0; k < n; k++, x += mw + gap) {
+		SDL_Surface* pic = NULL;
+		if (HomeArt_cover(f->first[k], mw, mh, BOS_px(6), &pic) == HOMEART_LOADING)
+			pending = true;
+		if (pic)
+			BOS_blit(pic, s, x, y, a);
+		else
+			BOS_rrect(s, x, y, mw, mh, BOS_px(6), over(BOS_theme()->bg, a));
+	}
+}
+
 static void gamePic(SDL_Surface* s, Entry* e, int x, int y, int w, int h, int r, float a, bool ring) {
 	SDL_Surface* pic = NULL;
 	if (e->type == ENTRY_ROM) {
@@ -549,6 +641,8 @@ static void gamePic(SDL_Surface* s, Entry* e, int x, int y, int w, int h, int r,
 	}
 	if (pic) {
 		BOS_blit(pic, s, x, y, a);
+	} else if (e->type == ENTRY_DIR) {
+		folderCard(s, e, (SDL_Rect){x, y, w, h}, r, a);
 	} else {
 		BOS_rrect(s, x, y, w, h, r, over(BOS_theme()->surface, a));
 		int ic = h / 3;
@@ -577,6 +671,11 @@ static void coverPic(SDL_Surface* s, Entry* e, SDL_Rect b, int r, float a, int c
 
 static void lastPlayed(Entry* e, char* out, size_t size) {
 	out[0] = '\0';
+	BgFolder* f = folderOf(e);
+	if (f) { // a folder: "โฟลเดอร์ · 3 เกม"
+		snprintf(out, size, I18N_text("Folder · %d games"), f->count);
+		return;
+	}
 	GameInfo gi;
 	if (e->type == ENTRY_ROM && GameInfo_prefetch(e->path, &gi) && gi.has_time && gi.last_played > 0) {
 		char when[64];
@@ -713,6 +812,8 @@ static void coversRender(SDL_Surface* s, int top) {
 			int pw = (int)(pic->w * sc + 0.5f), ph = (int)(pic->h * sc + 0.5f);
 			b = (SDL_Rect){bx + (bw - pw) / 2, by + (bh - ph) / 2, pw, ph};
 			carPic(s, pic, b, a);
+		} else if (((Entry*)bg_games->entries->items[i])->type == ENTRY_DIR) {
+			folderCard(s, bg_games->entries->items[i], b, (int)(BOS_px(CV_R) * sc), a);
 		} else {
 			Entry* g = bg_games->entries->items[i];
 			int r = (int)(BOS_px(CV_R) * sc);
@@ -797,6 +898,8 @@ static void infoRender(SDL_Surface* s, int top) {
 			PLAT_spriteAdd(tx, NULL, &b, (Uint8)(255 * a + 0.5f), NULL);
 		else if (pic)
 			carPic(s, pic, b, a);
+		else if (g->type == ENTRY_DIR)
+			folderCard(s, g, b, BOS_px(CV_R), a);
 		else {
 			BOS_rrect(s, b.x, b.y, b.w, b.h, BOS_px(CV_R), over(BOS_theme()->surface, a));
 			int ic = b.h / 3;
@@ -844,7 +947,7 @@ static void infoRender(SDL_Surface* s, int top) {
 		}
 		char tag[32];
 		tagOf(g->path, tag, sizeof(tag));
-		if (tag[0] && !bg_search) {
+		if (tag[0] && !bg_search && g->type != ENTRY_DIR) { // a folder: its console is in the title
 			BOS_text(s, tag, BOS_FS_SMALL, 400, BOS_C_TEXT2, ta, rx, y);
 			y += BOS_lineH(BOS_FS_SMALL) + BOS_px(8);
 		}
@@ -974,6 +1077,12 @@ static void gamesRender(SDL_Surface* s) {
 		char q[160];
 		snprintf(q, sizeof(q), I18N_text("Search \"%s\""), bg_query);
 		const char* cn = bg_search ? q : bg_from_home ? "Ports" : bg_cons[bg_sel].name; // from Home's Ports: its name
+		char inf[300];
+		if (!bg_search && bg_folder[0]) { // "Nintendo ES › Hacks"
+			const char* fn = strrchr(bg_folder, '/');
+			snprintf(inf, sizeof(inf), "%s › %s", cn, fn ? fn + 1 : bg_folder);
+			cn = inf;
+		}
 		if (gamesCount() > 0)
 			snprintf(t, sizeof(t), "%s · %d/%d", cn, bg_gsel + 1, gamesCount());
 		else
@@ -1003,7 +1112,11 @@ static void gamesRender(SDL_Surface* s) {
 	}
 	BosHint r[] = {{"A", I18N_text("Play")}, {"B", I18N_text("Back")}, {"X", I18N_text("Favorite")}, {"Y", I18N_text(bg_search ? "New search" : "Search")}};
 	BosHint l[] = {{"MENU", I18N_text("Options")}};
-	if (gamesCount() > 0)
+	Entry* fe = gamesCount() > 0 ? bg_games->entries->items[bg_gsel] : NULL;
+	if (fe && fe->type == ENTRY_DIR) { // a folder: open it, nothing to keep or set
+		BosHint d[] = {{"A", I18N_text("Open")}, r[1], r[3]};
+		BOS_hintBar(s, d, 3, NULL, 0);
+	} else if (gamesCount() > 0)
 		BOS_hintBar(s, r, 4, l, 1);
 	else { // nothing to play or keep: back, or search
 		BosHint e[] = {r[1], r[3]};
@@ -1120,6 +1233,30 @@ static void gameStep(int dir, int btn) {
 	gameMove(to);
 }
 
+// A on a folder: its games on this page (§6.4c)
+static void folderOpen(Entry* e) {
+	snprintf(bg_folder, sizeof(bg_folder), "%s", e->path);
+	bg_want_rom[0] = '\0';
+	bg_games_for = -1;
+	bgLoadGames();
+}
+
+// B in a folder: the folder it is in, standing on it; false at the console's own games
+static bool folderUp(void) {
+	if (!bg_folder[0])
+		return false;
+	snprintf(bg_want_rom, sizeof(bg_want_rom), "%s", bg_folder);
+	char* sl = strrchr(bg_folder, '/');
+	size_t l = strlen(bg_cons[bg_sel].path);
+	if (sl && (size_t)(sl - bg_folder) > l)
+		*sl = '\0';
+	else
+		bg_folder[0] = '\0';
+	bg_games_for = -1;
+	bgLoadGames();
+	return true;
+}
+
 // pick mode (DESIGN §6.9b): the wheel and the games as they are, A picks, B backs out; nothing else
 static BosGamesInput pickGamesInput(bool tap_select) {
 	if (pick_kind == PICK_GAME && PAD_justPressed(BTN_Y))
@@ -1151,7 +1288,7 @@ static BosGamesInput pickGamesInput(bool tap_select) {
 	if (PAD_justPressed(BTN_B)) {
 		if (bg_search)
 			BosGames_endSearch();
-		else
+		else if (!folderUp())
 			bg_step2 = false;
 	} else if (tap_select) {
 		nextView();
@@ -1165,6 +1302,10 @@ static BosGamesInput pickGamesInput(bool tap_select) {
 		gameMove(bg_gsel + LIST_ROWS < ng ? bg_gsel + LIST_ROWS : ng - 1);
 	else if (PAD_justPressed(BTN_A) && ng > 0) {
 		Entry* e = bg_games->entries->items[bg_gsel];
+		if (e->type == ENTRY_DIR) {
+			folderOpen(e);
+			return BOSGAMES_HANDLED;
+		}
 		char v[MAX_PATH + 16], name[256];
 		snprintf(v, sizeof(v), "game:%s", e->path);
 		snprintf(name, sizeof(name), "%s", e->name);
@@ -1216,13 +1357,15 @@ BosGamesInput BosGames_handleInput(unsigned long now, bool* dirty, bool tap_menu
 	bgLoadGames();
 	int ng = gamesCount();
 	if (tap_menu)
-		return ng > 0 ? BOSGAMES_OPTIONS : BOSGAMES_HANDLED;
+		return ng > 0 && ((Entry*)bg_games->entries->items[bg_gsel])->type == ENTRY_ROM ? BOSGAMES_OPTIONS : BOSGAMES_HANDLED;
 	if (PAD_justPressed(BTN_B)) {
 		if (bg_search) {
 			bool home = bg_s_home;
 			BosGames_endSearch();
 			return home ? BOSGAMES_HOME : BOSGAMES_HANDLED;
 		}
+		if (folderUp())
+			return BOSGAMES_HANDLED;
 		bg_step2 = false;
 		if (bg_from_home) {
 			bg_from_home = false;
@@ -1275,6 +1418,8 @@ BosGamesInput BosGames_handleInput(unsigned long now, bool* dirty, bool tap_menu
 				bg_gsel = 0;
 			bg_gpos = (float)bg_gsel;
 		}
+	} else if (PAD_justPressed(BTN_A) && ng > 0 && ((Entry*)bg_games->entries->items[bg_gsel])->type == ENTRY_DIR) {
+		folderOpen(bg_games->entries->items[bg_gsel]);
 	} else if (PAD_justPressed(BTN_A) && ng > 0) {
 		Entry* e = bg_games->entries->items[bg_gsel];
 		if (e->type == ENTRY_ROM) {

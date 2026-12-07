@@ -1640,3 +1640,4 @@ Opening game…	กำลังเปิดเกม…
 %d games from %d consoles	%d เกม จาก %d เครื่อง
 Search "%s"	ค้นหา "%s"
 New search	ค้นหาใหม่
+Folder · %d games	โฟลเดอร์ · %d เกม

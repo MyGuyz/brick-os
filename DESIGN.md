@@ -463,6 +463,14 @@ User, 2026-12-06: the other pages in the same tone as สุ่มเกม (§6
 - เปิดเกม… (6.9b pick mode): Y searches the same way; A answers with the game, B goes back to the wheel.
 - Back from a game started here: that console's games, on the game (as from any console).
 
+### 6.4c โฟลเดอร์ในเครื่อง (APPROVED 2026-12-07, mockup brick_folder_page_mockup)
+- A folder inside a console is one card among its games: the folder icon over small covers of its first three
+  games (by name), "โฟลเดอร์ · 3 เกม" under its name. Hints: A เปิด · B กลับ · Y ค้นหา (no X, no MENU).
+- A opens it on this same page (all three views, SELECT, every button as a console's games). Status bar:
+  "Nintendo ES › Hacks · 1/3". B goes back to the folder it is in, standing on the folder's card.
+- A folder with no games (only hidden files or other OSes' art) is not shown (e.g. FC's empty "licenses").
+- Back from a game in a folder: that folder, on the game. เปิดเกม… (6.9b) opens folders the same way.
+
 ### 6.5 สลับเกม (same look as 6.3)
 - Status bar "สลับเกม". Large title "เกมที่เปิดค้าง", with "<N> เกม · ล่าสุดก่อน" under it.
 - Carousel (full size, §5.3) of resume screenshots: the cards are read when the selection changes, not on every frame
