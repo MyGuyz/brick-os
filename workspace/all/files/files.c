@@ -641,23 +641,32 @@ static void do_info(void) {
 	PAD_reset();
 	bool dirty = true;
 	IndicatorType ind = INDICATOR_NONE;
+	BOS_transBegin(screen, BOS_TR_PUSH, NULL);
 	while (!quit) {
 		GFX_startFrame();
 		PAD_poll();
 		if (PAD_justPressed(BTN_B) || PAD_justPressed(BTN_A))
 			break;
 		PWR_update(&dirty, &ind, NULL, NULL);
-		if (dirty) {
+		if (BOS_motionBusy())
+			dirty = true;
+		if (dirty && BOS_transMoving()) { // the page on its way: its two pictures move, nothing is drawn again
+			BOS_transFrameOnly(screen);
+			GFX_flip(screen);
+		} else if (dirty) {
 			SDL_FillRect(screen, NULL, BOS_map(screen, BOS_theme()->bg));
 			BOS_statusBar(screen, I18N_text("Files"));
 			BOS_resultCard(screen, ic, c, e->name, text);
 			BosHint h[] = {{"B", I18N_text("Back")}};
 			BOS_hintBar(screen, h, 1, NULL, 0);
+			BOS_transFrame(screen);
 			GFX_flip(screen);
 			dirty = false;
 		} else
 			GFX_sync();
 	}
+	BOS_transCancel();
+	BOS_transBegin(screen, BOS_TR_POP, NULL);
 	PAD_reset();
 }
 
@@ -712,6 +721,7 @@ static void go_up(void) {
 		return;
 	snprintf(here, sizeof(here), "%s", s + 1);
 	*s = 0;
+	BOS_transBegin(screen, BOS_TR_POP, NULL);
 	load(parent, here);
 }
 
@@ -741,7 +751,9 @@ int main(int argc, char* argv[]) {
 			ContextMenuResult r = ContextMenu_handleInput();
 			if (r.action == CONTEXTMENU_SELECTED)
 				act(r.id);
-			dirty = true; // the sheet moves its own highlight: draw every frame while it is up
+			if (r.action != CONTEXTMENU_NONE || PAD_anyJustPressed() || PAD_justRepeated(BTN_UP) ||
+				PAD_justRepeated(BTN_DOWN) || PAD_justRepeated(BTN_LEFT) || PAD_justRepeated(BTN_RIGHT))
+				dirty = true; // the highlight moved: an open sheet that is still costs nothing
 		} else if (PAD_justPressed(BTN_SELECT) && clip_op) {
 			clip_op = 0, nclip = 0;
 			say("Cancelled");
@@ -762,6 +774,7 @@ int main(int argc, char* argv[]) {
 					if (e->dir) {
 						char p[FPATH];
 						join(p, sizeof(p), cur, e->name);
+						BOS_transBegin(screen, BOS_TR_PUSH, NULL);
 						load(p, NULL);
 					} else
 						do_info();
@@ -793,10 +806,17 @@ int main(int argc, char* argv[]) {
 		}
 		UI_tickToast(toast, toast_at, &dirty);
 		PWR_update(&dirty, &show_setting, NULL, NULL);
-		if (UI_statusBarChanged() || BOS_glideMoving(&g_pill) || BOS_glideMoving(&g_scroll) || BOS_marqueeActive())
+		if (UI_statusBarChanged() || BOS_glideMoving(&g_pill) || BOS_glideMoving(&g_scroll) || BOS_marqueeActive() ||
+			BOS_motionBusy())
 			dirty = true;
-		if (dirty) {
+		if (BOS_transMoving() && PAD_anyJustPressed())
+			BOS_transCancel(); // a press does not wait for a page to finish arriving
+		if (dirty && BOS_transMoving()) { // the page on its way: its two pictures move, nothing is drawn again
+			BOS_transFrameOnly(screen);
+			GFX_flip(screen);
+		} else if (dirty) {
 			render();
+			BOS_transFrame(screen);
 			GFX_flip(screen);
 			dirty = false;
 		} else

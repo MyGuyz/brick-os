@@ -1,3 +1,4 @@
+#include "bos_ui.h"
 #include <stdbool.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -1070,6 +1071,12 @@ ModuleExitReason PodcastModule_run(SDL_Surface* screen) {
 				GFX_clear(screen);
 				render_screen_off_hint(screen);
 			} else {
+				// the menu, then shows / search / downloads, a show's episodes, playing (DESIGN 5.7)
+				static const int podcast_depth[] = {
+					[PODCAST_INTERNAL_MENU] = 0,	 [PODCAST_INTERNAL_MANAGE] = 1,			[PODCAST_INTERNAL_TOP_SHOWS] = 1,
+					[PODCAST_INTERNAL_SEARCH_RESULTS] = 1, [PODCAST_INTERNAL_EPISODES] = 2, [PODCAST_INTERNAL_SEEKING] = 3,
+					[PODCAST_INTERNAL_PLAYING] = 3,	 [PODCAST_INTERNAL_DOWNLOAD_QUEUE] = 1};
+				BOS_pageDepth(screen, podcast_depth[state]);
 				switch (state) {
 				case PODCAST_INTERNAL_MENU:
 					render_podcast_main_page(screen, show_setting, podcast_menu_selected, &podcast_menu_scroll,

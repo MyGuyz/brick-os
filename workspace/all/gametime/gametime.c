@@ -719,6 +719,7 @@ int main(int argc, char* argv[]) {
 		if (BOS_glideMoving(&gt_pill) || BOS_glideMoving(&gt_scroll))
 			dirty = true;
 		if (dirty && count > 0) {
+			BOS_pageDepth(screen, detail ? 1 : 0); // the detail page slides in over the list (DESIGN 5.7)
 			if (detail)
 				render_detail_bos(selected, confirm_delete);
 			else

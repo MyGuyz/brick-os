@@ -1,3 +1,4 @@
+#include "bos_ui.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -170,8 +171,9 @@ int main(int argc, char* argv[]) {
 			continue;
 		}
 
-		// Run the selected module
+		// Run the selected module: its page slides in (DESIGN 5.7)
 		ModuleExitReason reason = MODULE_EXIT_TO_MENU;
+		BOS_pageMove(screen, BOS_TR_PUSH);
 
 		switch (selection) {
 		case MENU_RESUME: { // Also MENU_NOW_PLAYING (same slot)
@@ -244,7 +246,8 @@ int main(int argc, char* argv[]) {
 
 		if (reason == MODULE_EXIT_QUIT) {
 			quit = 1;
-		}
+		} else
+			BOS_pageMove(screen, BOS_TR_POP); // back to the home
 	}
 
 cleanup:

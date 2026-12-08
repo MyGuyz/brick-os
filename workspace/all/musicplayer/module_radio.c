@@ -1,3 +1,4 @@
+#include "bos_ui.h"
 #include <stdbool.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -643,6 +644,11 @@ ModuleExitReason RadioModule_run(SDL_Surface* screen) {
 				GFX_clear(screen);
 				render_screen_off_hint(screen);
 			} else {
+				// the list, then playing / add a country, its stations, help (DESIGN 5.7)
+				static const int radio_depth[] = {[RADIO_INTERNAL_LIST] = 0,		  [RADIO_INTERNAL_PLAYING] = 1,
+												  [RADIO_INTERNAL_ADD_COUNTRY] = 1,	  [RADIO_INTERNAL_ADD_STATIONS] = 2,
+												  [RADIO_INTERNAL_HELP] = 3};
+				BOS_pageDepth(screen, radio_depth[state]);
 				switch (state) {
 				case RADIO_INTERNAL_LIST:
 					render_radio_list(screen, show_setting,

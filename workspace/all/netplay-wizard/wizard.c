@@ -983,6 +983,7 @@ int main(int argc, char* argv[]) {
 
 		if (UI_statusBarChanged())
 			dirty = true;
+		BOS_pageDepth(wiz_screen, (int)state); // the steps go deeper in this order: the next one slides in (DESIGN 5.7)
 
 		switch (state) {
 		case ST_START: { // DESIGN 7.10: the first page; its own loop

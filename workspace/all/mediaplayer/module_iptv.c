@@ -1,3 +1,4 @@
+#include "bos_ui.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -299,6 +300,7 @@ ModuleExitReason IPTVModule_run(SDL_Surface* screen) {
 			if (IPTVAdd_bosMoving()) // the columns still glide
 				dirty = 1;
 			if (dirty) {
+				BOS_pageDepth(screen, 1); // DESIGN 5.7: saved channels, countries, a country's channels
 				render_iptv_curated_countries(screen, show_setting,
 											  curated_toast_message, curated_toast_time);
 				GFX_flip(screen);
@@ -415,6 +417,7 @@ ModuleExitReason IPTVModule_run(SDL_Surface* screen) {
 			if (IPTVAdd_bosMoving()) // the columns still glide
 				dirty = 1;
 			if (dirty) {
+				BOS_pageDepth(screen, 2); // DESIGN 5.7: saved channels, countries, a country's channels
 				render_iptv_curated_channels(screen, show_setting, curated_selected_country_code,
 											 curated_channel_selected, &curated_channel_scroll,
 											 sorted_channel_indices, sorted_channel_count,
@@ -551,6 +554,7 @@ ModuleExitReason IPTVModule_run(SDL_Surface* screen) {
 
 		ModuleCommon_PWR_update(&dirty, &show_setting);
 		if (dirty) {
+			BOS_pageDepth(screen, 0); // DESIGN 5.7: saved channels, countries, a country's channels
 			render_iptv_user_channels(screen, show_setting, user_toast_message, user_toast_time);
 			GFX_flip(screen);
 			dirty = 0;

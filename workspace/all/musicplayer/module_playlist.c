@@ -1,3 +1,4 @@
+#include "bos_ui.h"
 #include <stdbool.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -377,6 +378,7 @@ ModuleExitReason PlaylistModule_run(SDL_Surface* screen) {
 				state = PLAYLIST_INTERNAL_LIST;
 			}
 
+			BOS_pageDepth(screen, state == PLAYLIST_INTERNAL_LIST ? 0 : 1); // a playlist's songs slide in (DESIGN 5.7)
 			if (state == PLAYLIST_INTERNAL_LIST) {
 				render_playlist_list(screen, show_setting, playlists, playlist_count);
 			} else {

@@ -1,3 +1,4 @@
+#include "bos_ui.h"
 #include "ratools_browser.h"
 
 #include <libgen.h>
@@ -359,8 +360,10 @@ static void rat_show_achievements(SDL_Surface* screen, const RAT_Game* game) {
 			quit = true;
 		if (PAD_justPressed(BTN_A) && count > 0) {
 			// LEFT/RIGHT on the page moves the list too: B returns to the last viewed
+			BOS_pageMove(screen, BOS_TR_PUSH); // its page slides in (DESIGN 5.7)
 			selected = rat_show_achievement_detail(screen, badge_dir, achs, count, selected, header_title,
 												   header_count);
+			BOS_pageMove(screen, BOS_TR_POP); // and back out
 			PAD_reset(); // the B that closed the detail view is still latched
 			dirty = true;
 		}
@@ -460,7 +463,9 @@ void RATBrowser_run(SDL_Surface* screen) {
 		if (PAD_justPressed(BTN_B))
 			quit = true;
 		if (PAD_justPressed(BTN_A) && count > 0) {
+			BOS_pageMove(screen, BOS_TR_PUSH); // its page slides in (DESIGN 5.7)
 			rat_show_achievements(screen, &games[selected]);
+			BOS_pageMove(screen, BOS_TR_POP); // and back out
 			dirty = true;
 		}
 

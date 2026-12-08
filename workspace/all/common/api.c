@@ -1124,7 +1124,16 @@ static bool (*present_hook)(void);
 void GFX_setPresentHook(bool (*hook)(void)) { present_hook = hook; }
 bool GFX_runPresentHook(void) { return !present_hook || present_hook(); }
 
+static void (*flip_hook)(SDL_Surface*);
+void GFX_setFlipHook(void (*hook)(SDL_Surface*)) { flip_hook = hook; }
+
 void GFX_flip(SDL_Surface* screen) {
+	if (flip_hook) { // once: the hook shows this frame its own way (a page move, BOS_pageMove), flipping as it goes
+		void (*h)(SDL_Surface*) = flip_hook;
+		flip_hook = NULL;
+		h(screen);
+		return;
+	}
 	flip_count++;
 	// BOS_BENCH=1: one line per drawn frame, ms spent before the flip (input + drawing) and in the flip itself
 	static int bos_bench = -1;

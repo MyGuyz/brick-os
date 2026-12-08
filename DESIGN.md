@@ -229,6 +229,17 @@ Nothing on screen is smaller than 22.
     - A page change moves two GPU pictures of the old and the new page; the page itself is drawn once.
     - Sending the changed rows to the GPU is 3 ms (a few rows) to 10 ms (the whole screen) and does not get faster with a faster clock. A press that changes the whole page is therefore one frame of about 20 ms.
     - The menu clock is held at 1416 MHz while a page moves (the governor never climbed in time for 10 ms frames); idle is 408–600.
+  - **Every app (2026-12-08, user: "the motion is for the whole system"):** a page deeper slides in and back slides
+    out in Files, the image viewer (a photo fades in and out), Music (its home, file list, Now Playing, playlists,
+    radio, podcasts), Video (its home, folders, IPTV), สถิติ, RetroAchievements, ร้านเสริม, the emulator options, the
+    netplay steps and the in-game Options (the first page over the game menu whole, deeper pages in the right
+    column, as in Settings). Kit: `BOS_pageMove` (a page opened by a function with its own loop) and
+    `BOS_pageDepth` (a loop whose page changes with its state); the next `GFX_flip` plays the move on the GPU,
+    blocking, 240 ms. Measured: 16-17 ms a frame.
+  - **The sheet** (`ContextMenu`, every app's MENU / SELECT sheet) slides up from the hint bar over a dim that
+    deepens to 60 %, 220 ms, moved by the GPU (16-17 ms a frame). An open sheet that nothing changes draws nothing
+    (Files and the image viewer used to draw every frame while it was up).
+  - Not yet: YouTube (its own code), and the list-end bump in the apps that lack it.
 - **ตั้งค่า › หน้าตา › ภาพเคลื่อนไหว:** เต็ม (default) / น้อย (fades only, 120 ms) / ปิด.
 - This replaces v1's "Show menu animations" and "Show menu transitions".
 

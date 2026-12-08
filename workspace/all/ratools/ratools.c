@@ -512,13 +512,19 @@ int main(int argc, char* argv[]) {
 			} else if (act.type == LISTVIEW_ACTIVATED) {
 				switch (act.index) {
 				case 0:
+					BOS_pageMove(g_screen, BOS_TR_PUSH); // its page slides in (DESIGN 5.7)
 					RATBrowser_run(g_screen);
+					BOS_pageMove(g_screen, BOS_TR_POP); // and back out
 					break;
 				case 1:
+					BOS_pageMove(g_screen, BOS_TR_PUSH); // its page slides in (DESIGN 5.7)
 					RATSync_run(g_screen);
+					BOS_pageMove(g_screen, BOS_TR_POP); // and back out
 					break;
 				case 2:
+					BOS_pageMove(g_screen, BOS_TR_PUSH); // its page slides in (DESIGN 5.7)
 					RATPrefetch_runLibrary(g_screen);
+					BOS_pageMove(g_screen, BOS_TR_POP); // and back out
 					break;
 				case 3:
 					run_settings_menu(&screen);

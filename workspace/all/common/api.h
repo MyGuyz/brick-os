@@ -885,6 +885,8 @@ void PLAT_spritesClear(void);
 // over every frame for a while (the boot wall breaking over Home, nextui boot_reveal.c) adds its sprites there; it
 // returns false to hold the frame back (not shown: the wall is still another app's to draw). NULL clears it.
 void GFX_setPresentHook(bool (*hook)(void));
+// The next GFX_flip calls hook(screen) instead, once (the hook flips as it needs). BOS_pageMove's way in.
+void GFX_setFlipHook(void (*hook)(SDL_Surface*));
 bool GFX_runPresentHook(void);
 void PLAT_spriteAdd(SDL_Texture* tex, const SDL_Rect* src, const SDL_Rect* dst, Uint8 alpha, const SDL_Rect* clip);
 void PLAT_spriteAddUnder(SDL_Texture* tex, const SDL_Rect* src, const SDL_Rect* dst, Uint8 alpha, const SDL_Rect* clip);

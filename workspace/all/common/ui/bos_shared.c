@@ -370,6 +370,13 @@ int BOS_uiSheetCols(int n) {
 	return n >= 2 ? 2 : 1;
 }
 
+// where BOS_uiSheet puts the sheet's top edge on a screen h tall
+int BOS_uiSheetTop(int h, int n) {
+	int cols = BOS_uiSheetCols(n), rows = (n + cols - 1) / cols;
+	int sh = BOS_px(32) + rows * BOS_px(88) + (rows - 1) * BOS_px(14) + BOS_px(36);
+	return h - BOS_px(BOS_BAR_H) - sh;
+}
+
 void BOS_uiSheet(SDL_Surface* s, const char* const* labels, int n, int sel) {
 	const BosTheme* th = BOS_theme();
 	SDL_FillRect(s, NULL, SDL_MapRGBA(s->format, 0, 0, 0, 153));

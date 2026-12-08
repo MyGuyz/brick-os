@@ -133,6 +133,14 @@ bool BOS_transMoving(void);
 bool BOS_transActive(void);
 void BOS_transCancel(void);
 bool BOS_transHold(SDL_Surface* s, int max_ms); // the new page is not ready: the old one stays on s. False: go
+// A page change in an app whose loop draws only when something changed: call it before the new page is drawn; the
+// next GFX_flip plays the move (§5.7), blocking. Apps that run their own moves (Home, Settings) use BOS_trans*.
+void BOS_pageMove(SDL_Surface* s, BosTrans kind);
+void BOS_pageMoveIn(SDL_Surface* s, BosTrans kind, const SDL_Rect* area); // only that part of the screen moves
+// The same for a loop with pages of its own: before a frame is drawn, the depth of the page it shows (a folder's
+// depth, a detail page deeper than its list). Deeper slides in, shallower slides back; the first call only notes it.
+void BOS_pageDepth(SDL_Surface* s, int depth);
+int BOS_pathDepth(const char* path); // the number of folders in a path, for BOS_pageDepth
 void BOS_launchOut(SDL_Surface* s, const SDL_Rect* focus); // a game or app starts: 260 ms, blocking
 void BOS_bump(int dir); // a held direction has nowhere to go (-1 up/left, 1 down/right): the knock and the nudge
 int BOS_bumpPx(void);	// the nudge now, to add to the highlight's place

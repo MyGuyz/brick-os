@@ -155,6 +155,7 @@ static void el_row(void* ctx, int i, bool hot, ListViewRow* r) {
 
 static void render_list(const char* title, const char** labels, int count,
 						int selected, int* scroll, char** hints) {
+	BOS_pageDepth(screen, !strcmp(title, "Emulator Settings") ? 0 : 1); // console list, then its sections (DESIGN 5.7)
 	SDL_FillRect(screen, NULL, BOS_map(screen, BOS_theme()->bg));
 	const char* t = I18N_text(title);
 	BOS_statusBar(screen, t);
@@ -191,6 +192,7 @@ static void render_list(const char* title, const char** labels, int count,
  */
 static void render_item_page(const char* parent, const char* title, UISettingsItem* items, int count,
 							 int selected, int* scroll) {
+	BOS_pageDepth(screen, 2); // a section's options
 	GFX_clear(screen);
 	UI_renderMenuBarPage(screen, parent, title); // a section page names its parent, the editor (LIST-LAYOUT §10.1)
 

@@ -181,6 +181,57 @@ bool BOS_transFrame(SDL_Surface* s) {
 	return true;
 }
 
+// ---- a page move for an app whose loop knows nothing of moves ----
+// The app calls BOS_pageMove before it draws the new page (the screen still holds the old one); the next GFX_flip,
+// with the new page drawn, plays the whole move there (240 ms, blocking, the GPU moving the two pages) and the app
+// goes on. A flip that comes much later (the page never drawn) just shows its frame.
+static void pageFlip(SDL_Surface* s) {
+	if (tr_state != 1 || SDL_GetTicks() - tr_begun > 500 || !BOS_transFrame(s)) {
+		BOS_transCancel();
+		GFX_flip(s);
+		return;
+	}
+	GFX_flip(s);
+	while (BOS_transFrameOnly(s))
+		GFX_flip(s);
+	GFX_flip(s); // the move has landed: the new page alone
+}
+
+static int pd_last = -1; // BOS_pageDepth's page: -1 = none yet (an app or module just came up)
+
+static void pageMove(SDL_Surface* s, BosTrans kind) {
+	BOS_partialCancel();
+	BOS_transBegin(s, kind, NULL);
+	if (tr_state == 1)
+		GFX_setFlipHook(pageFlip);
+}
+
+void BOS_pageMove(SDL_Surface* s, BosTrans kind) {
+	pageMove(s, kind);
+	pd_last = -1;
+}
+
+void BOS_pageMoveIn(SDL_Surface* s, BosTrans kind, const SDL_Rect* area) {
+	BOS_partialCancel();
+	BOS_transBegin(s, kind, area);
+	if (tr_state == 1)
+		GFX_setFlipHook(pageFlip);
+	pd_last = -1;
+}
+
+void BOS_pageDepth(SDL_Surface* s, int depth) {
+	if (pd_last >= 0 && depth != pd_last)
+		pageMove(s, depth > pd_last ? BOS_TR_PUSH : BOS_TR_POP);
+	pd_last = depth;
+}
+
+int BOS_pathDepth(const char* path) {
+	int n = 0;
+	for (const char* p = path; p && *p; p++)
+		n += *p == '/' && p[1] && p[1] != '/';
+	return n;
+}
+
 bool BOS_transFrameOnly(SDL_Surface* s) {
 	bool was_moving = tr_state == 2;
 	bool more = BOS_transFrame(s);

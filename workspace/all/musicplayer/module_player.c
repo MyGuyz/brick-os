@@ -1,3 +1,4 @@
+#include "bos_ui.h"
 #include <stdbool.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -859,6 +860,8 @@ ModuleExitReason PlayerModule_run(SDL_Surface* screen) {
 		// the browser view's pill glides or its marquee needs a main-surface
 		// render.
 		if ((dirty || (state == PLAYER_INTERNAL_BROWSER && UI_listViewBusy(MusicBrowser_view()))) && !screen_off) {
+			// a folder deeper or back, the playing page over the list: the page slides (DESIGN 5.7)
+			BOS_pageDepth(screen, state == PLAYER_INTERNAL_BROWSER ? BOS_pathDepth(browser.current_path) : 1000);
 			if (ModuleCommon_isScreenOffHintActive()) {
 				GFX_clear(screen);
 				render_screen_off_hint(screen);

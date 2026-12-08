@@ -305,7 +305,9 @@ int main(int argc, char* argv[]) {
 					dirty = true;
 				} else if (cmr.action == CONTEXTMENU_CANCEL) {
 					dirty = true;
-				}
+				} else if (PAD_anyJustPressed() || PAD_justRepeated(BTN_UP) || PAD_justRepeated(BTN_DOWN) ||
+						   PAD_justRepeated(BTN_LEFT) || PAD_justRepeated(BTN_RIGHT))
+					dirty = true; // the highlight moved: an open sheet that is still costs nothing
 			} else {
 				ListViewAction act = UI_listViewHandleInput(&browser_view);
 				switch (act.type) {
@@ -317,6 +319,7 @@ int main(int argc, char* argv[]) {
 						char parent[512];
 						snprintf(parent, sizeof(parent), "%s", browser.current_path);
 						char* last_slash = strrchr(parent, '/');
+						BOS_transBegin(screen, BOS_TR_POP, NULL);
 						if (last_slash && last_slash != parent) {
 							*last_slash = '\0';
 							load_image_directory(parent);
@@ -338,10 +341,12 @@ int main(int argc, char* argv[]) {
 						if (e->is_dir) {
 							char path_copy[512];
 							snprintf(path_copy, sizeof(path_copy), "%s", e->path);
+							BOS_transBegin(screen, BOS_TR_PUSH, NULL);
 							load_image_directory(path_copy);
 							GFX_clearLayers(LAYER_SCROLLTEXT);
 							dirty = true;
 						} else {
+							BOS_transBegin(screen, BOS_TR_FADE, NULL);
 							IvViewer_open(&browser, act.index);
 							app_screen = SCREEN_VIEWER;
 							GFX_clearLayers(LAYER_SCROLLTEXT);
@@ -444,6 +449,7 @@ int main(int argc, char* argv[]) {
 							 IvViewer_lastError() == IV_LOAD_ERR_TOO_LARGE ? "Image too large" : "Couldn't load image");
 					browser_toast_time = SDL_GetTicks();
 				}
+				BOS_transBegin(screen, BOS_TR_FADE, NULL);
 				IvViewer_close();
 				// A rotated file's preview (and its size line) must be re-read.
 				if (IvViewer_filesChanged())
@@ -462,13 +468,21 @@ int main(int argc, char* argv[]) {
 
 		PWR_update(&dirty, &show_setting, NULL, NULL);
 
-		if (dirty || (app_screen == SCREEN_BROWSER
-						  ? (UI_listViewBusy(&browser_view) || BOS_glideMoving(&iv_pill) || BOS_glideMoving(&iv_scroll) || ContextMenu_isOpen())
-						  : IvViewer_busy())) {
+		if (BOS_transMoving() && PAD_anyJustPressed())
+			BOS_transCancel(); // a press does not wait for a page to finish arriving
+		if (BOS_motionBusy())
+			dirty = true;
+		if (dirty && BOS_transMoving()) { // the page on its way: its two pictures move, nothing is drawn again
+			BOS_transFrameOnly(screen);
+			GFX_flip(screen);
+		} else if (dirty || (app_screen == SCREEN_BROWSER
+								 ? (UI_listViewBusy(&browser_view) || BOS_glideMoving(&iv_pill) || BOS_glideMoving(&iv_scroll))
+								 : IvViewer_busy())) {
 			if (app_screen == SCREEN_BROWSER)
 				render_browser();
 			else
 				IvViewer_render(screen);
+			BOS_transFrame(screen);
 			GFX_flip(screen);
 			dirty = false;
 		} else {

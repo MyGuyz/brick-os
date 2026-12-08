@@ -579,7 +579,10 @@ static void run_list(void) {
 			// A long entry name's marquee band (LAYER_SCROLLTEXT) must not
 			// bleed over the detail screen.
 			GFX_clearLayers(LAYER_SCROLLTEXT);
-			if (run_detail(e)) {
+			BOS_pageMove(screen, BOS_TR_PUSH); // the detail page slides in (DESIGN 5.7)
+			int changed = run_detail(e);
+			BOS_pageMove(screen, BOS_TR_POP);
+			if (changed) {
 				// The entry just acted on may move from the not-installed
 				// group to Installed (or back) once rows are rebuilt below
 				// - re-locate it by id so the selection stays on the same

@@ -1,3 +1,4 @@
+#include "bos_ui.h"
 #include "ma_internal.h"
 #include "ma_emutime.h"
 #include "netplay.h"
@@ -851,6 +852,9 @@ int Menu_options(MenuList* list) {
 	OptionAchievements_updateDesc();
 
 	int defer_menu = false;
+	SDL_Rect opt_area = {BOS_px(24 + 380 + 14), BOS_px(BOS_BAR_H), screen->w - BOS_px(24 + 380 + 14),
+						 screen->h - 2 * BOS_px(BOS_BAR_H)};
+	BOS_pageMoveIn(screen, BOS_TR_PUSH, opt_depth ? &opt_area : NULL); // its page slides in (DESIGN 5.7)
 	if (opt_depth < 8) {
 		opt_stack[opt_depth] = list;
 		opt_sel[opt_depth] = &selected;
@@ -1140,6 +1144,7 @@ int Menu_options(MenuList* list) {
 	}
 
 	opt_depth--;
+	BOS_pageMoveIn(screen, BOS_TR_POP, opt_depth ? &opt_area : NULL); // and back out
 	if (root)
 		Options_closed();
 	return 0;

@@ -1,3 +1,4 @@
+#include "bos_ui.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -98,8 +99,10 @@ int main(int argc, char* argv[]) {
 			continue;
 		}
 
-		// Run the selected module
+		// Run the selected module: its page slides in (DESIGN 5.7); a ดูต่อ card goes straight to the video
 		ModuleExitReason reason = MODULE_EXIT_TO_MENU;
+		if (selection != MENU_PLAY_PATH)
+			BOS_pageMove(screen, BOS_TR_PUSH);
 
 		switch (selection) {
 		case MENU_LOCAL:
@@ -125,7 +128,8 @@ int main(int argc, char* argv[]) {
 
 		if (reason == MODULE_EXIT_QUIT) {
 			quit = true;
-		}
+		} else
+			BOS_pageMove(screen, BOS_TR_POP); // back to the home
 	}
 
 	IPTVModule_cleanup();

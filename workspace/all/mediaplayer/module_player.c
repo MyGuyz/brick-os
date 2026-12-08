@@ -1,3 +1,4 @@
+#include "bos_ui.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -233,6 +234,7 @@ ModuleExitReason PlayerModule_run(SDL_Surface* screen) {
 		// Render. The busy check keeps the dirty-flag loop redrawing while the
 		// selection pill glides or the marquee needs a main-surface render.
 		if (dirty || UI_listViewBusy(v)) {
+			BOS_pageDepth(screen, BOS_pathDepth(browser.current_path)); // a folder in or out slides (DESIGN 5.7)
 			render_video_browser(screen, show_setting, &browser);
 
 			GFX_flip(screen);
