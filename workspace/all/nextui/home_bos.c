@@ -72,9 +72,12 @@ static bool pending; // a picture or a game's info still loading: keep drawing
 static void vcStop(void); // video covers (vidcover.inc)
 static bool vcWants(void);
 
-static void tagOf(const char* path, char* out, size_t size) { // "Roms/Super Nintendo ES (SFC)/x.sfc" -> "SFC"
+// "Roms/Super Nintendo ES (SFC)/x.sfc" -> "SFC": the console folder's (...), also for a game in a folder of its own
+// ("Roms/Sony PlayStation (PS)/Game (USA)/Game (USA).cue" -> "PS", not "USA")
+static void tagOf(const char* path, char* out, size_t size) {
 	out[0] = '\0';
-	const char* slash = strrchr(path, '/');
+	const char* roms = strstr(path, "Roms/");
+	const char* slash = roms ? strchr(roms + 5, '/') : strrchr(path, '/');
 	if (!slash)
 		return;
 	const char* close = NULL;

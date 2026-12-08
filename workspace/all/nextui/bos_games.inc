@@ -193,6 +193,18 @@ static void folderScan(BgFolder* f) {
 	closedir(d);
 }
 
+// a game kept in its own folder (Game/Game.cue or .m3u) is one game, not a folder: its .cue as a ROM entry
+static Entry* folderGame(Entry* e) {
+	char gf[MAX_PATH];
+	if (e->type != ENTRY_DIR || !dirGameFile(e->path, gf))
+		return e;
+	Entry* g = Entry_newNamed(gf, ENTRY_ROM, e->name);
+	if (!g)
+		return e;
+	Entry_free(e);
+	return g;
+}
+
 static BgFolder* folderOf(Entry* e) {
 	for (int i = 0; e && e->type == ENTRY_DIR && i < bg_nfold; i++)
 		if (!strcmp(bg_fold[i].path, e->path))
@@ -224,6 +236,7 @@ static void bgLoadGames(void) {
 			base = base ? base + 1 : e->path;
 			bool junk = (e->type == ENTRY_DIR && !strncasecmp(base, "Imgs", 4)) || !strncasecmp(base, "miyoogamelist", 13);
 			BgFolder f;
+			e = folderGame(e);
 			if (!junk && e->type == ENTRY_DIR) { // a folder with no games isn't shown (§6.4c)
 				snprintf(f.path, sizeof(f.path), "%s", e->path);
 				folderScan(&f);

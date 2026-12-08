@@ -122,7 +122,7 @@ static Directory* rndDir(int i) {
 		Array* a = d->entries;
 		int w = 0;
 		for (int k = 0; k < a->count; k++) {
-			Entry* e = a->items[k];
+			Entry* e = a->items[k] = folderGame(a->items[k]);
 			const char* base = strrchr(e->path, '/');
 			base = base ? base + 1 : e->path;
 			if (e->type != ENTRY_ROM || !strncasecmp(base, "miyoogamelist", 13))
