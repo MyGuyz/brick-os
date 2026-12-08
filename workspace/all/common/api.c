@@ -948,7 +948,34 @@ void GFX_setScreen(SDL_Surface* s) {
 }
 static void hwIndicatorFree(void); // the indicator's baked sheet (below)
 static void pillCachesFree(void);  // the pill strips and atlases (below)
+// Quitting an app Home opened: its last real frame, half size, ARGB, for Home to shrink back into the app's tile
+// (BOS_TR_SHRINK, bos_motion.c). Not Home's own frame, not a game's (PLAT_lastFrame says). A few ms, into RAM (/tmp).
+static void lastFrameSave(void) {
+	if (!gfx.screen)
+		return;
+	int wh[2] = {gfx.screen->w / 2, gfx.screen->h / 2};
+	SDL_Surface* o = SDL_CreateRGBSurfaceWithFormat(0, wh[0], wh[1], 32, SDL_PIXELFORMAT_ARGB8888);
+	if (!o)
+		return;
+	FILE* f = PLAT_lastFrame(o) ? fopen(BOS_LASTFRAME_PATH ".part", "wb") : NULL;
+	if (f) {
+		bool ok = fwrite(wh, sizeof(int), 2, f) == 2;
+		for (int y = 0; ok && y < wh[1]; y++) {
+			uint32_t* row = (uint32_t*)((uint8_t*)o->pixels + y * o->pitch);
+			for (int x = 0; x < wh[0]; x++)
+				row[x] |= 0xFF000000u; // the glass has no see-through
+			ok = fwrite(row, 4, (size_t)wh[0], f) == (size_t)wh[0];
+		}
+		fclose(f);
+		if (ok)
+			rename(BOS_LASTFRAME_PATH ".part", BOS_LASTFRAME_PATH);
+		else
+			unlink(BOS_LASTFRAME_PATH ".part");
+	}
+	SDL_FreeSurface(o);
+}
 void GFX_quit(void) {
+	lastFrameSave();
 	GFX_finishStartupBoost();
 
 	if (font_reload_hook)

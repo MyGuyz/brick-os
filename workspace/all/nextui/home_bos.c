@@ -185,14 +185,18 @@ static HomeBosInput rndInput(bool* dirty);
 static bool rndAnimating(void);
 static int lorder[MAX_APPS], nlorder, lfocus, ltop;
 static void closeDone(void);
-// how focused each tile is (0..1), gliding 120 ms (§5.7): the app row (npins + ทั้งหมด) and แอปทั้งหมด
-static BosGlide row_k[MAX_APPS + 1], lib_k[MAX_APPS];
-// ปิด on a เล่นต่อ card (§5.7): it shrinks and fades (cl_t0), then the cards after it close the gap (gap_g, gap_from)
+// The focus plate (§5.7, reworked 2026-12-09): one white plate slides from tile to tile, 220 ms, and each tile takes
+// its focused look from how near the plate is. The app row: its place and how much it shows (off on เล่นต่อ);
+// แอปทั้งหมด: its place across and down. A plate that is not set yet starts on the focus.
+static BosGlide row_px, row_on, lib_px, lib_py;
+#define LIB_PLATE_RESET() (memset(&lib_px, 0, sizeof(lib_px)), memset(&lib_py, 0, sizeof(lib_py)))
+#define PLATE_MS 220
+// ปิด on a เล่นต่อ card (§5.7, reworked 2026-12-09): it sinks, shrinks and fades UNDER the others while the cards after
+// it (else the ones before) slide into its place, one movement, 300 ms; the caption fades out and the next one in
 static uint32_t cl_t0;
 static int cl_idx;
-static BosGlide gap_g;
-static int gap_from = -1;
-#define CLOSE_MS 180
+static BosGlide cap_a;
+#define CLOSE_MS 300
 // Home's focus across a launch (§5.7: closing an app shrinks back into its tile): "<row> <tile>"
 #define HOME_FOCUS_PATH "/tmp/bos_home_focus"
 static int launch_row, launch_tile;
@@ -694,27 +698,35 @@ static int carousel(SDL_Surface* s, int top) {
 		BOS_textMid(s, t, BOS_FS_TITLE, 600, BOS_C_TEXTOFF, 1, (s->w - BOS_textW(t, BOS_FS_TITLE, 600)) / 2, top + ch / 2);
 		return ch;
 	}
-	float gap = gap_from >= 0 ? BOS_glideTo(&gap_g, 0, 120, false) : 0;
-	if (gap_from >= 0 && !BOS_glideMoving(&gap_g))
-		gap_from = -1;
-	float cl = cl_t0 ? BOS_ease((float)(SDL_GetTicks() - cl_t0) / (float)BOS_motionMs(CLOSE_MS)) : 0;
+	float cl = cl_t0 ? BOS_easeOut3((float)(SDL_GetTicks() - cl_t0) / (float)BOS_motionMs(CLOSE_MS)) : 0;
+	bool after = cl_idx + 1 < ncards; // the cards after the closing one move in; else the ones before it
 	int order[8], no = carOrder(cpos, 0, ncards - 1, order, 8);
-	for (int k = 0; k < no; k++) { // the farthest first: the centred one over them all
-		int r;
-		float a, d = order[k] - cpos + (gap_from >= 0 && order[k] >= gap_from ? gap : 0);
-		SDL_Rect b = carBox(&CAR_HOME, s->w / 2 - (focused ? BOS_bumpPx() : 0), top, d, &r, &a);
-		if (cl_t0 && order[k] == cl_idx) { // closing: down to 60 % about its centre while it fades
-			float sc = 1 - 0.4f * cl;
-			int w = (int)(b.w * sc), h = (int)(b.h * sc);
-			b = (SDL_Rect){b.x + (b.w - w) / 2, b.y + (b.h - h) / 2, w, h};
-			r = (int)(r * sc);
-			car_alpha = 1 - cl;
+	for (int pass = 0; pass < 2; pass++) // the closing card first: the others slide in over it
+		for (int k = 0; k < no; k++) { // the farthest first: the centred one over them all
+			bool closing = cl_t0 && order[k] == cl_idx;
+			if ((pass == 0) != closing)
+				continue;
+			int r;
+			float a, d = order[k] - cpos;
+			if (cl_t0 && !closing && (after ? order[k] > cl_idx : order[k] < cl_idx))
+				d += after ? -cl : cl;
+			SDL_Rect b = carBox(&CAR_HOME, s->w / 2 - (focused ? BOS_bumpPx() : 0), top, d, &r, &a);
+			if (closing) { // sinks 40 px and down to 75 % about its centre, gone (see-through) by 80 % of the way
+				float sc = 1 - 0.25f * cl;
+				int w = (int)(b.w * sc), h = (int)(b.h * sc);
+				b = (SDL_Rect){b.x + (b.w - w) / 2, b.y + (b.h - h) / 2 + (int)(BOS_px(40) * cl), w, h};
+				r = (int)(r * sc);
+				car_alpha = cl < 0.8f ? 1 - cl / 0.8f : 0;
+				if (car_alpha <= 0) {
+					car_alpha = 1;
+					continue;
+				}
+			}
+			cover(s, &cards[order[k]], b, r, a, cw, ch);
+			car_alpha = 1;
+			if (focused && fabsf(d) < 0.001f && cstart == 0 && !cl_t0)
+				carRing(s, b, r); // last (DESIGN 1: draw order)
 		}
-		cover(s, &cards[order[k]], b, r, a, cw, ch);
-		car_alpha = 1;
-		if (focused && fabsf(d) < 0.001f && cstart == 0 && !cl_t0)
-			carRing(s, b, r); // last (DESIGN 1: draw order)
-	}
 	if (focused)
 		launch_rect = (SDL_Rect){(s->w - cw) / 2, top, cw, ch};
 	return ch;
@@ -763,21 +775,28 @@ static uint32_t mixRGB(uint32_t a, uint32_t b, float k) {
 }
 
 // one app tile (§6.1): 112 radius 26, icon 64, name 30 under it in a 128 box; focused: white, x1.12; others at 60 %.
-// k: how focused, 0..1 while the focus glides (§5.7): the tile grows and turns white as k goes to 1.
+// k: how focused, 0..1 (how near the focus plate is, §5.7): the tile grows and its icon turns dark as k goes to 1.
+// part: 1 the tile's own fill (unfocused: the plate goes over it), 2 its icon and name, 3 both with its own focus
+// colour (a tile picked up to move, which has no plate)
 static SDL_Rect appTile(SDL_Surface* s, int cx, int top, const char* icon, const char* label, uint32_t col, float k,
-						int label_box) {
+						int label_box, int part) {
 	bool focused = k >= 0.5f;
 	float k2 = 1 + (BOS_FOCUS_SCALE - 1) * k;
 	float a = BOS_DIM + (1 - BOS_DIM) * k;
 	int size = (int)(BOS_px(BOS_TILE) * k2 + 0.5f), r = (int)(BOS_px(BOS_TILE_RADIUS) * k2 + 0.5f);
 	int ic = (int)(BOS_px(BOS_ICON) * k2 + 0.5f), box = (int)(label_box * k2 + 0.5f);
 	int y = top + (BOS_px(BOS_TILE) - size) / 2; // grow about the tile's centre
-	BOS_rrect(s, cx - size / 2, y, size, size, r, mixRGB(over(BOS_theme()->surface, a), BOS_theme()->focus, k));
+	if (part & 1)
+		BOS_rrect(s, cx - size / 2, y, size, size, r,
+				  part == 3 ? mixRGB(over(BOS_theme()->surface, a), BOS_theme()->focus, k) : over(BOS_theme()->surface, a));
+	if (!(part & 2))
+		return (SDL_Rect){cx - size / 2, y, size, size};
 	// the icon's two colours cross-fade (each stays in the icon cache; a mixed colour would be a new picture a frame)
+	// (the dark one over the coloured one, each whole for half the way: never two faint ones as the plate passes)
 	if (k < 1)
-		BOS_icon(s, icon, BOS_iconColor(col), a * (1 - k), cx - ic / 2, y + (size - ic) / 2, ic);
+		BOS_icon(s, icon, BOS_iconColor(col), a * (k < 0.5f ? 1 : 2 * (1 - k)), cx - ic / 2, y + (size - ic) / 2, ic);
 	if (k > 0)
-		BOS_icon(s, icon, BOS_theme()->onfocus, a * k, cx - ic / 2, y + (size - ic) / 2, ic);
+		BOS_icon(s, icon, BOS_theme()->onfocus, a * (k > 0.5f ? 1 : 2 * k), cx - ic / 2, y + (size - ic) / 2, ic);
 	char t[96];
 	BOS_fit(label, BOS_FS_SMALL, focused ? 600 : 500, box, t, sizeof(t));
 	BOS_text(s, t, BOS_FS_SMALL, focused ? 600 : 500, BOS_C_TEXT, a, cx - BOS_textW(t, BOS_FS_SMALL, focused ? 600 : 500) / 2,
@@ -785,56 +804,65 @@ static SDL_Rect appTile(SDL_Surface* s, int cx, int top, const char* icon, const
 	return (SDL_Rect){cx - size / 2, y, size, size};
 }
 
-static float tileK(BosGlide* g, bool f, bool snap) {
-	return BOS_glideTo(g, f ? 1.0f : 0.0f, 120, snap);
+// how near the plate at (px, py) is to a tile at (cx, cy), one step (dx across, dy down) = none of it
+static float plateK(float px, float py, float cx, float cy, float dx, float dy) {
+	float kx = 1 - fabsf(px - cx) / dx, ky = dy > 0 ? 1 - fabsf(py - cy) / dy : 1;
+	return kx > 0 && ky > 0 ? kx * ky : 0;
 }
 
-static bool tilesGliding(const BosGlide* g, int n) {
-	for (int i = 0; i < n; i++)
-		if (BOS_glideMoving(&g[i]))
-			return true;
-	return false;
+// the plate: white, the focused tile's size (on: how much of it shows), centred on (px, cy)
+static void plate(SDL_Surface* s, float px, int cy, float on) {
+	if (on <= 0.001f)
+		return;
+	float k2 = 1 + (BOS_FOCUS_SCALE - 1) * on;
+	int size = (int)(BOS_px(BOS_TILE) * k2 + 0.5f), r = (int)(BOS_px(BOS_TILE_RADIUS) * k2 + 0.5f);
+	BOS_rrect(s, (int)(px + 0.5f) - size / 2, cy - size / 2, size, size, r,
+			  mixRGB(over(BOS_theme()->surface, BOS_DIM), BOS_theme()->focus, on));
 }
 
 static void appRow(SDL_Surface* s, int top) {
-	int n = npins + (moving ? 0 : 1), cell = BOS_px(BOS_TILE + 16), gap = BOS_px(12);
-	static int was_pins = -1;
-	if (was_pins != npins) { // pinned or unpinned: every tile starts where it is
-		was_pins = npins;
-		memset(row_k, 0, sizeof(row_k));
-	}
+	int n = npins + (moving ? 0 : 1), cell = BOS_px(BOS_TILE + 16), gap = BOS_px(12), pitch = cell + gap;
 	int total = n * cell + (n - 1) * gap, x0 = (s->w - total) / 2;
 	int avail = s->w - 2 * BOS_px(BOS_PAGE_PAD);
 	if (total > avail) { // more pins than fit: scroll so the focused tile stays on screen
-		int fx = afocus * (cell + gap) + cell / 2;
+		int fx = afocus * pitch + cell / 2;
 		x0 = s->w / 2 - fx;
 		int minx = s->w - BOS_px(BOS_PAGE_PAD) - total, maxx = BOS_px(BOS_PAGE_PAD);
 		x0 = x0 < minx ? minx : x0 > maxx ? maxx : x0;
 	}
-	for (int i = 0; i < n; i++) {
-		int cx = x0 + i * (cell + gap) + cell / 2;
-		bool f = row == 1 && afocus == i;
-		if (f && !moving)
-			cx += BOS_bumpPx(); // a held direction at the row's end: the tile knocks against it
-		int box = BOS_px(BOS_TILE + 16 + 10); // the cell plus most of the gap
-		if (i < npins) {
-			const App* a = &apps[pins[i]];
-			float k = tileK(&row_k[i], f, moving);
-			if (moving && f) { // picked up: lifted 12 px, < > beside it, nothing else moves (§6.1 จัดเรียง)
-				SDL_Rect t = appTile(s, cx, top - BOS_px(12), a->icon, I18N_text(a->name), a->color, 1, box);
-				int ar = BOS_px(40), ay = t.y + t.h / 2 - ar / 2;
-				BOS_icon(s, "chevl", BOS_C_TEXT, 1, t.x - ar + BOS_px(4), ay, ar);
-				BOS_icon(s, "chev", BOS_C_TEXT, 1, t.x + t.w - BOS_px(4), ay, ar);
+	// the plate: on the row, it slides to the focus; off it (เล่นต่อ, or a tile picked up) it fades where it is
+	bool here = row == 1 && !moving;
+	int bump = here ? BOS_bumpPx() : 0; // a held direction at the row's end: the tile knocks against it
+	float on = BOS_glideSoft(&row_on, here ? 1.0f : 0.0f, 180, false);
+	float px = BOS_glideSoft(&row_px, (float)(x0 + afocus * pitch + cell / 2), PLATE_MS, on <= 0.001f) + bump;
+	int box = BOS_px(BOS_TILE + 16 + 10); // the cell plus most of the gap
+	for (int part = 1; part <= 2; part++) { // the tiles' fills, the plate over them, then the icons and names
+		if (part == 2)
+			plate(s, px, top + BOS_px(BOS_TILE) / 2, on);
+		for (int i = 0; i < n; i++) {
+			bool f = afocus == i && row == 1;
+			int cx = x0 + i * pitch + cell / 2 + (f ? bump : 0);
+			float k = on * plateK(px, 0, (float)cx, 0, (float)pitch, 0);
+			if (i < npins) {
+				const App* a = &apps[pins[i]];
+				if (moving && f) { // picked up: lifted 12 px, < > beside it, nothing else moves (§6.1 จัดเรียง)
+					if (part == 1)
+						continue;
+					SDL_Rect t = appTile(s, cx, top - BOS_px(12), a->icon, I18N_text(a->name), a->color, 1, box, 3);
+					int ar = BOS_px(40), ay = t.y + t.h / 2 - ar / 2;
+					BOS_icon(s, "chevl", BOS_C_TEXT, 1, t.x - ar + BOS_px(4), ay, ar);
+					BOS_icon(s, "chev", BOS_C_TEXT, 1, t.x + t.w - BOS_px(4), ay, ar);
+				} else {
+					SDL_Rect t = appTile(s, cx, top, a->icon, I18N_text(a->name), a->color, k, box, part);
+					if (f && part == 2)
+						launch_rect = appTile(s, cx, top, NULL, NULL, 0, 1, box, 0);
+					(void)t;
+				}
 			} else {
-				SDL_Rect t = appTile(s, cx, top, a->icon, I18N_text(a->name), a->color, k, box);
-				if (f)
-					launch_rect = t;
+				appTile(s, cx, top, "grid", I18N_text("All"), BOS_C_TEXT, k, box, part);
+				if (f && part == 2)
+					launch_rect = appTile(s, cx, top, NULL, NULL, 0, 1, box, 0);
 			}
-		} else
-		{
-			SDL_Rect t = appTile(s, cx, top, "grid", I18N_text("All"), BOS_C_TEXT, tileK(&row_k[i], f, moving), box);
-			if (f)
-				launch_rect = t;
 		}
 	}
 }
@@ -857,14 +885,26 @@ static void libraryRender(SDL_Surface* s) {
 	if (frow >= ltop + vis)
 		ltop = frow - vis + 1;
 	SDL_SetClipRect(s, &(SDL_Rect){0, y, s->w, avail});
+	// the plate slides across and down to the focus (a scroll moves the target with the rows)
+	int fcx = pad + cell / 2 + (lfocus % cols) * pitch, fcy = y + BOS_px(10) + (lfocus / cols - ltop) * rowh + BOS_px(BOS_TILE) / 2;
+	float lpx = BOS_glideSoft(&lib_px, (float)fcx, PLATE_MS, false), lpy = BOS_glideSoft(&lib_py, (float)fcy, PLATE_MS, false);
+	for (int i = 0; i < nlorder; i++) {
+		int r = i / cols - ltop;
+		if (r < 0 || r > vis)
+			continue;
+		int cx = pad + cell / 2 + (i % cols) * pitch, top = y + BOS_px(10) + r * rowh;
+		appTile(s, cx, top, NULL, NULL, 0, plateK(lpx, lpy, (float)cx, (float)(top + BOS_px(BOS_TILE) / 2), (float)pitch, (float)rowh),
+				cell, 1);
+	}
+	plate(s, lpx, (int)(lpy + 0.5f), 1);
 	for (int i = 0; i < nlorder; i++) {
 		int r = i / cols - ltop;
 		if (r < 0 || r > vis)
 			continue;
 		const App* a = &apps[lorder[i]];
-		bool f = i == lfocus;
 		int cx = pad + cell / 2 + (i % cols) * pitch, top = y + BOS_px(10) + r * rowh;
-		SDL_Rect t = appTile(s, cx, top, a->icon, I18N_text(a->name), a->color, tileK(&lib_k[i], f, false), cell);
+		SDL_Rect t = appTile(s, cx, top, a->icon, I18N_text(a->name), a->color,
+							 plateK(lpx, lpy, (float)cx, (float)(top + BOS_px(BOS_TILE) / 2), (float)pitch, (float)rowh), cell, 2);
 		if (pinIndex(lorder[i]) >= 0) { // pinned: a 14 px primary dot, 10 in from the top-right corner
 			int d = BOS_px(14);
 			BOS_rrect(s, t.x + t.w - BOS_px(10) - d, t.y + BOS_px(10), d, d, d / 2, BOS_theme()->primary);
@@ -914,12 +954,12 @@ void HomeBos_render(SDL_Surface* s) {
 	uint32_t key = BOS_keyMix(BOS_keyMix(BOS_keyMix(BOS_keyMix(11, row), afocus), npins), ncards > 0);
 	// two kinds of partial frame: เล่นต่อ moving (the rows above the app row), or only the app row's tiles gliding
 	// (§5.7: the rows from the app row down to the hint bar), on the app row or just after Up left it
-	bool gliding = tilesGliding(row_k, npins + 1), part, top_part = row == 0 && !gliding;
+	bool gliding = BOS_glideMoving(&row_px) || BOS_glideMoving(&row_on), part, top_part = row == 0 && !gliding;
 	if (top_part)
 		part = BOS_partialBegin(s, key, !moving, 0, band_h);
 	else {
 		uint32_t k1 = BOS_keyMix(BOS_keyMix(BOS_keyMix(BOS_keyMix(BOS_keyMix(13, npins), afocus < npins), ncards), cfocus), row);
-		part = BOS_partialBegin(s, k1, !moving && cstart == 0 && !cl_t0 && gap_from < 0 && !toneMoving(), band_h,
+		part = BOS_partialBegin(s, k1, !moving && cstart == 0 && !cl_t0 && !toneMoving(), band_h,
 								s->h - BOS_px(BOS_BAR_H) - band_h);
 	}
 	SDL_FillRect(s, NULL, BOS_map(s, BOS_theme()->bg));
@@ -930,7 +970,10 @@ void HomeBos_render(SDL_Surface* s) {
 	y += sectionLabel(s, y, I18N_text("Continue"));
 	y += carousel(s, y);
 	BOS_benchLap("carousel");
+	float keep_dim = gdim; // the caption fades out with a closing card and the next one in (§5.7)
+	gdim *= cl_t0 ? 1 - BOS_easeOut3((float)(SDL_GetTicks() - cl_t0) / (float)BOS_motionMs(CLOSE_MS / 2)) : BOS_glideSoft(&cap_a, 1, 160, false);
 	y += caption(s, y);
+	gdim = keep_dim;
 	BOS_benchLap("caption");
 	band_h = y;
 	if (part && top_part) {
@@ -974,16 +1017,12 @@ static void closeDone(void) {
 		return;
 	Recents_removeAt(cards[cl_idx].recent);
 	build();
-	if (cl_idx < ncards) { // the next card takes its place: the cards from it on start one step to the right
-		gap_from = cl_idx;
-		BOS_glideTo(&gap_g, 1, 120, true);
-		cpos = (float)cfocus;
-		cstart = 0;
-	} else if (ncards > 0) { // it was the last: the one before it glides to the centre (the spring)
-		cpos = (float)cl_idx;
-		cvel = 0, clast = 0;
-		cstart = 1;
-	}
+	// the cards already slid into its place while it went: they are where they belong
+	cpos = (float)cfocus;
+	cvel = 0, clast = 0;
+	cstart = 0;
+	BOS_glideSoft(&cap_a, 0, 160, true); // the new caption fades in
+	BOS_glideSoft(&cap_a, 1, 160, false);
 }
 
 static void saveFocus(void) {
@@ -1083,7 +1122,7 @@ static HomeBosInput libraryInput(bool* dirty) {
 			pins[npins++] = app;
 		savePins();
 		buildLibrary();
-		memset(lib_k, 0, sizeof(lib_k));
+		LIB_PLATE_RESET();
 		for (int i = 0; i < nlorder; i++) // stay on the same app
 			if (lorder[i] == app)
 				f = i;
@@ -1131,7 +1170,7 @@ HomeBosInput HomeBos_handleInput(unsigned long now, bool* dirty, bool tap_menu) 
 	}
 	if (pick_kind == PICK_APP && !lib) {
 		buildLibrary();
-		memset(lib_k, 0, sizeof(lib_k));
+		LIB_PLATE_RESET();
 		lib = true;
 	}
 	if (lib)
@@ -1205,7 +1244,7 @@ HomeBosInput HomeBos_handleInput(unsigned long now, bool* dirty, bool tap_menu) 
 				openApp(pins[afocus], dirty);
 			else {
 				buildLibrary();
-				memset(lib_k, 0, sizeof(lib_k));
+				LIB_PLATE_RESET();
 				lib = true;
 				lfocus = ltop = 0;
 			}
@@ -1346,10 +1385,10 @@ bool BosSwitcher_animating(void) {
 }
 
 #include "vidcover.inc"
-// X on a game (§5.7): a gold star (filled) pops out over its cover (past its size and back) with 8 small stars flying out and
-// fading, then fades away, 0.55 s; taken out: a grey star shrinks and fades, 0.3 s. Blocking. GPU sprites over the
-// page, which is not drawn again: the CPU only makes the star once.
-// a filled five-point star in rgb on clear, S x S, smooth edged (3 x 3 samples a pixel): made once a press
+// X on a game (§5.7, reworked 2026-12-09): the sound at once (BOS_SFX_FAV / UNFAV). Put in: a gold glow swells and
+// fades behind a gold star that pops past its size and settles, 8 small stars fly out, then all of it fades, 0.9 s.
+// Taken out: the gold star is there, turns grey, sinks and shrinks away, 0.6 s. Blocking. GPU sprites over the page,
+// which is not drawn again; the pictures are made once (the star from its edge distance, no stall on the press).
 static SDL_Surface* filledStar(int S, uint32_t rgb) {
 	SDL_Surface* o = SDL_CreateRGBSurfaceWithFormat(0, S, S, 32, SDL_PIXELFORMAT_ARGB8888);
 	if (!o)
@@ -1362,62 +1401,108 @@ static SDL_Surface* filledStar(int S, uint32_t rgb) {
 	for (int y = 0; y < S; y++) {
 		uint32_t* row = (uint32_t*)((uint8_t*)o->pixels + y * o->pitch);
 		for (int x = 0; x < S; x++) {
-			int in = 0;
-			for (int sy = 0; sy < 3; sy++)
-				for (int sx = 0; sx < 3; sx++) {
-					float qx = x + (sx + 0.5f) / 3, qy = y + (sy + 0.5f) / 3;
-					bool inside = false;
-					for (int i = 0, j = 9; i < 10; j = i++)
-						if ((py[i] > qy) != (py[j] > qy) && qx < (px[j] - px[i]) * (qy - py[i]) / (py[j] - py[i]) + px[i])
-							inside = !inside;
-					in += inside;
-				}
-			row[x] = in ? ((uint32_t)(in * 255 / 9) << 24) | (rgb & 0xFFFFFF) : 0;
+			float qx = x + 0.5f, qy = y + 0.5f, dmin = 1e9f;
+			bool inside = false;
+			for (int i = 0, j = 9; i < 10; j = i++) {
+				if ((py[i] > qy) != (py[j] > qy) && qx < (px[j] - px[i]) * (qy - py[i]) / (py[j] - py[i]) + px[i])
+					inside = !inside;
+				float ex = px[i] - px[j], ey = py[i] - py[j], wx = qx - px[j], wy = qy - py[j];
+				float t = (wx * ex + wy * ey) / (ex * ex + ey * ey);
+				t = t < 0 ? 0 : t > 1 ? 1 : t;
+				float dx = wx - t * ex, dy = wy - t * ey, d = dx * dx + dy * dy;
+				if (d < dmin)
+					dmin = d;
+			}
+			float dd = sqrtf(dmin), cov = inside ? 0.5f + dd : 0.5f - dd;
+			cov = cov < 0 ? 0 : cov > 1 ? 1 : cov;
+			row[x] = cov > 0 ? ((uint32_t)(cov * 255) << 24) | (rgb & 0xFFFFFF) : 0;
 		}
 	}
 	return o;
 }
 
+// a soft round glow in rgb, S x S: strongest in the middle, nothing at the edge
+static SDL_Surface* glowDisc(int S, uint32_t rgb) {
+	SDL_Surface* o = SDL_CreateRGBSurfaceWithFormat(0, S, S, 32, SDL_PIXELFORMAT_ARGB8888);
+	if (!o)
+		return NULL;
+	float c = S / 2.0f;
+	for (int y = 0; y < S; y++) {
+		uint32_t* row = (uint32_t*)((uint8_t*)o->pixels + y * o->pitch);
+		for (int x = 0; x < S; x++) {
+			float d = sqrtf((x + 0.5f - c) * (x + 0.5f - c) + (y + 0.5f - c) * (y + 0.5f - c)) / c, k = d < 1 ? 1 - d : 0;
+			row[x] = ((uint32_t)(k * k * 255) << 24) | (rgb & 0xFFFFFF);
+		}
+	}
+	return o;
+}
+
+static void starSprite(SDL_Texture* t, int cx, int cy, int w, float a) {
+	if (t && w > 0 && a > 0.004f)
+		PLAT_spriteAdd(t, NULL, &(SDL_Rect){cx - w / 2, cy - w / 2, w, w}, (Uint8)(255 * (a > 1 ? 1 : a)), NULL);
+}
+
 static void starPop(SDL_Rect at, bool added) {
-	int ms = BOS_motionMs(added ? 550 : 300);
+	BOS_sfx(added ? BOS_SFX_FAV : BOS_SFX_UNFAV); // with the star, not after it
+	int ms = BOS_motionMs(added ? 900 : 600);
 	SDL_Surface* scr = GFX_getScreen();
 	if (ms <= 0 || !scr)
 		return;
-	int S = BOS_px(150);
-	SDL_Surface* star = filledStar(S, added ? BOS_C_WARN : 0xB4B4BA);
-	if (!star)
+	int S = BOS_px(190);
+	static SDL_Surface *gold, *grey, *glow;
+	static int made;
+	if (made != S) {
+		SDL_Surface* old[3] = {gold, grey, glow};
+		for (int i = 0; i < 3; i++)
+			if (old[i]) {
+				PLAT_freeSurfaceTexture(old[i]);
+				SDL_FreeSurface(old[i]);
+			}
+		gold = filledStar(S, BOS_C_WARN), grey = filledStar(S, 0xB4B4BA), glow = glowDisc(S, BOS_C_WARN);
+		made = S;
+	}
+	SDL_Texture *tg = gold ? PLAT_textureForSurface(gold) : NULL, *tq = grey ? PLAT_textureForSurface(grey) : NULL,
+				*tw = glow ? PLAT_textureForSurface(glow) : NULL;
+	if (!tg)
 		return;
-	SDL_Texture* tex = PLAT_textureForSurface(star);
 	int cx = at.w > 0 ? at.x + at.w / 2 : scr->w / 2, cy = at.h > 0 ? at.y + at.h / 2 : scr->h / 2;
 	uint32_t t0 = SDL_GetTicks();
-	for (; tex;) {
+	for (;;) {
 		float t = (float)(SDL_GetTicks() - t0) / (float)ms;
 		if (t > 1)
 			t = 1;
-		PLAT_spriteRemove(tex);
+		PLAT_spriteRemove(tg);
+		PLAT_spriteRemove(tq);
+		PLAT_spriteRemove(tw);
+		float out = t < 0.7f ? 0 : (t - 0.7f) / 0.3f;
+		out = out * out * (3 - 2 * out); // the end: everything fades together, smoothly
 		if (added) {
-			float p = BOS_ease(t / 0.8f); // the sparks: out from under the star, smaller and fainter as they go
-			if (t > 0.08f && p < 1)
+			float g = t / 0.65f > 1 ? 1 : t / 0.65f;
+			starSprite(tw, cx, cy, (int)(S * (0.6f + 1.4f * BOS_easeOut3(g))), 0.85f * (1 - g));
+			float p = BOS_easeOut3((t - 0.1f) / 0.7f); // the sparks: out from under the star, smaller as they go
+			if (t > 0.1f && p < 1)
 				for (int i = 0; i < 8; i++) {
-					float ang = i * (float)M_PI / 4 + 0.39f, rad = S * (0.3f + 0.65f * p);
-					int ss = (int)(S * 0.24f * (1 - 0.5f * p));
-					SDL_Rect d = {cx + (int)(cosf(ang) * rad) - ss / 2, cy + (int)(sinf(ang) * rad) - ss / 2, ss, ss};
-					PLAT_spriteAdd(tex, NULL, &d, (Uint8)(255 * (1 - p)), NULL);
+					float ang = i * (float)M_PI / 4 + 0.39f, rad = S * (0.3f + 0.8f * p);
+					starSprite(tg, cx + (int)(cosf(ang) * rad), cy + (int)(sinf(ang) * rad), (int)(S * 0.22f * (1 - 0.55f * p)),
+							   (1 - p) * (t < 0.18f ? (t - 0.1f) / 0.08f : 1));
 				}
-			float sc = BOS_easeBack(t / 0.45f, 1.7f), a = t < 0.7f ? 1 : 1 - (t - 0.7f) / 0.3f;
-			int w = (int)(S * sc);
-			if (w > 0)
-				PLAT_spriteAdd(tex, NULL, &(SDL_Rect){cx - w / 2, cy - w / 2, w, w}, (Uint8)(255 * a), NULL);
+			float sc = BOS_easeBack(t / 0.4f, 1.4f) * (1 - 0.1f * out);
+			starSprite(tg, cx, cy, (int)(S * sc), (t < 0.1f ? t / 0.1f : 1) * (1 - out));
 		} else {
-			int w = (int)(S * (1 - 0.4f * BOS_ease(t)));
-			PLAT_spriteAdd(tex, NULL, &(SDL_Rect){cx - w / 2, cy - w / 2, w, w}, (Uint8)(255 * (1 - t)), NULL);
+			float a = t < 0.08f ? t / 0.08f : 1, grey_k = t < 0.1f ? 0 : t > 0.4f ? 1 : (t - 0.1f) / 0.3f;
+			float d = t < 0.25f ? 0 : BOS_easeOut3((t - 0.25f) / 0.75f), f = t < 0.35f ? 1 : 1 - (t - 0.35f) / 0.65f;
+			f = f * f * (3 - 2 * f);
+			int w = (int)(S * (1 - 0.45f * d)), y = cy + (int)(BOS_px(60) * d);
+			starSprite(tg, cx, y, w, a * (1 - grey_k) * f);
+			starSprite(tq, cx, y, w, a * grey_k * f);
 		}
 		PLAT_GPU_Flip();
 		if (t >= 1)
 			break;
 	}
-	PLAT_freeSurfaceTexture(star); // off the sprite list too
-	SDL_FreeSurface(star);
+	PLAT_spriteRemove(tg);
+	PLAT_spriteRemove(tq);
+	PLAT_spriteRemove(tw);
 }
 
 #include "bos_games.inc"

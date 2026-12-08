@@ -963,6 +963,11 @@ void PLAT_pageZoom(const SDL_Rect* src, const SDL_Rect* dst, float light);
 // With a pageShow, for that flip: the screen's area also moved down by dy (a page rising from the bottom), and a
 // black panel at r, at alpha a, over it all (an app shrinking back into its tile).
 void PLAT_pageShiftY(int dy);
+void PLAT_pageShiftFromY(int dy); // the old page's place, down (BOS_TR_DOWN)
+void PLAT_pageCoverTex(SDL_Texture* t, const SDL_Rect* r, float a); // a picture over the page (BOS_TR_SHRINK)
+// an app Home opened leaves its last frame here as it quits (GFX_quit), for Home's shrink back into its tile
+#define BOS_LASTFRAME_PATH "/tmp/bos_lastframe"
+bool PLAT_lastFrame(SDL_Surface* out); // the last real frame on the glass, into out (ARGB8888, any size); false: none
 void PLAT_pageCover(const SDL_Rect* r, float a);
 void PLAT_setShaders(int nr);
 void PLAT_resetShaders();

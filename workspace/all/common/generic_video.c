@@ -1449,7 +1449,9 @@ void PLAT_quitVideo(void) {
 	SDL_QuitSubSystem(SDL_INIT_VIDEO);
 }
 
+static void lastKeep(SDL_Surface* screen); // below: the page moves
 void PLAT_clearVideo(SDL_Surface* screen) {
+	lastKeep(screen);
 	SDL_FillRect(screen, NULL, SDL_transparentBlack);
 }
 void PLAT_clearAll(void) {
@@ -2180,8 +2182,9 @@ static int page_tw, page_th;
 static struct {
 	bool on, black, from_top, zoom, cover;
 	SDL_Rect area, zsrc, zdst, crect;
-	int from_dx, to_dx, to_dy;
+	int from_dx, from_dy, to_dx, to_dy;
 	float from_light, to_light, to_alpha, zlight, calpha;
+	SDL_Texture* ctex;
 } page_q;
 
 bool PLAT_pageGrab(const SDL_Rect* area) {
@@ -2216,11 +2219,90 @@ bool PLAT_pageGrab(const SDL_Rect* area) {
 	return !bad;
 }
 
+// ---- the frame an app Home opened was showing as it quit (api.c lastFrameSave, Home's BOS_TR_SHRINK) ----
+// Apps clear the screen to black before they quit, so every clear first has the GPU copy what is on the glass (its
+// texture and its sprites) into a half-size texture: no CPU work, and only in an app Home opened.
+static SDL_Texture *last_kept, *last_now;
+static int last_want = -1; // -1 not asked yet
+
+static bool lastWanted(void) {
+	if (last_want < 0) {
+		extern char* program_invocation_short_name;
+		const char* me = program_invocation_short_name;
+		last_want = me && !strstr(me, "nextui") && !strstr(me, "minarch") && access("/tmp/bos_home_focus", F_OK) == 0;
+	}
+	return last_want == 1;
+}
+
+static bool lastGrab(SDL_Texture** t) {
+	if (!vid.renderer || !vid.stream_layer1 || !vid.screen)
+		return false;
+	int w = vid.screen->w / 2, h = vid.screen->h / 2;
+	if (!*t && !(*t = SDL_CreateTexture(vid.renderer, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_TARGET, w, h)))
+		return false;
+	SDL_BlendMode was = SDL_BLENDMODE_BLEND;
+	SDL_GetTextureBlendMode(vid.stream_layer1, &was);
+	SDL_SetTextureBlendMode(vid.stream_layer1, SDL_BLENDMODE_NONE);
+	SDL_SetTextureColorMod(vid.stream_layer1, 255, 255, 255);
+	SDL_SetTextureAlphaMod(vid.stream_layer1, 255);
+	bool ok = SDL_SetRenderTarget(vid.renderer, *t) == 0;
+	if (ok) {
+		SDL_RenderSetScale(vid.renderer, 0.5f, 0.5f);
+		ok = SDL_RenderCopy(vid.renderer, vid.stream_layer1, NULL, &(SDL_Rect){0, 0, vid.screen->w, vid.screen->h}) == 0;
+		if (ok)
+			drawSpriteList(sprites, sprite_count, false); // the page's GPU pictures are part of it
+		SDL_RenderSetScale(vid.renderer, 1, 1);
+	}
+	SDL_SetRenderTarget(vid.renderer, NULL);
+	SDL_SetTextureBlendMode(vid.stream_layer1, was);
+	return ok;
+}
+
+static void lastKeep(SDL_Surface* screen) {
+	if (screen == vid.screen && lastWanted())
+		lastGrab(&last_kept);
+}
+
+static bool lastRead(SDL_Texture* t, SDL_Surface* out) {
+	int w = vid.screen->w / 2, h = vid.screen->h / 2;
+	SDL_Surface* tmp = out->w == w && out->h == h ? out : SDL_CreateRGBSurfaceWithFormat(0, w, h, 32, SDL_PIXELFORMAT_ARGB8888);
+	if (!tmp)
+		return false;
+	bool ok = SDL_SetRenderTarget(vid.renderer, t) == 0 &&
+			  SDL_RenderReadPixels(vid.renderer, NULL, SDL_PIXELFORMAT_ARGB8888, tmp->pixels, tmp->pitch) == 0;
+	SDL_SetRenderTarget(vid.renderer, NULL);
+	if (tmp != out) {
+		if (ok)
+			SDL_BlitScaled(tmp, NULL, out, NULL);
+		SDL_FreeSurface(tmp);
+	}
+	return ok;
+}
+
+static bool lastBlack(SDL_Surface* o) { // nothing but black (the app's last clear): not worth showing
+	for (int y = 0; y < o->h; y += 8) {
+		const uint32_t* row = (const uint32_t*)((const uint8_t*)o->pixels + y * o->pitch);
+		for (int x = 0; x < o->w; x += 8)
+			if ((row[x] & 0xF0F0F0) != 0)
+				return false;
+	}
+	return true;
+}
+
+bool PLAT_lastFrame(SDL_Surface* out) {
+	if (!out || !vid.screen || !lastWanted())
+		return false;
+	// the glass now, unless the app's last frame was its black clear: then the frame before that clear
+	if (lastGrab(&last_now) && lastRead(last_now, out) && !lastBlack(out))
+		return true;
+	return last_kept && lastRead(last_kept, out) && !lastBlack(out);
+}
+
 void PLAT_pageShow(const SDL_Rect* area, bool black, bool from_top, int from_dx, float from_light, int to_dx,
 				   float to_light, float to_alpha) {
 	if (!area)
 		return;
-	page_q.on = true, page_q.zoom = false, page_q.cover = false, page_q.to_dy = 0;
+	page_q.on = true, page_q.zoom = false, page_q.cover = false, page_q.to_dy = 0, page_q.from_dy = 0, page_q.ctex = NULL;
 	page_q.area = *area, page_q.black = black, page_q.from_top = from_top;
 	page_q.from_dx = from_dx, page_q.from_light = from_light;
 	page_q.to_dx = to_dx, page_q.to_light = to_light, page_q.to_alpha = to_alpha;
@@ -2235,6 +2317,16 @@ void PLAT_pageZoom(const SDL_Rect* src, const SDL_Rect* dst, float light) {
 void PLAT_pageShiftY(int dy) {
 	if (page_q.on)
 		page_q.to_dy = dy;
+}
+
+void PLAT_pageShiftFromY(int dy) {
+	if (page_q.on)
+		page_q.from_dy = dy;
+}
+
+void PLAT_pageCoverTex(SDL_Texture* t, const SDL_Rect* r, float a) {
+	PLAT_pageCover(r, a);
+	page_q.ctex = t;
 }
 
 void PLAT_pageCover(const SDL_Rect* r, float a) {
@@ -2275,7 +2367,7 @@ static bool drawPageMove(void) {
 			} else if (page_tex && page_q.from_light >= 0) {
 				Uint8 c = lightByte(page_q.from_light);
 				SDL_SetTextureColorMod(page_tex, c, c, c);
-				SDL_Rect dst = PAGE_SC(page_q.area, page_q.from_dx);
+				SDL_Rect dst = PAGE_SCY(page_q.area, page_q.from_dx, page_q.from_dy);
 				SDL_RenderCopy(vid.renderer, page_tex, NULL, &dst);
 			}
 		} else if (page_q.to_alpha > 0) {
@@ -2307,10 +2399,17 @@ static bool drawPageMove(void) {
 	}
 	if (page_q.cover && page_q.calpha > 0) {
 		SDL_Rect r = PAGE_SC(page_q.crect, 0);
+		if (page_q.ctex) {
+			SDL_SetTextureBlendMode(page_q.ctex, SDL_BLENDMODE_BLEND);
+			SDL_SetTextureColorMod(page_q.ctex, 255, 255, 255);
+			SDL_SetTextureAlphaMod(page_q.ctex, lightByte(page_q.calpha));
+			SDL_RenderCopy(vid.renderer, page_q.ctex, NULL, &r);
+		} else {
 		SDL_SetRenderDrawBlendMode(vid.renderer, SDL_BLENDMODE_BLEND);
 		SDL_SetRenderDrawColor(vid.renderer, 0, 0, 0, lightByte(page_q.calpha));
 		SDL_RenderFillRect(vid.renderer, &r);
 		SDL_SetRenderDrawBlendMode(vid.renderer, SDL_BLENDMODE_NONE);
+		}
 	}
 #undef PAGE_SCY
 #undef PAGE_SC

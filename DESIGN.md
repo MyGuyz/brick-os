@@ -241,25 +241,40 @@ Nothing on screen is smaller than 22.
     (Files and the image viewer used to draw every frame while it was up).
   - Not yet: YouTube (its own code), and the list-end bump in the apps that lack it.
 - **Press animations (suggested 2026-12-06 with สุ่มเกม v3; the user: "ทำทั้งหมดเลย" 2026-12-09):**
+  - **Reworked 2026-12-09 after the user tried them** ("ไวมากและไม่สมูท", "ไม่เห็นผล", the keyboard "กดกลับไม่เลื่อนลง",
+    the star "ไม่ชัดเจน", the card close "ดูแปลกๆ"; wanted: smooth, one movement, no seams). The slides the eye
+    follows use out-cubic (`BOS_easeOut3`, `BOS_glideSoft`): out-quart moved a quarter of the way in the first frame.
   1. Opening an app grows it out of its icon (`BOS_launchOut`, built). **Closing it shrinks back into the icon:**
-     Home comes back on the tile (or cover) it was opened from; a black panel the size of the screen shrinks onto
-     that tile and melts into it, 260 ms, moved by the GPU over Home. Home keeps which row and tile were focused
-     across the launch (`/tmp/bos_home_focus`). ภาพเคลื่อนไหว น้อย: the fade from black.
-  2. **Focus between icons glides:** the tile being left shrinks back from 1.12 and fades to 60 % while the new one
-     grows and turns white, together, 120 ms (Home's app row and แอปทั้งหมด). Only the app row is drawn meanwhile.
+     Home comes back on the tile (or cover) it was opened from, and **the app's last frame** shrinks from the whole
+     screen onto that tile, 420 ms, while Home brightens from 35 % under it; the last 40 % of the time it melts into
+     the tile (smoothstep). The frame: every screen clear in an app Home opened has the GPU copy what is on the glass
+     into a half-size texture (apps clear to black before they quit); `GFX_quit` writes the last real one to
+     `/tmp/bos_lastframe` (512×384 ARGB, ~0.8 MB in RAM), Home reads it once and deletes it. No frame (a crash):
+     a black panel. Home keeps which row and tile were focused across the launch (`/tmp/bos_home_focus`).
+     ภาพเคลื่อนไหว น้อย: the fade from black.
+  2. **The focus plate slides:** one white plate moves from tile to tile, 220 ms (Home's app row, across; แอปทั้งหมด,
+     across and down). Each tile takes its focused look from how near the plate is (size 1 → 1.12, the icon dark
+     over its colour, the name bold): drawn as every tile's own fill, then the plate, then the icons and names.
+     Off the app row (เล่นต่อ, or a tile picked up to move) the plate fades where it is, 180 ms. Only the app row is
+     drawn meanwhile.
   3. **Sheets and the keyboard rise with a small bounce:** the sheet overshoots its place by about 3 % of its height
      and settles (220 ms, the dim as before); the keyboard page rises from the bottom over the page, which dims to
-     40 %, 240 ms, overshooting about 2 %.
+     40 %, 240 ms, overshooting about 2 %. **Closing the keyboard** (B on an empty field, SELECT, START / ค้นหา) it
+     goes down off the screen, 260 ms, while the page under it comes back up from 40 % (`BOS_TR_DOWN`).
   4. Every game opens with the loading scene of §5.13 (built).
-  5. **X on a game (เพิ่มในรายการโปรด):** a gold star pops out over the cover (grows past its size and settles) with 8
-     small sparks flying out and fading, then fades away, 0.55 s in all. Taken out: a grey star shrinks and fades,
-     0.3 s. Drawn on the overlay layer by the GPU; the page is not drawn again.
-  6. **X on a เล่นต่อ card (ปิด):** the card shrinks to 60 % and fades out, 180 ms, then the cards after it slide
-     left into the gap (120 ms glide); the last card closing: the one before it slides to the centre (the spring).
-  - 60 fps, and nothing is drawn once it has settled. ภาพเคลื่อนไหว ปิด: none of them.
-  - Measured 2026-12-09: the app row's glide 16-17 ms a frame (only its rows drawn; the first frame after a press
-    ~19 ms, as the carousels'); idle 0 % CPU. A sheet now puts the page as drawn on the glass before it rises (the
-    page under it showed an older frame without its covers).
+  5. **X on a game (เพิ่มในรายการโปรด):** its own sound at once (`BOS_SFX_FAV`: C E G up and a high C left ringing;
+     each ชุดเสียง has one). A gold glow swells and fades behind a gold star (190 px) that pops past its size and
+     settles, 8 small stars fly out and fade, then everything fades together, 0.9 s. **Taken out:** `BOS_SFX_UNFAV`
+     (a soft fall of a fifth); the gold star is there, turns grey, sinks 60 px and shrinks away, 0.6 s. GPU sprites
+     over the page, which is not drawn again; the pictures are made once (the star from its edge distance: no stall).
+  6. **X on a เล่นต่อ card (ปิด), one movement, 300 ms:** the card sinks 40 px, shrinks to 75 % and is gone by 80 % of
+     the way, drawn under the others, while the cards after it slide left into its place (the last card closing: the
+     ones before it slide right); the caption fades out and the next one fades in (160 ms).
+  - 60 fps, and nothing is drawn once it has settled. ภาพเคลื่อนไหว ปิด: none of them (the star's sound stays).
+  - Measured 2026-12-09 (after the rework): the app row's plate 16.5 ms a frame on average, none of 90 over 17 ms;
+    Home idle 0.7 % CPU (the clock). A sheet puts the page as drawn on the glass before it rises (the page under it
+    showed an older frame without its covers). The kit's page move now goes on when the app's own loop already
+    started it (nextui): before, the keyboard's last frame stayed on the glass until the next press.
 - **ตั้งค่า › หน้าตา › ภาพเคลื่อนไหว:** เต็ม (default) / น้อย (fades only, 120 ms) / ปิด.
 - This replaces v1's "Show menu animations" and "Show menu transitions".
 

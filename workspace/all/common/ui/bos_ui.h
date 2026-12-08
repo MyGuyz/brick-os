@@ -109,6 +109,8 @@ typedef enum {
 	BOS_SFX_OPEN,	// a sheet came up
 	BOS_SFX_LAUNCH, // a game or app starts
 	BOS_SFX_WIN,	// สุ่มเกม landed on its game (a short fanfare)
+	BOS_SFX_FAV,	// a game went into รายการโปรด (a rising sparkle)
+	BOS_SFX_UNFAV,	// a game came out of รายการโปรด (a falling tone)
 	BOS_SFX_COUNT
 } BosSfx;
 void BOS_sfxInit(void);		   // after PAD_init. From then every press makes its usual sound by itself
@@ -118,6 +120,7 @@ void BOS_sfxQuit(int wait_ms); // lets the playing sound finish, up to wait_ms
 
 // ---- motion (§5.7, bos_motion.c) ----
 float BOS_ease(float t);		// 0..1 -> 0..1, quick off the mark, soft landing
+float BOS_easeOut3(float t); // out-cubic: a softer start than BOS_ease, for slides the eye follows (2026-12-09)
 float BOS_easeBack(float t, float c1); // 0..1 -> 0..1 past 1 and back: c1 .75 overshoots ~2 %, .9 ~3 %, 1.7 ~10 %
 int BOS_motionMs(int full_ms);	// the time a move takes under ภาพเคลื่อนไหว: full, 120 at most (น้อย), 0 (ปิด)
 typedef enum {
@@ -126,7 +129,8 @@ typedef enum {
 	BOS_TR_FADE,   // one page into another
 	BOS_TR_ARRIVE, // an app's first frame, from black
 	BOS_TR_UP,	   // the new page rises from the bottom with a small bounce over the old one, which dims (keyboard)
-	BOS_TR_SHRINK  // back from an app: a black panel shrinks onto BOS_transTarget's rect over the page (else ARRIVE)
+	BOS_TR_SHRINK, // back from an app: its last frame (else a black panel) shrinks onto BOS_transTarget's rect (else ARRIVE)
+	BOS_TR_DOWN	   // the old page goes down off the screen over the new one, which brightens (the keyboard closing)
 } BosTrans;
 // Before the new page is drawn, while the screen still holds the old one. area NULL = the whole screen.
 void BOS_transBegin(SDL_Surface* s, BosTrans kind, const SDL_Rect* area);
@@ -156,6 +160,7 @@ typedef struct {
 } BosGlide;
 // A value following its target (a highlight's place, a scroll, a switch's knob); snap lands at once.
 float BOS_glideTo(BosGlide* g, float target, int full_ms, bool snap);
+float BOS_glideSoft(BosGlide* g, float target, int full_ms, bool snap); // the same with BOS_easeOut3
 bool BOS_glideMoving(const BosGlide* g);
 bool BOS_motionBusy(void); // something is still moving: keep drawing frames
 // A frame of which only the rows [y, y+h) differ from the last one drawn (a carousel sliding, a highlight gliding).

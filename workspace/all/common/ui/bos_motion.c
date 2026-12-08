@@ -9,7 +9,9 @@
 #include <math.h>
 #include <stdbool.h>
 #include <stdint.h>
+#include <stdio.h>
 #include <stdlib.h>
+#include <unistd.h>
 
 // ภาพเคลื่อนไหว: 0 เต็ม, 1 น้อย (fades only, 120 ms at most), 2 ปิด
 static int motionMode(void) {
@@ -23,6 +25,15 @@ float BOS_ease(float t) { // out-quart: quick off the mark, soft landing (the mo
 		return 1;
 	float u = 1 - t;
 	return 1 - u * u * u * u;
+}
+
+float BOS_easeOut3(float t) {
+	if (t <= 0)
+		return 0;
+	if (t >= 1)
+		return 1;
+	float u = 1 - t;
+	return 1 - u * u * u;
 }
 
 // out-back: past the end and back (the peak is 4 c1^3 / (27 (c1+1)^2) over 1)
@@ -98,15 +109,45 @@ static void put(SDL_Surface* src, SDL_Surface* s, int x, int y, float light, flo
 }
 
 static SDL_Rect tr_target; // BOS_TR_SHRINK's tile
+static SDL_Surface* tr_pic; // BOS_TR_SHRINK: the app's last frame (BOS_LASTFRAME_PATH), NULL: a black panel
+
+static void picFree(void) {
+	if (tr_pic) {
+		PLAT_freeSurfaceTexture(tr_pic);
+		SDL_FreeSurface(tr_pic);
+		tr_pic = NULL;
+	}
+}
+
+// the frame the app left (api.c lastFrameSave), read once and gone: an old one never shows for another app
+static void picLoad(bool want) {
+	picFree();
+	FILE* f = want ? fopen(BOS_LASTFRAME_PATH, "rb") : NULL;
+	int wh[2];
+	if (f && fread(wh, sizeof(int), 2, f) == 2 && wh[0] > 0 && wh[1] > 0 && wh[0] <= 2048 && wh[1] <= 2048 &&
+		(tr_pic = SDL_CreateRGBSurfaceWithFormat(0, wh[0], wh[1], 32, SDL_PIXELFORMAT_ARGB8888)))
+		for (int y = 0; y < wh[1]; y++)
+			if (fread((uint8_t*)tr_pic->pixels + y * tr_pic->pitch, 4, (size_t)wh[0], f) != (size_t)wh[0]) {
+				SDL_FreeSurface(tr_pic);
+				tr_pic = NULL;
+				break;
+			}
+	if (f)
+		fclose(f);
+	unlink(BOS_LASTFRAME_PATH);
+}
 
 void BOS_transTarget(const SDL_Rect* r) {
 	tr_target = r ? *r : (SDL_Rect){0, 0, 0, 0};
 }
 
 void BOS_transBegin(SDL_Surface* s, BosTrans kind, const SDL_Rect* area) {
+	if (kind == BOS_TR_SHRINK || kind == BOS_TR_ARRIVE)
+		picLoad(kind == BOS_TR_SHRINK && motionMode() == 0 && gpuMoves());
 	if (kind == BOS_TR_SHRINK && motionMode() != 0)
 		kind = BOS_TR_ARRIVE; // น้อย: the fade
-	int full = kind == BOS_TR_FADE || kind == BOS_TR_ARRIVE ? 200 : kind == BOS_TR_SHRINK ? 260 : 240;
+	// SHRINK 420: long enough to follow the picture into its tile (the user, 2026-12-09: 260 was a blink)
+	int full = kind == BOS_TR_FADE || kind == BOS_TR_ARRIVE ? 200 : kind == BOS_TR_SHRINK ? 420 : kind == BOS_TR_DOWN ? 260 : 240;
 	tr_ms = BOS_motionMs(full);
 	tr_state = 0;
 	if (tr_ms <= 0 || !s)
@@ -116,7 +157,7 @@ void BOS_transBegin(SDL_Surface* s, BosTrans kind, const SDL_Rect* area) {
 	if (kind == BOS_TR_SHRINK && !gpuMoves())
 		kind = BOS_TR_ARRIVE;
 	tr_gpu = gpuMoves() && (kind == BOS_TR_ARRIVE || kind == BOS_TR_SHRINK || PLAT_pageGrab(&tr_area));
-	if (kind == BOS_TR_UP && !tr_gpu)
+	if ((kind == BOS_TR_UP || kind == BOS_TR_DOWN) && !tr_gpu)
 		kind = BOS_TR_FADE;
 	if (!tr_gpu) {
 		if (!keep(&tr_from, kind == BOS_TR_ARRIVE ? NULL : s, &tr_area))
@@ -154,6 +195,7 @@ bool BOS_transActive(void) {
 }
 void BOS_transCancel(void) {
 	tr_state = 0;
+	picFree();
 }
 
 // After the new page is drawn (or instead of drawing it, while BOS_transMoving): puts the transition's frame on s.
@@ -174,6 +216,7 @@ bool BOS_transFrame(SDL_Surface* s) {
 		if (!tr_gpu)
 			put(tr_to, s, tr_area.x, tr_area.y, 1, 1);
 		tr_state = 0;
+		picFree();
 		return false;
 	}
 	float e = BOS_ease(t);
@@ -186,12 +229,23 @@ bool BOS_transFrame(SDL_Surface* s) {
 		else if (tr_kind == BOS_TR_UP) { // rises past its place by ~2 % and settles; the old page dims to 40 %
 			PLAT_pageShow(&tr_area, false, false, 0, 1 - 0.6f * e, 0, 1, 1);
 			PLAT_pageShiftY((int)(tr_area.h * (1 - BOS_easeBack(t, 0.75f))));
+		} else if (tr_kind == BOS_TR_DOWN) { // the old page drops off the bottom; the new one comes up from 40 %
+			float d = BOS_easeOut3(t);
+			PLAT_pageShow(&tr_area, false, true, 0, 1, 0, 0.4f + 0.6f * d, 1);
+			PLAT_pageShiftFromY((int)(tr_area.h * d));
 		} else if (tr_kind == BOS_TR_SHRINK && tr_target.w > 0 && tr_target.h > 0) {
-			// the page whole; over it a black panel from the whole screen onto the tile, melting into it at the end
-			PLAT_pageShow(&tr_area, true, false, 0, 1, 0, 1, 1);
-			SDL_Rect p = {tr_area.x + (int)((tr_target.x - tr_area.x) * e), tr_area.y + (int)((tr_target.y - tr_area.y) * e),
-						  tr_area.w + (int)((tr_target.w - tr_area.w) * e), tr_area.h + (int)((tr_target.h - tr_area.h) * e)};
-			PLAT_pageCover(&p, e < 0.55f ? 1 : 1 - (e - 0.55f) / 0.45f);
+			// the app's last frame (else a black panel) from the whole screen onto its tile, the page brightening
+			// from 35 % under it; the last 40 % of the way it melts into the tile (§5.7, reworked 2026-12-09)
+			float d = BOS_easeOut3(t), f = t < 0.6f ? 0 : (t - 0.6f) / 0.4f;
+			PLAT_pageShow(&tr_area, true, false, 0, 1, 0, 0.35f + 0.65f * d, 1);
+			SDL_Rect p = {tr_area.x + (int)((tr_target.x - tr_area.x) * d), tr_area.y + (int)((tr_target.y - tr_area.y) * d),
+						  tr_area.w + (int)((tr_target.w - tr_area.w) * d), tr_area.h + (int)((tr_target.h - tr_area.h) * d)};
+			float a = 1 - f * f * (3 - 2 * f); // smoothstep: no edge where the fade starts
+			SDL_Texture* pt = tr_pic ? PLAT_textureForSurface(tr_pic) : NULL;
+			if (pt)
+				PLAT_pageCoverTex(pt, &p, a);
+			else
+				PLAT_pageCover(&p, a);
 		} else
 			PLAT_pageShow(&tr_area, tr_kind == BOS_TR_ARRIVE || tr_kind == BOS_TR_SHRINK, false, 0, 1, 0, 1, e < 0.004f ? 0.004f : e);
 		return true;
@@ -218,7 +272,9 @@ bool BOS_transFrame(SDL_Surface* s) {
 // with the new page drawn, plays the whole move there (240 ms, blocking, the GPU moving the two pages) and the app
 // goes on. A flip that comes much later (the page never drawn) just shows its frame.
 static void pageFlip(SDL_Surface* s) {
-	if (tr_state != 1 || SDL_GetTicks() - tr_begun > 500 || !BOS_transFrame(s)) {
+	// state 2: the app's own loop already put the first frame on s (nextui calls BOS_transFrame every frame): it goes on
+	bool going = tr_state == 2 || (tr_state == 1 && SDL_GetTicks() - tr_begun <= 500 && BOS_transFrame(s));
+	if (!going) {
 		BOS_transCancel();
 		GFX_flip(s);
 		return;
@@ -489,7 +545,7 @@ bool BOS_bumpActive(void) {
 
 // ---- a value that follows its target (a focus highlight's place, a scroll offset, a switch's knob) ----
 // *g is the state; the first call, or snap, lands on the target at once.
-float BOS_glideTo(BosGlide* g, float target, int full_ms, bool snap) {
+static float glide(BosGlide* g, float target, int full_ms, bool snap, bool soft) {
 	uint32_t now = SDL_GetTicks();
 	int ms = BOS_motionMs(full_ms);
 	if (!g->set || snap || ms <= 0) {
@@ -510,9 +566,17 @@ float BOS_glideTo(BosGlide* g, float target, int full_ms, bool snap) {
 			g->cur = g->to;
 			g->t0 = 0;
 		} else
-			g->cur = g->from + (g->to - g->from) * BOS_ease(t);
+			g->cur = g->from + (g->to - g->from) * (soft ? BOS_easeOut3(t) : BOS_ease(t));
 	}
 	return g->cur;
+}
+
+float BOS_glideTo(BosGlide* g, float target, int full_ms, bool snap) {
+	return glide(g, target, full_ms, snap, false);
+}
+
+float BOS_glideSoft(BosGlide* g, float target, int full_ms, bool snap) {
+	return glide(g, target, full_ms, snap, true);
 }
 
 bool BOS_glideMoving(const BosGlide* g) {

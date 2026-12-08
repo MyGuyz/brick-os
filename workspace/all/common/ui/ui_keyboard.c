@@ -201,6 +201,7 @@ char* UIKeyboard_openWith(const char* prompt, const char* initial, int flags) {
 		} else if (PAD_justRepeated(BTN_B)) {
 			if (len == 0) { // nothing to delete: a fresh B closes; a held B that emptied the field stops there
 				if (PAD_justPressed(BTN_B)) {
+					BOS_pageMove(screen, BOS_TR_DOWN); // it goes down off the screen (§5.7)
 					PAD_reset();
 					return NULL;
 				}
@@ -227,6 +228,7 @@ char* UIKeyboard_openWith(const char* prompt, const char* initial, int flags) {
 			shift = caps = 0;
 			dirty = true;
 		} else if (PAD_justPressed(BTN_SELECT)) { // close, as B on an empty field
+			BOS_pageMove(screen, BOS_TR_DOWN);
 			PAD_reset();
 			return NULL;
 		} else if (PAD_justRepeated(BTN_L2)) {
@@ -276,6 +278,7 @@ char* UIKeyboard_openWith(const char* prompt, const char* initial, int flags) {
 			}
 		}
 		if (confirm) {
+			BOS_pageMove(screen, BOS_TR_DOWN);
 			PAD_reset();
 			if (len == 0)
 				return NULL; // empty input = cancel (matches old wrapper)

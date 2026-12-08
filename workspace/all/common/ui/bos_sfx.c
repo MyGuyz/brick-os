@@ -43,6 +43,9 @@ static const Pack packs[3] = {
 			// a fanfare: G C E up, a held C+G chord, two sparkles on top
 			[BOS_SFX_WIN] = {{784, .09f, .15f}, {1047, .09f, .15f, 0, .08f}, {1319, .09f, .15f, 0, .16f}, {1047, .45f, .13f, 0, .24f},
 							 {1568, .45f, .13f, 0, .24f}, {2093, .16f, .08f, 0, .40f}, {2637, .22f, .07f, 0, .50f}},
+			// C E G up and a high C left ringing; out: a soft fall of a fifth
+			[BOS_SFX_FAV] = {{1047, .07f, .15f}, {1319, .07f, .15f, 0, .06f}, {1568, .07f, .15f, 0, .12f}, {2093, .30f, .14f, 0, .18f}},
+			[BOS_SFX_UNFAV] = {{784, .09f, .15f}, {523, .18f, .15f, 0, .08f}},
 		}},
 	{1, {
 			[BOS_SFX_MOVE] = {{1800, .012f, .20f}},
@@ -55,6 +58,8 @@ static const Pack packs[3] = {
 			[BOS_SFX_LAUNCH] = {{1400, .02f, .25f}, {2100, .02f, .25f, 0, .05f}, {2800, .12f, .22f, 0, .10f}},
 			[BOS_SFX_WIN] = {{1400, .02f, .25f}, {1800, .02f, .25f, 0, .05f}, {2100, .02f, .25f, 0, .10f}, {2800, .15f, .22f, 0, .15f},
 							 {3500, .12f, .15f, 0, .26f}},
+			[BOS_SFX_FAV] = {{1800, .02f, .25f}, {2400, .02f, .25f, 0, .05f}, {3200, .12f, .22f, 0, .10f}},
+			[BOS_SFX_UNFAV] = {{2000, .03f, .22f}, {1300, .05f, .22f, 0, .05f}},
 		}},
 	{2, {
 			[BOS_SFX_MOVE] = {{740, .03f, .05f}},
@@ -67,9 +72,11 @@ static const Pack packs[3] = {
 			[BOS_SFX_LAUNCH] = {{392, .07f, .08f}, {523, .07f, .08f, 0, .07f}, {659, .07f, .08f, 0, .14f}, {784, .07f, .08f, 0, .21f}, {1047, .2f, .08f, 0, .28f}},
 			[BOS_SFX_WIN] = {{523, .06f, .07f}, {659, .06f, .07f, 0, .07f}, {784, .06f, .07f, 0, .14f}, {1047, .25f, .07f, 0, .21f},
 							 {1319, .25f, .06f, 0, .21f}},
+			[BOS_SFX_FAV] = {{659, .05f, .07f}, {880, .05f, .07f, 0, .06f}, {1319, .22f, .07f, 0, .12f}},
+			[BOS_SFX_UNFAV] = {{659, .06f, .07f}, {440, .12f, .07f, 0, .06f}},
 		}},
 };
-static const char* names[BOS_SFX_COUNT] = {"", "move", "ok", "back", "bump", "on", "off", "open", "launch", "win"};
+static const char* names[BOS_SFX_COUNT] = {"", "move", "ok", "back", "bump", "on", "off", "open", "launch", "win", "fav", "unfav"};
 
 typedef struct {
 	int16_t* pcm; // mono, SFX_RATE
