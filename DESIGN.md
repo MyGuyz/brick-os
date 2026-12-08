@@ -387,6 +387,9 @@ User, 2026-12-06: the other pages in the same tone as สุ่มเกม (§6
   - hidden files, `.media`, `Imgs_*`, `miyoogamelist`
   - `.txt`, `.xml`, `.png`
   - `.cue`/`.bin` parts a second time, or `.m3u` duplicates
+  - A multi-file game shows **once, without a folder** (user, 2026-12-08): the files a `.cue` names (its tracks)
+    and the files an `.m3u` names (its discs) are left out of every game list, the counts, search and สุ่มเกม.
+    A game kept in a folder of its own (`Game/Game.cue`) still shows as one game, not as a folder.
 - Hint bar: **A** เปิด · **B** กลับ · **Y** ค้นหา.
 
 ### 6.3 เกม — step 2, cover mode (default, full screen) — v3 "ปกใหญ่" (APPROVED 2026-12-07, mockup brick_games_cover_page_redesign, layout 1)

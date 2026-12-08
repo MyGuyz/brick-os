@@ -175,9 +175,10 @@ static void folderScan(BgFolder* f) {
 	DIR* d = opendir(f->path);
 	if (!d)
 		return;
+	Hash* parts = Content_discParts(f->path); // a .cue's tracks: one game
 	struct dirent* de;
 	while ((de = readdir(d))) {
-		if (notGame(de->d_name))
+		if (notGame(de->d_name) || (parts && Hash_get(parts, de->d_name)))
 			continue;
 		f->count++;
 		char p[MAX_PATH];
@@ -191,6 +192,8 @@ static void folderScan(BgFolder* f) {
 			}
 	}
 	closedir(d);
+	if (parts)
+		Hash_free(parts);
 }
 
 // a game kept in its own folder (Game/Game.cue or .m3u) is one game, not a folder: its .cue as a ROM entry

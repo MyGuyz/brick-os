@@ -16,6 +16,7 @@ int hasCue(char* dir_path, char* cue_path);
 int hasFolderM3u(char* dir_path, char* m3u_path);
 int hasM3u(char* rom_path, char* m3u_path);
 int dirGameFile(const char* dir_path, char* out_path);
+Hash* Content_discParts(const char* dir); // the files a .cue / .m3u in dir lists (NULL: none)
 int hasTools(void);
 int hasCollections(void);
 // How many rows the Consoles tab lists. The emulist is validated against the card once per process and kept

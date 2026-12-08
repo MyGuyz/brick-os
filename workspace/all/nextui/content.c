@@ -979,10 +979,12 @@ static void indexRomDir(Array* rom_index, const char* dir_path) {
 	int arcade_count = 0;
 	int arcade_cap = 0;
 
+	Hash* parts = Content_discParts(dir_path); // a .cue's tracks, an .m3u's discs: one game
+
 	struct dirent* rom_dp;
 	char rom_path[MAX_PATH];
 	while ((rom_dp = readdir(rom_dh)) != NULL) {
-		if (hide(rom_dp->d_name))
+		if (hide(rom_dp->d_name) || (parts && Hash_get(parts, rom_dp->d_name)))
 			continue;
 		if (!strncasecmp(rom_dp->d_name, "miyoogamelist", 13))
 			continue; // another OS's game list left in the folder: not a game (Games skips it too)
@@ -1046,6 +1048,8 @@ static void indexRomDir(Array* rom_index, const char* dir_path) {
 	free(arcade_rows);
 	if (rom_map)
 		Hash_free(rom_map);
+	if (parts)
+		Hash_free(parts);
 }
 
 // Records how many rom-index rows one indexRomDir call added for a folder (scanRoms' count tally).
@@ -1414,9 +1418,78 @@ int getFirstDisc(char* m3u_path, char* disc_path) {
 	return disc_path[0] != '\0';
 }
 
+// The files a .cue or .m3u lists by name in its own folder (a disc's tracks, a game's discs): parts of that one game,
+// never games of their own, so a multi-file game shows once without a folder of its own (DESIGN 6.2). NULL: none.
+static bool extIs(const char* name, const char* ext) {
+	size_t n = strlen(name), e = strlen(ext);
+	return n > e && strcasecmp(name + n - e, ext) == 0;
+}
+
+// The file one line of a .cue (FILE "name" TYPE) or .m3u (name) names, when it is in the same folder.
+static bool partName(char* line, bool cue, char* out, size_t size) {
+	normalizeNewline(line);
+	trimTrailingNewlines(line);
+	char* s = line;
+	while (*s == ' ' || *s == '\t')
+		s++;
+	if (cue) {
+		if (strncasecmp(s, "FILE", 4) != 0 || (s[4] != ' ' && s[4] != '\t'))
+			return false;
+		s += 5;
+		while (*s == ' ' || *s == '\t')
+			s++;
+		char* end;
+		if (*s == '"') {
+			end = strchr(++s, '"');
+		} else {
+			end = strrchr(s, ' '); // FILE name.bin BINARY: the name ends at the type
+		}
+		if (!end || end == s)
+			return false;
+		*end = '\0';
+	} else if (*s == '#' || !*s) {
+		return false;
+	}
+	if (strchr(s, '/') || strlen(s) >= size)
+		return false;
+	snprintf(out, size, "%s", s);
+	return true;
+}
+
+Hash* Content_discParts(const char* dir) {
+	DIR* dh = opendir(dir);
+	if (!dh)
+		return NULL;
+	Hash* parts = NULL;
+	struct dirent* dp;
+	while ((dp = readdir(dh)) != NULL) {
+		bool cue = extIs(dp->d_name, ".cue");
+		if ((!cue && !extIs(dp->d_name, ".m3u")) || hide(dp->d_name))
+			continue;
+		char path[MAX_PATH];
+		if (snprintf(path, sizeof(path), "%s/%s", dir, dp->d_name) >= (int)sizeof(path))
+			continue;
+		FILE* f = fopen(path, "r");
+		if (!f)
+			continue;
+		char line[MAX_PATH], name[MAX_PATH];
+		while (fgets(line, sizeof(line), f))
+			if (partName(line, cue, name, sizeof(name)) && strcmp(name, dp->d_name) != 0) {
+				if (!parts)
+					parts = Hash_new();
+				if (parts)
+					Hash_set(parts, name, "1");
+			}
+		fclose(f);
+	}
+	closedir(dh);
+	return parts;
+}
+
 static void addEntries(Array* entries, char* path) {
 	DIR* dh = opendir(path);
 	if (dh != NULL) {
+		Hash* parts = Content_discParts(path);
 		struct dirent* dp;
 		char* tmp;
 		char full_path[MAX_PATH];
@@ -1424,7 +1497,7 @@ static void addEntries(Array* entries, char* path) {
 		tmp = full_path + strlen(full_path);
 		size_t remaining = sizeof(full_path) - (tmp - full_path);
 		while ((dp = readdir(dh)) != NULL) {
-			if (hide(dp->d_name))
+			if (hide(dp->d_name) || (parts && Hash_get(parts, dp->d_name)))
 				continue;
 			strncpy(tmp, dp->d_name, remaining - 1);
 			full_path[MAX_PATH - 1] = '\0';
@@ -1446,6 +1519,8 @@ static void addEntries(Array* entries, char* path) {
 			EntryArray_push(entries, Entry_new(full_path, type));
 		}
 		closedir(dh);
+		if (parts)
+			Hash_free(parts);
 	}
 }
 
