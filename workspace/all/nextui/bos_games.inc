@@ -393,7 +393,8 @@ void BosGames_reset(void) {
 }
 
 // Favorites: a collection (Collections/Favorites.txt, SD-relative ROM paths), so the Collections tab shows it too
-static void toggleFavorite(const char* rom_path) {
+// true: it was added
+static bool toggleFavorite(const char* rom_path) {
 	const char* rel = rom_path + strlen(SDCARD_PATH);
 	static char lines[512][MAX_PATH];
 	int n = 0;
@@ -418,14 +419,15 @@ static void toggleFavorite(const char* rom_path) {
 	mkdir(COLLECTIONS_PATH, 0755);
 	if (n == 0) {
 		unlink(FAV_PATH);
-		return;
+		return false;
 	}
 	f = fopen(FAV_PATH, "w");
 	if (!f)
-		return;
+		return false;
 	for (int i = 0; i < n; i++)
 		fprintf(f, "%s\n", lines[i]);
 	fclose(f);
+	return !had;
 }
 
 // ---- the console picture (§6.2): <console>/.media/console.png, else the OS's picture (brightened), else none ----
@@ -1437,14 +1439,14 @@ BosGamesInput BosGames_handleInput(unsigned long now, bool* dirty, bool tap_menu
 	} else if (PAD_justPressed(BTN_X) && ng > 0) {
 		Entry* e = bg_games->entries->items[bg_gsel];
 		if (e->type == ENTRY_ROM && bg_search) { // the results stay; only the Favorites count changes
-			toggleFavorite(e->path);
+			starPop(launch_rect, toggleFavorite(e->path));
 			bgBuild();
 		} else if (e->type == ENTRY_ROM) {
 			bool in_favs = bg_cons[bg_sel].fav;
 			char keep[MAX_PATH];
 			snprintf(keep, sizeof(keep), "%s", bg_cons[bg_sel].path);
 			int gsel = bg_gsel;
-			toggleFavorite(e->path);
+			starPop(launch_rect, toggleFavorite(e->path));
 			bgBuild(); // the Favorites count changes
 			bg_sel = 0;
 			for (int i = 0; i < bg_ncons; i++)

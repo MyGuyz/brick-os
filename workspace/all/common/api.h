@@ -960,6 +960,10 @@ bool PLAT_pageGrab(const SDL_Rect* area);
 void PLAT_pageShow(const SDL_Rect* area, bool black, bool from_top, int from_dx, float from_light, int to_dx,
 				   float to_light, float to_alpha);
 void PLAT_pageZoom(const SDL_Rect* src, const SDL_Rect* dst, float light);
+// With a pageShow, for that flip: the screen's area also moved down by dy (a page rising from the bottom), and a
+// black panel at r, at alpha a, over it all (an app shrinking back into its tile).
+void PLAT_pageShiftY(int dy);
+void PLAT_pageCover(const SDL_Rect* r, float a);
 void PLAT_setShaders(int nr);
 void PLAT_resetShaders();
 void PLAT_clearShaders();

@@ -2178,10 +2178,10 @@ void PLAT_skipUpload(void) {
 static SDL_Texture* page_tex = NULL;
 static int page_tw, page_th;
 static struct {
-	bool on, black, from_top, zoom;
-	SDL_Rect area, zsrc, zdst;
-	int from_dx, to_dx;
-	float from_light, to_light, to_alpha, zlight;
+	bool on, black, from_top, zoom, cover;
+	SDL_Rect area, zsrc, zdst, crect;
+	int from_dx, to_dx, to_dy;
+	float from_light, to_light, to_alpha, zlight, calpha;
 } page_q;
 
 bool PLAT_pageGrab(const SDL_Rect* area) {
@@ -2220,7 +2220,7 @@ void PLAT_pageShow(const SDL_Rect* area, bool black, bool from_top, int from_dx,
 				   float to_light, float to_alpha) {
 	if (!area)
 		return;
-	page_q.on = true, page_q.zoom = false;
+	page_q.on = true, page_q.zoom = false, page_q.cover = false, page_q.to_dy = 0;
 	page_q.area = *area, page_q.black = black, page_q.from_top = from_top;
 	page_q.from_dx = from_dx, page_q.from_light = from_light;
 	page_q.to_dx = to_dx, page_q.to_light = to_light, page_q.to_alpha = to_alpha;
@@ -2230,6 +2230,17 @@ void PLAT_pageZoom(const SDL_Rect* src, const SDL_Rect* dst, float light) {
 	if (!page_q.on || !src || !dst)
 		return;
 	page_q.zoom = true, page_q.zsrc = *src, page_q.zdst = *dst, page_q.zlight = light;
+}
+
+void PLAT_pageShiftY(int dy) {
+	if (page_q.on)
+		page_q.to_dy = dy;
+}
+
+void PLAT_pageCover(const SDL_Rect* r, float a) {
+	if (!page_q.on || !r)
+		return;
+	page_q.cover = true, page_q.crect = *r, page_q.calpha = a;
 }
 
 static Uint8 lightByte(float v) {
@@ -2248,8 +2259,9 @@ static bool drawPageMove(void) {
 	int ow = 0, oh = 0;
 	SDL_GetRendererOutputSize(vid.renderer, &ow, &oh);
 	float kx = (float)ow / vid.screen->w, ky = (float)oh / vid.screen->h;
-#define PAGE_SC(r, dx) \
-	(SDL_Rect) { (int)(((r).x + (dx)) * kx), (int)((r).y * ky), (int)((r).w * kx + 0.5f), (int)((r).h * ky + 0.5f) }
+#define PAGE_SCY(r, dx, dy) \
+	(SDL_Rect) { (int)(((r).x + (dx)) * kx), (int)(((r).y + (dy)) * ky), (int)((r).w * kx + 0.5f), (int)((r).h * ky + 0.5f) }
+#define PAGE_SC(r, dx) PAGE_SCY(r, dx, 0)
 	SDL_Rect clip = PAGE_SC(page_q.area, 0);
 	SDL_RenderSetClipRect(vid.renderer, &clip);
 	SDL_BlendMode was = SDL_BLENDMODE_BLEND;
@@ -2271,11 +2283,11 @@ static bool drawPageMove(void) {
 			SDL_SetTextureColorMod(vid.stream_layer1, c, c, c);
 			SDL_SetTextureAlphaMod(vid.stream_layer1, a);
 			SDL_SetTextureBlendMode(vid.stream_layer1, a < 255 ? SDL_BLENDMODE_BLEND : SDL_BLENDMODE_NONE);
-			SDL_Rect dst = PAGE_SC(page_q.area, page_q.to_dx);
+			SDL_Rect dst = PAGE_SCY(page_q.area, page_q.to_dx, page_q.to_dy);
 			SDL_RenderCopy(vid.renderer, vid.stream_layer1, &page_q.area, &dst);
 			if (!page_q.zoom) {
-				sprite_xf.dx = page_q.to_dx, sprite_xf.light = c, sprite_xf.k = a;
-				SDL_Rect pc = PAGE_SC(page_q.area, page_q.to_dx); // what was off the page stays off it
+				sprite_xf.dx = page_q.to_dx, sprite_xf.dy = page_q.to_dy, sprite_xf.light = c, sprite_xf.k = a;
+				SDL_Rect pc = PAGE_SCY(page_q.area, page_q.to_dx, page_q.to_dy); // what was off the page stays off it
 				sprite_xf.has_clip = SDL_IntersectRect(&pc, &clip, &sprite_xf.clip);
 				if (!sprite_xf.has_clip)
 					sprite_xf.k = 0;
@@ -2293,6 +2305,14 @@ static bool drawPageMove(void) {
 		SDL_Rect dst = PAGE_SC(page_q.zdst, 0);
 		SDL_RenderCopy(vid.renderer, vid.stream_layer1, &page_q.zsrc, &dst);
 	}
+	if (page_q.cover && page_q.calpha > 0) {
+		SDL_Rect r = PAGE_SC(page_q.crect, 0);
+		SDL_SetRenderDrawBlendMode(vid.renderer, SDL_BLENDMODE_BLEND);
+		SDL_SetRenderDrawColor(vid.renderer, 0, 0, 0, lightByte(page_q.calpha));
+		SDL_RenderFillRect(vid.renderer, &r);
+		SDL_SetRenderDrawBlendMode(vid.renderer, SDL_BLENDMODE_NONE);
+	}
+#undef PAGE_SCY
 #undef PAGE_SC
 	SDL_SetTextureColorMod(vid.stream_layer1, 255, 255, 255);
 	SDL_SetTextureAlphaMod(vid.stream_layer1, 255);

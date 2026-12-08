@@ -3,6 +3,7 @@
 // closes), X space, Y Thai/English, START confirms, L1 shift, L2/R2 move the caret.
 // Apps with the Brick OS kit draw it the Brick OS way (BOS_uiKeyboard); the others get the plain grid below.
 #include "ui_keyboard.h"
+#include "bos_ui.h"
 #include "ui_draw.h"
 #include "ui_buttonhintbar.h"
 #include "kb_utf8.h"
@@ -172,6 +173,7 @@ char* UIKeyboard_openWith(const char* prompt, const char* initial, int flags) {
 	// (game-list thumbnail art, marquee scroll text) composite ABOVE the
 	// surface the keyboard paints — left uncleared they float over the keys.
 	// Callers repaint from scratch after the keyboard closes anyway.
+	BOS_pageMove(screen, BOS_TR_UP); // its first frame rises from the bottom over the page (§5.7), its pictures kept
 	GFX_clearLayers(LAYER_ALL);
 
 	// Don't let the button press that opened the keyboard leak in.

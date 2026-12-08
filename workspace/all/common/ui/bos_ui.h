@@ -118,15 +118,19 @@ void BOS_sfxQuit(int wait_ms); // lets the playing sound finish, up to wait_ms
 
 // ---- motion (§5.7, bos_motion.c) ----
 float BOS_ease(float t);		// 0..1 -> 0..1, quick off the mark, soft landing
+float BOS_easeBack(float t, float c1); // 0..1 -> 0..1 past 1 and back: c1 .75 overshoots ~2 %, .9 ~3 %, 1.7 ~10 %
 int BOS_motionMs(int full_ms);	// the time a move takes under ภาพเคลื่อนไหว: full, 120 at most (น้อย), 0 (ปิด)
 typedef enum {
-	BOS_TR_PUSH,  // a page deeper: in from the right
-	BOS_TR_POP,	  // back: out to the right
-	BOS_TR_FADE,  // one page into another
-	BOS_TR_ARRIVE // an app's first frame, from black
+	BOS_TR_PUSH,   // a page deeper: in from the right
+	BOS_TR_POP,	   // back: out to the right
+	BOS_TR_FADE,   // one page into another
+	BOS_TR_ARRIVE, // an app's first frame, from black
+	BOS_TR_UP,	   // the new page rises from the bottom with a small bounce over the old one, which dims (keyboard)
+	BOS_TR_SHRINK  // back from an app: a black panel shrinks onto BOS_transTarget's rect over the page (else ARRIVE)
 } BosTrans;
 // Before the new page is drawn, while the screen still holds the old one. area NULL = the whole screen.
 void BOS_transBegin(SDL_Surface* s, BosTrans kind, const SDL_Rect* area);
+void BOS_transTarget(const SDL_Rect* r); // BOS_TR_SHRINK's tile, once the page is drawn (NULL: none, it fades)
 bool BOS_transFrame(SDL_Surface* s); // after every draw of the page: puts the move's frame on s. True while moving
 bool BOS_transFrameOnly(SDL_Surface* s); // the same, for a frame whose page was NOT drawn again (s is as it was)
 bool BOS_transMoving(void);

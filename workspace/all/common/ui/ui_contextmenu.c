@@ -88,18 +88,29 @@ static void slideUp(SDL_Surface* surf, int n) {
 												  0x00FF0000, 0x0000FF00, 0x000000FF, 0xFF000000);
 	SDL_Surface* bar = SDL_CreateRGBSurfaceFrom((Uint8*)surf->pixels + bottom * surf->pitch, sw, sh - bottom, 32,
 												surf->pitch, 0x00FF0000, 0x0000FF00, 0x000000FF, 0xFF000000);
-	if (dim && sheet && bar) {
+	// the sheet's last row: stretched under it while it rises past its place, so no gap opens above the bar
+	SDL_Surface* tail = SDL_CreateRGBSurfaceFrom((Uint8*)surf->pixels + (bottom - 1) * surf->pitch, sw, 1, 32,
+												 surf->pitch, 0x00FF0000, 0x0000FF00, 0x000000FF, 0xFF000000);
+	if (dim && sheet && bar && tail) {
+		// the page as drawn this frame (its GPU pictures put into it under a sheet) onto the glass first: the frames
+		// below only composite, and the screen's texture may still hold an older frame or only a band of one
+		SDL_Surface* scr = GFX_getScreen();
+		GFX_clearLayers(LAYER_OVERLAY);
+		if (scr)
+			GFX_flip(scr);
 		uint32_t t0 = SDL_GetTicks();
 		for (;;) {
 			float t = (float)(SDL_GetTicks() - t0) / (float)ms;
 			if (t >= 1)
 				break;
 			float e = BOS_ease(t);
-			int y = top + (int)(h * (1 - e));
+			int y = top + (int)(h * (1 - BOS_easeBack(t, 0.9f))); // ~3 % past its place, then back (§5.7)
 			GFX_clearLayers(LAYER_OVERLAY);
 			*(Uint32*)dim->pixels = (Uint32)(153 * e) << 24; // the dim deepens to 60 % black as it comes
 			GFX_drawOnLayer(dim, 0, 0, sw, bottom, 1.0f, false, LAYER_OVERLAY);
 			GFX_drawOnLayer(sheet, 0, y, sw, h, 1.0f, false, LAYER_OVERLAY); // the bar hides what hangs below
+			if (y < top)
+				GFX_drawOnLayer(tail, 0, y + h, sw, top - y, 1.0f, false, LAYER_OVERLAY);
 			GFX_drawOnLayer(bar, 0, bottom, sw, sh - bottom, 1.0f, false, LAYER_OVERLAY);
 			PLAT_GPU_Flip();
 		}
@@ -110,6 +121,8 @@ static void slideUp(SDL_Surface* surf, int n) {
 		SDL_FreeSurface(sheet);
 	if (bar)
 		SDL_FreeSurface(bar);
+	if (tail)
+		SDL_FreeSurface(tail);
 }
 
 void ContextMenu_render(SDL_Surface* screen) {

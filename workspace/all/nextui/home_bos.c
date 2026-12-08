@@ -184,6 +184,18 @@ static void rndRender(SDL_Surface* s);
 static HomeBosInput rndInput(bool* dirty);
 static bool rndAnimating(void);
 static int lorder[MAX_APPS], nlorder, lfocus, ltop;
+static void closeDone(void);
+// how focused each tile is (0..1), gliding 120 ms (§5.7): the app row (npins + ทั้งหมด) and แอปทั้งหมด
+static BosGlide row_k[MAX_APPS + 1], lib_k[MAX_APPS];
+// ปิด on a เล่นต่อ card (§5.7): it shrinks and fades (cl_t0), then the cards after it close the gap (gap_g, gap_from)
+static uint32_t cl_t0;
+static int cl_idx;
+static BosGlide gap_g;
+static int gap_from = -1;
+#define CLOSE_MS 180
+// Home's focus across a launch (§5.7: closing an app shrinks back into its tile): "<row> <tile>"
+#define HOME_FOCUS_PATH "/tmp/bos_home_focus"
+static int launch_row, launch_tile;
 
 static int byName(const void* a, const void* b) {
 	return strcasecmp(I18N_text(apps[*(const int*)a].name), I18N_text(apps[*(const int*)b].name));
@@ -231,6 +243,18 @@ static void build(void) {
 			snprintf(c->preview, sizeof(c->preview), "%s", resume.preview_path);
 	}
 	buildApps();
+	static bool restored;
+	if (!restored) {
+		restored = true;
+		FILE* f = fopen(HOME_FOCUS_PATH, "r");
+		if (f) {
+			int r = 0, t = 0;
+			if (fscanf(f, "%d %d", &r, &t) == 2 && MenuTabs_savedHomeLaunch())
+				row = r ? 1 : 0, afocus = t < 0 ? 0 : t;
+			fclose(f);
+			unlink(HOME_FOCUS_PATH);
+		}
+	}
 	if (cfocus >= ncards)
 		cfocus = ncards > 0 ? ncards - 1 : 0;
 	cpos = (float)cfocus;
@@ -356,6 +380,8 @@ static bool carSprites(void) {
 	return !ContextMenu_isOpen();
 }
 
+static float car_alpha = 1; // a picture going away (ปิด on เล่นต่อ): see-through, not darker
+
 // pic scaled into b, its colour times a (faded over the black page)
 static void carPic(SDL_Surface* s, SDL_Surface* pic, SDL_Rect b, float a) {
 	if (!pic || b.w <= 0 || b.h <= 0 || a <= 0)
@@ -366,7 +392,7 @@ static void carPic(SDL_Surface* s, SDL_Surface* pic, SDL_Rect b, float a) {
 		if (pic->userdata || car_tex_made++ == 0) {
 			SDL_Texture* t = PLAT_textureForSurface(pic);
 			if (t) {
-				PLAT_spriteAddShaded(t, NULL, &b, 255, (Uint8)(255 * a + 0.5f), NULL);
+				PLAT_spriteAddShaded(t, NULL, &b, (Uint8)(255 * car_alpha + 0.5f), (Uint8)(255 * a + 0.5f), NULL);
 				return;
 			}
 		} else
@@ -644,7 +670,7 @@ static void cover(SDL_Surface* s, const Card* c, SDL_Rect b, int r, float a, int
 	if (st == HOMEART_READY && pic)
 		carPic(s, pic, b, a * gdim);
 	else
-		BOS_rrect(s, b.x, b.y, b.w, b.h, r, over(BOS_theme()->surface, a * gdim));
+		BOS_rrect(s, b.x, b.y, b.w, b.h, r, over(BOS_theme()->surface, a * gdim * car_alpha));
 }
 
 // Home's carousel (§5.3 "home"): CAR_HOME, centre 346x260, sides 240x180 at .55, outer 180x135 at .25, gap 24
@@ -668,13 +694,25 @@ static int carousel(SDL_Surface* s, int top) {
 		BOS_textMid(s, t, BOS_FS_TITLE, 600, BOS_C_TEXTOFF, 1, (s->w - BOS_textW(t, BOS_FS_TITLE, 600)) / 2, top + ch / 2);
 		return ch;
 	}
+	float gap = gap_from >= 0 ? BOS_glideTo(&gap_g, 0, 120, false) : 0;
+	if (gap_from >= 0 && !BOS_glideMoving(&gap_g))
+		gap_from = -1;
+	float cl = cl_t0 ? BOS_ease((float)(SDL_GetTicks() - cl_t0) / (float)BOS_motionMs(CLOSE_MS)) : 0;
 	int order[8], no = carOrder(cpos, 0, ncards - 1, order, 8);
 	for (int k = 0; k < no; k++) { // the farthest first: the centred one over them all
 		int r;
-		float a, d = order[k] - cpos;
+		float a, d = order[k] - cpos + (gap_from >= 0 && order[k] >= gap_from ? gap : 0);
 		SDL_Rect b = carBox(&CAR_HOME, s->w / 2 - (focused ? BOS_bumpPx() : 0), top, d, &r, &a);
+		if (cl_t0 && order[k] == cl_idx) { // closing: down to 60 % about its centre while it fades
+			float sc = 1 - 0.4f * cl;
+			int w = (int)(b.w * sc), h = (int)(b.h * sc);
+			b = (SDL_Rect){b.x + (b.w - w) / 2, b.y + (b.h - h) / 2, w, h};
+			r = (int)(r * sc);
+			car_alpha = 1 - cl;
+		}
 		cover(s, &cards[order[k]], b, r, a, cw, ch);
-		if (focused && fabsf(d) < 0.001f && cstart == 0)
+		car_alpha = 1;
+		if (focused && fabsf(d) < 0.001f && cstart == 0 && !cl_t0)
 			carRing(s, b, r); // last (DESIGN 1: draw order)
 	}
 	if (focused)
@@ -711,16 +749,35 @@ static int caption(SDL_Surface* s, int top) { // name 40/600, then "<console> ·
 	return CAPTION_H;
 }
 
-// one app tile (§6.1): 112 radius 26, icon 64, name 30 under it in a 128 box; focused: white, x1.12; others at 60 %
-static SDL_Rect appTile(SDL_Surface* s, int cx, int top, const char* icon, const char* label, uint32_t col, bool focused,
-						bool dim, int label_box) {
-	float k2 = focused ? BOS_FOCUS_SCALE : 1.0f;
-	float a = dim ? BOS_DIM : 1.0f;
+static uint32_t mixRGB(uint32_t a, uint32_t b, float k) {
+	if (k <= 0)
+		return a;
+	if (k >= 1)
+		return b;
+	uint32_t o = 0;
+	for (int sh = 0; sh <= 16; sh += 8) {
+		int ca = (a >> sh) & 255, cb = (b >> sh) & 255;
+		o |= (uint32_t)(ca + (int)((cb - ca) * k + 0.5f)) << sh;
+	}
+	return o;
+}
+
+// one app tile (§6.1): 112 radius 26, icon 64, name 30 under it in a 128 box; focused: white, x1.12; others at 60 %.
+// k: how focused, 0..1 while the focus glides (§5.7): the tile grows and turns white as k goes to 1.
+static SDL_Rect appTile(SDL_Surface* s, int cx, int top, const char* icon, const char* label, uint32_t col, float k,
+						int label_box) {
+	bool focused = k >= 0.5f;
+	float k2 = 1 + (BOS_FOCUS_SCALE - 1) * k;
+	float a = BOS_DIM + (1 - BOS_DIM) * k;
 	int size = (int)(BOS_px(BOS_TILE) * k2 + 0.5f), r = (int)(BOS_px(BOS_TILE_RADIUS) * k2 + 0.5f);
 	int ic = (int)(BOS_px(BOS_ICON) * k2 + 0.5f), box = (int)(label_box * k2 + 0.5f);
 	int y = top + (BOS_px(BOS_TILE) - size) / 2; // grow about the tile's centre
-	BOS_rrect(s, cx - size / 2, y, size, size, r, focused ? BOS_theme()->focus : over(BOS_theme()->surface, a));
-	BOS_icon(s, icon, focused ? BOS_theme()->onfocus : BOS_iconColor(col), a, cx - ic / 2, y + (size - ic) / 2, ic);
+	BOS_rrect(s, cx - size / 2, y, size, size, r, mixRGB(over(BOS_theme()->surface, a), BOS_theme()->focus, k));
+	// the icon's two colours cross-fade (each stays in the icon cache; a mixed colour would be a new picture a frame)
+	if (k < 1)
+		BOS_icon(s, icon, BOS_iconColor(col), a * (1 - k), cx - ic / 2, y + (size - ic) / 2, ic);
+	if (k > 0)
+		BOS_icon(s, icon, BOS_theme()->onfocus, a * k, cx - ic / 2, y + (size - ic) / 2, ic);
 	char t[96];
 	BOS_fit(label, BOS_FS_SMALL, focused ? 600 : 500, box, t, sizeof(t));
 	BOS_text(s, t, BOS_FS_SMALL, focused ? 600 : 500, BOS_C_TEXT, a, cx - BOS_textW(t, BOS_FS_SMALL, focused ? 600 : 500) / 2,
@@ -728,8 +785,24 @@ static SDL_Rect appTile(SDL_Surface* s, int cx, int top, const char* icon, const
 	return (SDL_Rect){cx - size / 2, y, size, size};
 }
 
+static float tileK(BosGlide* g, bool f, bool snap) {
+	return BOS_glideTo(g, f ? 1.0f : 0.0f, 120, snap);
+}
+
+static bool tilesGliding(const BosGlide* g, int n) {
+	for (int i = 0; i < n; i++)
+		if (BOS_glideMoving(&g[i]))
+			return true;
+	return false;
+}
+
 static void appRow(SDL_Surface* s, int top) {
 	int n = npins + (moving ? 0 : 1), cell = BOS_px(BOS_TILE + 16), gap = BOS_px(12);
+	static int was_pins = -1;
+	if (was_pins != npins) { // pinned or unpinned: every tile starts where it is
+		was_pins = npins;
+		memset(row_k, 0, sizeof(row_k));
+	}
 	int total = n * cell + (n - 1) * gap, x0 = (s->w - total) / 2;
 	int avail = s->w - 2 * BOS_px(BOS_PAGE_PAD);
 	if (total > avail) { // more pins than fit: scroll so the focused tile stays on screen
@@ -746,18 +819,23 @@ static void appRow(SDL_Surface* s, int top) {
 		int box = BOS_px(BOS_TILE + 16 + 10); // the cell plus most of the gap
 		if (i < npins) {
 			const App* a = &apps[pins[i]];
+			float k = tileK(&row_k[i], f, moving);
 			if (moving && f) { // picked up: lifted 12 px, < > beside it, nothing else moves (§6.1 จัดเรียง)
-				SDL_Rect t = appTile(s, cx, top - BOS_px(12), a->icon, I18N_text(a->name), a->color, true, false, box);
+				SDL_Rect t = appTile(s, cx, top - BOS_px(12), a->icon, I18N_text(a->name), a->color, 1, box);
 				int ar = BOS_px(40), ay = t.y + t.h / 2 - ar / 2;
 				BOS_icon(s, "chevl", BOS_C_TEXT, 1, t.x - ar + BOS_px(4), ay, ar);
 				BOS_icon(s, "chev", BOS_C_TEXT, 1, t.x + t.w - BOS_px(4), ay, ar);
 			} else {
-				SDL_Rect t = appTile(s, cx, top, a->icon, I18N_text(a->name), a->color, f, !f, box);
+				SDL_Rect t = appTile(s, cx, top, a->icon, I18N_text(a->name), a->color, k, box);
 				if (f)
 					launch_rect = t;
 			}
 		} else
-			appTile(s, cx, top, "grid", I18N_text("All"), BOS_C_TEXT, f, !f, box);
+		{
+			SDL_Rect t = appTile(s, cx, top, "grid", I18N_text("All"), BOS_C_TEXT, tileK(&row_k[i], f, moving), box);
+			if (f)
+				launch_rect = t;
+		}
 	}
 }
 
@@ -786,7 +864,7 @@ static void libraryRender(SDL_Surface* s) {
 		const App* a = &apps[lorder[i]];
 		bool f = i == lfocus;
 		int cx = pad + cell / 2 + (i % cols) * pitch, top = y + BOS_px(10) + r * rowh;
-		SDL_Rect t = appTile(s, cx, top, a->icon, I18N_text(a->name), a->color, f, !f, cell);
+		SDL_Rect t = appTile(s, cx, top, a->icon, I18N_text(a->name), a->color, tileK(&lib_k[i], f, false), cell);
 		if (pinIndex(lorder[i]) >= 0) { // pinned: a 14 px primary dot, 10 in from the top-right corner
 			int d = BOS_px(14);
 			BOS_rrect(s, t.x + t.w - BOS_px(10) - d, t.y + BOS_px(10), d, d, d / 2, BOS_theme()->primary);
@@ -825,6 +903,8 @@ void HomeBos_render(SDL_Surface* s) {
 		libraryRender(s);
 		return;
 	}
+	if (cl_t0 && SDL_GetTicks() - cl_t0 >= (uint32_t)BOS_motionMs(CLOSE_MS))
+		closeDone();
 	gdim = moving ? 0.35f : 1.0f;
 	car_tex_made = 0;
 	springStep(&cpos, &cvel, &clast, &cstart, (float)cfocus); // the carousel's spring
@@ -832,7 +912,16 @@ void HomeBos_render(SDL_Surface* s) {
 	// the row is on its way and nothing else moves: only its rows are drawn (the frame it lands on is a whole one)
 	static int band_h;
 	uint32_t key = BOS_keyMix(BOS_keyMix(BOS_keyMix(BOS_keyMix(11, row), afocus), npins), ncards > 0);
-	bool part = BOS_partialBegin(s, key, row == 0 && !moving, 0, band_h);
+	// two kinds of partial frame: เล่นต่อ moving (the rows above the app row), or only the app row's tiles gliding
+	// (§5.7: the rows from the app row down to the hint bar), on the app row or just after Up left it
+	bool gliding = tilesGliding(row_k, npins + 1), part, top_part = row == 0 && !gliding;
+	if (top_part)
+		part = BOS_partialBegin(s, key, !moving, 0, band_h);
+	else {
+		uint32_t k1 = BOS_keyMix(BOS_keyMix(BOS_keyMix(BOS_keyMix(BOS_keyMix(13, npins), afocus < npins), ncards), cfocus), row);
+		part = BOS_partialBegin(s, k1, !moving && cstart == 0 && !cl_t0 && gap_from < 0 && !toneMoving(), band_h,
+								s->h - BOS_px(BOS_BAR_H) - band_h);
+	}
 	SDL_FillRect(s, NULL, BOS_map(s, BOS_theme()->bg));
 	BOS_benchLap("fill");
 	BOS_statusBar(s, I18N_text("Home"));
@@ -844,7 +933,7 @@ void HomeBos_render(SDL_Surface* s) {
 	y += caption(s, y);
 	BOS_benchLap("caption");
 	band_h = y;
-	if (part) {
+	if (part && top_part) {
 		BOS_partialEnd(s);
 		toneClear(s);
 		return;
@@ -866,15 +955,45 @@ void HomeBos_render(SDL_Surface* s) {
 		BosHint r[] = {{"A", I18N_text("Open")}, {"Y", I18N_text("Search")}};
 		BOS_hintBar(s, r, 2, NULL, 0);
 	}
+	BOS_partialEnd(s);
 	toneClear(s);
 }
 
 bool HomeBos_animating(void) {
-	return cstart != 0 || pending || vcWants() || rndAnimating() || toneMoving() || HomeArt_checkAsyncLoaded() || GameInfo_checkAsyncLoaded() ||
+	return cstart != 0 || cl_t0 != 0 || pending || vcWants() || rndAnimating() || toneMoving() || HomeArt_checkAsyncLoaded() || GameInfo_checkAsyncLoaded() ||
 		   BOS_marqueeActive();
 }
 
 // ---- input ----
+// the closed card leaves เล่นต่อ for good; the ones after it slide into the gap, or the one before it to the centre
+static void closeDone(void) {
+	if (!cl_t0)
+		return;
+	cl_t0 = 0;
+	if (cl_idx >= ncards)
+		return;
+	Recents_removeAt(cards[cl_idx].recent);
+	build();
+	if (cl_idx < ncards) { // the next card takes its place: the cards from it on start one step to the right
+		gap_from = cl_idx;
+		BOS_glideTo(&gap_g, 1, 120, true);
+		cpos = (float)cfocus;
+		cstart = 0;
+	} else if (ncards > 0) { // it was the last: the one before it glides to the centre (the spring)
+		cpos = (float)cl_idx;
+		cvel = 0, clast = 0;
+		cstart = 1;
+	}
+}
+
+static void saveFocus(void) {
+	FILE* f = fopen(HOME_FOCUS_PATH, "w");
+	if (f) {
+		fprintf(f, "%d %d\n", launch_row, launch_tile);
+		fclose(f);
+	}
+}
+
 static void openApp(int i, bool* dirty) {
 	const App* a = &apps[i];
 	if (a->kind == APP_GAMES) {
@@ -900,6 +1019,7 @@ static void openApp(int i, bool* dirty) {
 		return;
 	if (GameList_settingsPinAllows(e)) {
 		MenuTabs_markHomeLaunch();
+		saveFocus(); // back on this tile, which the app shrinks into (§5.7)
 		Entry_open(e);
 	}
 	Entry_free(e);
@@ -963,6 +1083,7 @@ static HomeBosInput libraryInput(bool* dirty) {
 			pins[npins++] = app;
 		savePins();
 		buildLibrary();
+		memset(lib_k, 0, sizeof(lib_k));
 		for (int i = 0; i < nlorder; i++) // stay on the same app
 			if (lorder[i] == app)
 				f = i;
@@ -970,6 +1091,7 @@ static HomeBosInput libraryInput(bool* dirty) {
 			afocus = npins;
 	} else if (PAD_justPressed(BTN_A) && lfocus < nlorder) {
 		markSeen();
+		launch_row = 1, launch_tile = npins;
 		openApp(lorder[lfocus], dirty);
 	}
 	lfocus = f;
@@ -1009,12 +1131,15 @@ HomeBosInput HomeBos_handleInput(unsigned long now, bool* dirty, bool tap_menu) 
 	}
 	if (pick_kind == PICK_APP && !lib) {
 		buildLibrary();
+		memset(lib_k, 0, sizeof(lib_k));
 		lib = true;
 	}
 	if (lib)
 		return libraryInput(dirty);
 	if (moving)
 		return reorderInput(dirty);
+	if (cl_t0 && PAD_anyJustPressed()) // a press while a card closes: it is gone at once
+		closeDone();
 	// MENU: a tap on a game = its options (§6.10); held 0.5 s = the Game Switcher
 	if (PAD_justPressed(BTN_MENU))
 		menu_down = (uint32_t)now;
@@ -1054,11 +1179,13 @@ HomeBosInput HomeBos_handleInput(unsigned long now, bool* dirty, bool tap_menu) 
 		else
 			row = 1;
 	} else if (PAD_justPressed(BTN_X) && row == 0 && cfocus < ncards) {
-		// ปิด: the game leaves เล่นต่อ and สลับเกม (its save stays), as สลับเกม's X
-		Recents_removeAt(cards[cfocus].recent);
-		build();
+		// ปิด: the game leaves เล่นต่อ and สลับเกม (its save stays), as สลับเกม's X; it shrinks away first (§5.7)
 		cpos = (float)cfocus;
 		cstart = 0;
+		cl_idx = cfocus;
+		cl_t0 = SDL_GetTicks();
+		if (BOS_motionMs(CLOSE_MS) <= 0)
+			closeDone();
 	} else if (PAD_justPressed(BTN_X) && row == 1 && afocus < npins) {
 		memcpy(saved_pins, pins, npins * sizeof(int));
 		nsaved = npins;
@@ -1069,12 +1196,16 @@ HomeBosInput HomeBos_handleInput(unsigned long now, bool* dirty, bool tap_menu) 
 			readyResume(e);
 			resume.should_resume = resume.can_resume;
 			MenuTabs_markHomeLaunch();
+			launch_row = 0, launch_tile = 0;
+			saveFocus();
 			Entry_open(e);
 		} else if (row == 1) {
+			launch_row = 1, launch_tile = afocus;
 			if (afocus < npins)
 				openApp(pins[afocus], dirty);
 			else {
 				buildLibrary();
+				memset(lib_k, 0, sizeof(lib_k));
 				lib = true;
 				lfocus = ltop = 0;
 			}
@@ -1215,6 +1346,80 @@ bool BosSwitcher_animating(void) {
 }
 
 #include "vidcover.inc"
+// X on a game (§5.7): a gold star (filled) pops out over its cover (past its size and back) with 8 small stars flying out and
+// fading, then fades away, 0.55 s; taken out: a grey star shrinks and fades, 0.3 s. Blocking. GPU sprites over the
+// page, which is not drawn again: the CPU only makes the star once.
+// a filled five-point star in rgb on clear, S x S, smooth edged (3 x 3 samples a pixel): made once a press
+static SDL_Surface* filledStar(int S, uint32_t rgb) {
+	SDL_Surface* o = SDL_CreateRGBSurfaceWithFormat(0, S, S, 32, SDL_PIXELFORMAT_ARGB8888);
+	if (!o)
+		return NULL;
+	float px[10], py[10], R = S * 0.48f, r = R * 0.45f, c = S / 2.0f;
+	for (int i = 0; i < 10; i++) {
+		float a = -(float)M_PI / 2 + i * (float)M_PI / 5, k = i % 2 ? r : R;
+		px[i] = c + cosf(a) * k, py[i] = c + 0.04f * S + sinf(a) * k; // a touch low: its weight sits in the middle
+	}
+	for (int y = 0; y < S; y++) {
+		uint32_t* row = (uint32_t*)((uint8_t*)o->pixels + y * o->pitch);
+		for (int x = 0; x < S; x++) {
+			int in = 0;
+			for (int sy = 0; sy < 3; sy++)
+				for (int sx = 0; sx < 3; sx++) {
+					float qx = x + (sx + 0.5f) / 3, qy = y + (sy + 0.5f) / 3;
+					bool inside = false;
+					for (int i = 0, j = 9; i < 10; j = i++)
+						if ((py[i] > qy) != (py[j] > qy) && qx < (px[j] - px[i]) * (qy - py[i]) / (py[j] - py[i]) + px[i])
+							inside = !inside;
+					in += inside;
+				}
+			row[x] = in ? ((uint32_t)(in * 255 / 9) << 24) | (rgb & 0xFFFFFF) : 0;
+		}
+	}
+	return o;
+}
+
+static void starPop(SDL_Rect at, bool added) {
+	int ms = BOS_motionMs(added ? 550 : 300);
+	SDL_Surface* scr = GFX_getScreen();
+	if (ms <= 0 || !scr)
+		return;
+	int S = BOS_px(150);
+	SDL_Surface* star = filledStar(S, added ? BOS_C_WARN : 0xB4B4BA);
+	if (!star)
+		return;
+	SDL_Texture* tex = PLAT_textureForSurface(star);
+	int cx = at.w > 0 ? at.x + at.w / 2 : scr->w / 2, cy = at.h > 0 ? at.y + at.h / 2 : scr->h / 2;
+	uint32_t t0 = SDL_GetTicks();
+	for (; tex;) {
+		float t = (float)(SDL_GetTicks() - t0) / (float)ms;
+		if (t > 1)
+			t = 1;
+		PLAT_spriteRemove(tex);
+		if (added) {
+			float p = BOS_ease(t / 0.8f); // the sparks: out from under the star, smaller and fainter as they go
+			if (t > 0.08f && p < 1)
+				for (int i = 0; i < 8; i++) {
+					float ang = i * (float)M_PI / 4 + 0.39f, rad = S * (0.3f + 0.65f * p);
+					int ss = (int)(S * 0.24f * (1 - 0.5f * p));
+					SDL_Rect d = {cx + (int)(cosf(ang) * rad) - ss / 2, cy + (int)(sinf(ang) * rad) - ss / 2, ss, ss};
+					PLAT_spriteAdd(tex, NULL, &d, (Uint8)(255 * (1 - p)), NULL);
+				}
+			float sc = BOS_easeBack(t / 0.45f, 1.7f), a = t < 0.7f ? 1 : 1 - (t - 0.7f) / 0.3f;
+			int w = (int)(S * sc);
+			if (w > 0)
+				PLAT_spriteAdd(tex, NULL, &(SDL_Rect){cx - w / 2, cy - w / 2, w, w}, (Uint8)(255 * a), NULL);
+		} else {
+			int w = (int)(S * (1 - 0.4f * BOS_ease(t)));
+			PLAT_spriteAdd(tex, NULL, &(SDL_Rect){cx - w / 2, cy - w / 2, w, w}, (Uint8)(255 * (1 - t)), NULL);
+		}
+		PLAT_GPU_Flip();
+		if (t >= 1)
+			break;
+	}
+	PLAT_freeSurfaceTexture(star); // off the sprite list too
+	SDL_FreeSurface(star);
+}
+
 #include "bos_games.inc"
 #include "random_bos.inc"
 

@@ -25,6 +25,16 @@ float BOS_ease(float t) { // out-quart: quick off the mark, soft landing (the mo
 	return 1 - u * u * u * u;
 }
 
+// out-back: past the end and back (the peak is 4 c1^3 / (27 (c1+1)^2) over 1)
+float BOS_easeBack(float t, float c1) {
+	if (t <= 0)
+		return 0;
+	if (t >= 1)
+		return 1;
+	float u = t - 1;
+	return 1 + (c1 + 1) * u * u * u + c1 * u * u;
+}
+
 int BOS_motionMs(int full_ms) {
 	static int slow; // BOS_SLOW=20 stretches every movement, to look at one on a screenshot
 	if (!slow) {
@@ -87,14 +97,27 @@ static void put(SDL_Surface* src, SDL_Surface* s, int x, int y, float light, flo
 	SDL_BlitSurface(src, NULL, s, &(SDL_Rect){x, y, src->w, src->h});
 }
 
+static SDL_Rect tr_target; // BOS_TR_SHRINK's tile
+
+void BOS_transTarget(const SDL_Rect* r) {
+	tr_target = r ? *r : (SDL_Rect){0, 0, 0, 0};
+}
+
 void BOS_transBegin(SDL_Surface* s, BosTrans kind, const SDL_Rect* area) {
-	int full = kind == BOS_TR_FADE || kind == BOS_TR_ARRIVE ? 200 : 240;
+	if (kind == BOS_TR_SHRINK && motionMode() != 0)
+		kind = BOS_TR_ARRIVE; // น้อย: the fade
+	int full = kind == BOS_TR_FADE || kind == BOS_TR_ARRIVE ? 200 : kind == BOS_TR_SHRINK ? 260 : 240;
 	tr_ms = BOS_motionMs(full);
 	tr_state = 0;
 	if (tr_ms <= 0 || !s)
 		return;
 	tr_area = area ? *area : (SDL_Rect){0, 0, s->w, s->h};
-	tr_gpu = gpuMoves() && (kind == BOS_TR_ARRIVE || PLAT_pageGrab(&tr_area));
+	tr_target = (SDL_Rect){0, 0, 0, 0};
+	if (kind == BOS_TR_SHRINK && !gpuMoves())
+		kind = BOS_TR_ARRIVE;
+	tr_gpu = gpuMoves() && (kind == BOS_TR_ARRIVE || kind == BOS_TR_SHRINK || PLAT_pageGrab(&tr_area));
+	if (kind == BOS_TR_UP && !tr_gpu)
+		kind = BOS_TR_FADE;
 	if (!tr_gpu) {
 		if (!keep(&tr_from, kind == BOS_TR_ARRIVE ? NULL : s, &tr_area))
 			return;
@@ -114,7 +137,7 @@ bool BOS_transHold(SDL_Surface* s, int max_ms) {
 	if (tr_state != 1 || !s || SDL_GetTicks() - tr_begun >= (uint32_t)max_ms)
 		return false;
 	if (tr_gpu) {
-		PLAT_pageShow(&tr_area, tr_kind == BOS_TR_ARRIVE, false, 0, 1, 0, 1, 0);
+		PLAT_pageShow(&tr_area, tr_kind == BOS_TR_ARRIVE || tr_kind == BOS_TR_SHRINK, false, 0, 1, 0, 1, 0);
 		return true;
 	}
 	if (!tr_from)
@@ -160,8 +183,17 @@ bool BOS_transFrame(SDL_Surface* s) {
 			PLAT_pageShow(&tr_area, false, false, -(int)(w * 0.3f * e), 1 - 0.65f * e, (int)(w * (1 - e)), 1, 1);
 		else if (tr_kind == BOS_TR_POP)
 			PLAT_pageShow(&tr_area, false, true, (int)(w * e), 1, -(int)(w * 0.3f * (1 - e)), 0.35f + 0.65f * e, 1);
-		else
-			PLAT_pageShow(&tr_area, tr_kind == BOS_TR_ARRIVE, false, 0, 1, 0, 1, e < 0.004f ? 0.004f : e);
+		else if (tr_kind == BOS_TR_UP) { // rises past its place by ~2 % and settles; the old page dims to 40 %
+			PLAT_pageShow(&tr_area, false, false, 0, 1 - 0.6f * e, 0, 1, 1);
+			PLAT_pageShiftY((int)(tr_area.h * (1 - BOS_easeBack(t, 0.75f))));
+		} else if (tr_kind == BOS_TR_SHRINK && tr_target.w > 0 && tr_target.h > 0) {
+			// the page whole; over it a black panel from the whole screen onto the tile, melting into it at the end
+			PLAT_pageShow(&tr_area, true, false, 0, 1, 0, 1, 1);
+			SDL_Rect p = {tr_area.x + (int)((tr_target.x - tr_area.x) * e), tr_area.y + (int)((tr_target.y - tr_area.y) * e),
+						  tr_area.w + (int)((tr_target.w - tr_area.w) * e), tr_area.h + (int)((tr_target.h - tr_area.h) * e)};
+			PLAT_pageCover(&p, e < 0.55f ? 1 : 1 - (e - 0.55f) / 0.45f);
+		} else
+			PLAT_pageShow(&tr_area, tr_kind == BOS_TR_ARRIVE || tr_kind == BOS_TR_SHRINK, false, 0, 1, 0, 1, e < 0.004f ? 0.004f : e);
 		return true;
 	}
 	SDL_Rect clip;

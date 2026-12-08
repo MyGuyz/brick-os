@@ -504,7 +504,11 @@ int main(int argc, char* argv[]) {
 																	 : BOS_TR_POP,
 							   NULL);
 			else if (!bos_arrived && bos_page && bos_page != 20 && !held_frame)
-				BOS_transBegin(screen, BOS_TR_ARRIVE, NULL); // the first page fades up from black
+				// the first page fades up from black; back from what Home opened, that shrinks into its tile (§5.7)
+				BOS_transBegin(screen,
+							   HomeBos_active() && MenuTabs_savedHomeLaunch() && !BootReveal_active() ? BOS_TR_SHRINK
+																									: BOS_TR_ARRIVE,
+							   NULL);
 			bos_arrived = true;
 			bos_last_page = bos_page;
 			bos_zoom_ok = bos_page && bos_page != 20 && !ContextMenu_isOpen();
@@ -656,6 +660,7 @@ int main(int argc, char* argv[]) {
 				if (ContextMenu_isOpen() || BOS_transActive() || frame_animated || !bos_fills)
 					BOS_partialCancel();
 				bos_held = HomeBos_pending() && BOS_transHold(screen, 150);
+				BOS_transTarget(HomeBos_active() ? HomeBos_launchRect() : NULL);
 				if (!bos_held)
 					BOS_transFrame(screen);
 				GFX_flip(screen);
