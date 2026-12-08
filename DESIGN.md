@@ -367,6 +367,10 @@ User, 2026-12-06: the other pages in the same tone as สุ่มเกม (§6
   - **In between, everything follows the distance** (size, drop, opacity, place): nothing jumps from one size to
     the next. The picture is fitted to the centre box once and drawn by the GPU at every size (§5.3).
   - **Motion:** the spring of §5.3.
+  - **Smooth while moving** (2026-12-08): nothing inside the moving band is drawn in software. The ★ / dice
+    cards are made once as pictures and drawn by the GPU like the console pictures. While the wheel is still,
+    the next three consoles each way get their picture and GPU texture ready, one per frame, so a move never
+    waits for a load.
 
   - A soft white floor glow (10 % → 0) sits under the centre.
   - No ring: the centre **is** the selection.

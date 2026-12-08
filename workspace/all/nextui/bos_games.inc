@@ -476,17 +476,35 @@ static SDL_Surface* consoleBig(BgConsole* c) { // the picture fitted (contain) i
 	return d;
 }
 
+// A card of the wheel: ★ รายการโปรด (the star in warn), or สุ่มเกม's ทุกเครื่อง (dice: the dice in BOS_APP_RANDOM, §6.12);
+// surface, radius 32, 69 % x 90 % of the centre box, the icon half its height. Made once (again if the theme's surface
+// colour changes) and drawn at every size by the GPU, as the consoles' pictures: drawing it by hand each frame of a
+// move made the whole band change, so it was uploaded again every frame (DESIGN 6.2).
+static SDL_Surface* wheelCardPic(bool dice) {
+	static SDL_Surface* pic[2];
+	static uint32_t made_rgb[2];
+	uint32_t rgb = BOS_theme()->surface;
+	if (pic[dice] && made_rgb[dice] == rgb)
+		return pic[dice];
+	if (pic[dice])
+		GFX_freeSurfaceAndTexture(pic[dice]);
+	int h = BOS_px(WSLOT[0].h) * 90 / 100, w = h * 69 / 100;
+	pic[dice] = carShape(w, h, h * 32 / 311, 0, rgb);
+	if (pic[dice]) {
+		int ic = h / 2;
+		BOS_icon(pic[dice], dice ? "dice" : "star", dice ? BOS_APP_RANDOM : BOS_C_WARN, 1, (w - ic) / 2, (h - ic) / 2, ic);
+		made_rgb[dice] = rgb;
+	}
+	return pic[dice];
+}
+
 static void wheelItem(SDL_Surface* s, BgConsole* c, float ad, int cx, int top) {
 	int bw = BOS_px((int)WBOX_W(ad)), bh = BOS_px((int)WBOX_H(ad));
 	float a = WALPHA(ad);
 	int bx = cx - bw / 2;
-	// a card: ★ รายการโปรด (the star in warn), or สุ่มเกม's ทุกเครื่อง (c NULL: the dice in BOS_APP_RANDOM, §6.12);
-	// surface, radius 32, 69 % x 90 % of the box, the icon half its height
 	if (!c || c->fav) {
-		int h = bh * 90 / 100, w = h * 69 / 100, x = cx - w / 2, y = top + (bh - h) / 2;
-		BOS_rrect(s, x, y, w, h, h * 32 / 311, over(BOS_theme()->surface, a));
-		int ic = h / 2;
-		BOS_icon(s, c ? "star" : "dice", c ? BOS_C_WARN : BOS_APP_RANDOM, a, cx - ic / 2, y + (h - ic) / 2, ic);
+		int h = bh * 90 / 100, w = h * 69 / 100;
+		carPic(s, wheelCardPic(!c), (SDL_Rect){cx - w / 2, top + (bh - h) / 2, w, h}, a);
 		return;
 	}
 	SDL_Surface* p = consoleBig(c);
@@ -588,6 +606,28 @@ static BgConsole* wheelCons(int i) {
 	return &bg_cons[i];
 }
 
+// While the wheel is still: decode the nearest console picture not loaded yet and make its texture (one step a frame),
+// so the first move over consoles never stops for a PNG or an upload (DESIGN 6.2). Sets pending while any is left, for the next frame.
+static void wheelPreload(int n, int sel, bool moving, BgConsole* (*slot)(int)) {
+	if (moving)
+		return;
+	for (int d = 1; d <= 3; d++)
+		for (int sgn = 1; sgn >= -1; sgn -= 2) {
+			int i = ((sel + sgn * d) % n + n) % n;
+			BgConsole* c = slot(i);
+			if (c && !c->fav && (!c->tried || (c->pic && !c->big))) {
+				consoleBig(c);
+				pending = true;
+				return;
+			}
+			if (c && c->big && !c->big->userdata && carSprites()) { // its texture too (a first upload is ~10-25 ms)
+				PLAT_textureForSurface(c->big);
+				pending = true;
+				return;
+			}
+		}
+}
+
 static void wheelRender(SDL_Surface* s) {
 	barTitle(s, I18N_text("Games"));
 	int top = BOS_px(BOS_BAR_H) + BOS_px(18);
@@ -596,6 +636,8 @@ static void wheelRender(SDL_Surface* s) {
 	int n = bg_ncons;
 	wheelTone(s, n > 0 ? &bg_cons[bg_sel] : NULL, top);
 	wheelPics(s, n, bg_pos, wheelCons, top);
+	if (n > 0)
+		wheelPreload(n, bg_sel, bg_start != 0, wheelCons);
 	BOS_benchLap("wheel");
 	if (n == 0 || BOS_partialOn())
 		return;

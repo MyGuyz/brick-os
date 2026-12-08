@@ -540,6 +540,7 @@ static void rndPickRender(SDL_Surface* s) {
 	BgConsole* c = rndSlotCons(rnd_wsel);
 	wheelTone(s, c, top);
 	wheelPics(s, rnd_nslots, rnd_wpos, rndSlotCons, top);
+	wheelPreload(rnd_nslots, rnd_wsel, rnd_wstart != 0, rndSlotCons);
 	char cnt[96];
 	if (!c)
 		snprintf(cnt, sizeof(cnt), I18N_text("%d games from %d consoles"), rnd_all_games, rnd_all_cons);
