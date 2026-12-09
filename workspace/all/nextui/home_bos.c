@@ -1385,10 +1385,12 @@ bool BosSwitcher_animating(void) {
 }
 
 #include "vidcover.inc"
-// X on a game (§5.7, reworked 2026-12-09): the sound at once (BOS_SFX_FAV / UNFAV). Put in: a gold glow swells and
-// fades behind a gold star that pops past its size and settles, 8 small stars fly out, then all of it fades, 0.9 s.
-// Taken out: the gold star is there, turns grey, sinks and shrinks away, 0.6 s. Blocking. GPU sprites over the page,
-// which is not drawn again; the pictures are made once (the star from its edge distance, no stall on the press).
+// X on a game (§5.7 "The star", v3 2026-12-09, board design/round2/v3-Star): the sound at once (BOS_SFX_FAV / UNFAV).
+// Put in, 1.3 s: the page dims, a big gold star spins in past its size and settles, a ring of light races out, 22
+// small stars burst and fall, the star pulses, then flies down into the game's card and a small ring pings there.
+// Taken out, 1.0 s: the star comes up out of the card, darkens, shakes and cracks, then breaks into six shards that
+// fall, turning grey, behind a white flash. Blocking. GPU sprites over the page, which is not drawn again; the
+// pictures are white (tinted when drawn) and made once.
 static SDL_Surface* filledStar(int S, uint32_t rgb) {
 	SDL_Surface* o = SDL_CreateRGBSurfaceWithFormat(0, S, S, 32, SDL_PIXELFORMAT_ARGB8888);
 	if (!o)
@@ -1437,72 +1439,214 @@ static SDL_Surface* glowDisc(int S, uint32_t rgb) {
 	return o;
 }
 
-static void starSprite(SDL_Texture* t, int cx, int cy, int w, float a) {
-	if (t && w > 0 && a > 0.004f)
-		PLAT_spriteAdd(t, NULL, &(SDL_Rect){cx - w / 2, cy - w / 2, w, w}, (Uint8)(255 * (a > 1 ? 1 : a)), NULL);
+// a thin white ring S x S, line `w` px, smooth at both edges
+static SDL_Surface* ringPic(int S, float w) {
+	SDL_Surface* o = SDL_CreateRGBSurfaceWithFormat(0, S, S, 32, SDL_PIXELFORMAT_ARGB8888);
+	if (!o)
+		return NULL;
+	float c = S / 2.0f, R = c - w / 2 - 1;
+	for (int y = 0; y < S; y++) {
+		uint32_t* row = (uint32_t*)((uint8_t*)o->pixels + y * o->pitch);
+		for (int x = 0; x < S; x++) {
+			float d = fabsf(sqrtf((x + 0.5f - c) * (x + 0.5f - c) + (y + 0.5f - c) * (y + 0.5f - c)) - R);
+			float k = w / 2 + 0.5f - d;
+			k = k < 0 ? 0 : k > 1 ? 1 : k;
+			row[x] = ((uint32_t)(k * 255) << 24) | 0xFFFFFF;
+		}
+	}
+	return o;
 }
 
+// one of six pieces of the star: the part of it between angles i*60 and (i+1)*60 degrees about its middle
+static SDL_Surface* shardPic(SDL_Surface* star, int i) {
+	int S = star->w;
+	SDL_Surface* o = SDL_CreateRGBSurfaceWithFormat(0, S, S, 32, SDL_PIXELFORMAT_ARGB8888);
+	if (!o)
+		return NULL;
+	float c = S / 2.0f, a0 = i * (float)M_PI / 3 - (float)M_PI / 2 + 0.3f;
+	for (int y = 0; y < S; y++) {
+		uint32_t *src = (uint32_t*)((uint8_t*)star->pixels + y * star->pitch), *dst = (uint32_t*)((uint8_t*)o->pixels + y * o->pitch);
+		for (int x = 0; x < S; x++) {
+			float a = atan2f(y + 0.5f - c, x + 0.5f - c) - a0;
+			while (a < 0)
+				a += 2 * (float)M_PI;
+			dst[x] = a < (float)M_PI / 3 ? src[x] : 0;
+		}
+	}
+	return o;
+}
+
+#define STAR_SPARKS 22
+#define STAR_SHARDS 6
+typedef struct {
+	SDL_Surface *star, *glow, *ring, *dot, *shard[STAR_SHARDS];
+	SDL_Texture *tstar, *tglow, *tring, *tdot, *tshard[STAR_SHARDS];
+	int S;
+} StarPics;
+
+static void starPicsFree(StarPics* p) {
+	SDL_Surface* all[4 + STAR_SHARDS] = {p->star, p->glow, p->ring, p->dot};
+	for (int i = 0; i < STAR_SHARDS; i++)
+		all[4 + i] = p->shard[i];
+	for (int i = 0; i < 4 + STAR_SHARDS; i++)
+		if (all[i]) {
+			PLAT_freeSurfaceTexture(all[i]);
+			SDL_FreeSurface(all[i]);
+		}
+	memset(p, 0, sizeof(*p));
+}
+
+static bool starPicsMake(StarPics* p, int S) {
+	if (p->S == S && p->tstar)
+		return true;
+	starPicsFree(p);
+	p->S = S;
+	p->star = filledStar(S, 0xFFFFFF), p->glow = glowDisc(S, 0xFFFFFF), p->ring = ringPic(S, (float)BOS_px(8));
+	p->dot = SDL_CreateRGBSurfaceWithFormat(0, 4, 4, 32, SDL_PIXELFORMAT_ARGB8888);
+	if (!p->star || !p->glow || !p->ring || !p->dot)
+		return false;
+	SDL_FillRect(p->dot, NULL, 0xFF000000);
+	p->tstar = PLAT_textureForSurface(p->star), p->tglow = PLAT_textureForSurface(p->glow);
+	p->tring = PLAT_textureForSurface(p->ring), p->tdot = PLAT_textureForSurface(p->dot);
+	for (int i = 0; i < STAR_SHARDS; i++) {
+		p->shard[i] = shardPic(p->star, i);
+		p->tshard[i] = p->shard[i] ? PLAT_textureForSurface(p->shard[i]) : NULL;
+	}
+	return p->tstar && p->tglow && p->tring && p->tdot;
+}
+
+static void starPicsDrop(StarPics* p) { // this frame's sprites of all of them
+	SDL_Texture* all[4] = {p->tstar, p->tglow, p->tring, p->tdot};
+	for (int i = 0; i < 4; i++)
+		PLAT_spriteRemove(all[i]);
+	for (int i = 0; i < STAR_SHARDS; i++)
+		PLAT_spriteRemove(p->tshard[i]);
+}
+
+// a picture w across centred at (cx, cy), tinted rgb, turned deg degrees
+static void starSprite(SDL_Texture* t, float cx, float cy, float w, float a, uint32_t rgb, float deg) {
+	if (!t || w < 1 || a <= 0.004f)
+		return;
+	SDL_Color c = {(rgb >> 16) & 255, (rgb >> 8) & 255, rgb & 255, 255};
+	int iw = (int)w;
+	PLAT_spriteAddTurned(t, &(SDL_Rect){(int)cx - iw / 2, (int)cy - iw / 2, iw, iw}, (Uint8)(255 * (a > 1 ? 1 : a)), c, deg);
+}
+
+static float clamp01(float v) {
+	return v < 0 ? 0 : v > 1 ? 1 : v;
+}
+
+static uint32_t mixRgb(uint32_t a, uint32_t b, float k) {
+	int r = (int)(((a >> 16) & 255) + (((int)(b >> 16) & 255) - (int)((a >> 16) & 255)) * k);
+	int g = (int)(((a >> 8) & 255) + (((int)(b >> 8) & 255) - (int)((a >> 8) & 255)) * k);
+	int l = (int)((a & 255) + (((int)b & 255) - (int)(a & 255)) * k);
+	return (uint32_t)(r << 16 | g << 8 | l);
+}
+
+#define STAR_GOLD 0xFFD60A
 static void starPop(SDL_Rect at, bool added) {
 	BOS_sfx(added ? BOS_SFX_FAV : BOS_SFX_UNFAV); // with the star, not after it
-	int ms = BOS_motionMs(added ? 900 : 600);
+	int ms = BOS_motionMs(added ? 1300 : 1000);
 	SDL_Surface* scr = GFX_getScreen();
 	if (ms <= 0 || !scr)
 		return;
-	int S = BOS_px(190);
-	static SDL_Surface *gold, *grey, *glow;
-	static int made;
-	if (made != S) {
-		SDL_Surface* old[3] = {gold, grey, glow};
-		for (int i = 0; i < 3; i++)
-			if (old[i]) {
-				PLAT_freeSurfaceTexture(old[i]);
-				SDL_FreeSurface(old[i]);
-			}
-		gold = filledStar(S, BOS_C_WARN), grey = filledStar(S, 0xB4B4BA), glow = glowDisc(S, BOS_C_WARN);
-		made = S;
-	}
-	SDL_Texture *tg = gold ? PLAT_textureForSurface(gold) : NULL, *tq = grey ? PLAT_textureForSurface(grey) : NULL,
-				*tw = glow ? PLAT_textureForSurface(glow) : NULL;
-	if (!tg)
+	static StarPics P;
+	if (!starPicsMake(&P, BOS_px(300)))
 		return;
-	int cx = at.w > 0 ? at.x + at.w / 2 : scr->w / 2, cy = at.h > 0 ? at.y + at.h / 2 : scr->h / 2;
+	float S = (float)P.S, W = (float)scr->w, H = (float)scr->h;
+	float cx = W / 2, cy = H / 2 - BOS_px(12); // the middle of the screen
+	float kx = at.w > 0 ? at.x + at.w / 2.0f : cx, ky = at.h > 0 ? at.y + at.h / 2.0f : cy; // the game's card
+	// the sparks: a fixed spread (the same burst every time), 4 colours
+	static const uint32_t spark_rgb[4] = {STAR_GOLD, 0xFFF2A8, 0xFF9F0A, 0xFFFFFF};
+	float sa[STAR_SPARKS], sv[STAR_SPARKS], ss[STAR_SPARKS], sg[STAR_SPARKS];
+	uint32_t seed = 12345;
+	for (int i = 0; i < STAR_SPARKS; i++) {
+		seed = seed * 1103515245u + 12345u;
+		float r1 = (seed >> 8 & 0xFFFF) / 65535.0f;
+		seed = seed * 1103515245u + 12345u;
+		float r2 = (seed >> 8 & 0xFFFF) / 65535.0f;
+		sa[i] = i * 2 * (float)M_PI / STAR_SPARKS + r1 * 0.4f, sv[i] = BOS_px(240) + r2 * BOS_px(260);
+		ss[i] = BOS_px(26) + r1 * BOS_px(36), sg[i] = r2;
+	}
 	uint32_t t0 = SDL_GetTicks();
 	for (;;) {
-		float t = (float)(SDL_GetTicks() - t0) / (float)ms;
-		if (t > 1)
-			t = 1;
-		PLAT_spriteRemove(tg);
-		PLAT_spriteRemove(tq);
-		PLAT_spriteRemove(tw);
-		float out = t < 0.7f ? 0 : (t - 0.7f) / 0.3f;
-		out = out * out * (3 - 2 * out); // the end: everything fades together, smoothly
+		float t = clamp01((float)(SDL_GetTicks() - t0) / (float)ms);
+		starPicsDrop(&P);
 		if (added) {
-			float g = t / 0.65f > 1 ? 1 : t / 0.65f;
-			starSprite(tw, cx, cy, (int)(S * (0.6f + 1.4f * BOS_easeOut3(g))), 0.85f * (1 - g));
-			float p = BOS_easeOut3((t - 0.1f) / 0.7f); // the sparks: out from under the star, smaller as they go
-			if (t > 0.1f && p < 1)
-				for (int i = 0; i < 8; i++) {
-					float ang = i * (float)M_PI / 4 + 0.39f, rad = S * (0.3f + 0.8f * p);
-					starSprite(tg, cx + (int)(cosf(ang) * rad), cy + (int)(sinf(ang) * rad), (int)(S * 0.22f * (1 - 0.55f * p)),
-							   (1 - p) * (t < 0.18f ? (t - 0.1f) / 0.08f : 1));
+			float dim = t < 0.12f ? t / 0.12f : t < 0.75f ? 1 : 1 - (t - 0.75f) / 0.25f;
+			starSprite(P.tdot, W / 2, H / 2, W > H ? W + 8 : H + 8, 0.55f * dim, 0, 0); // the page dims
+			float ga = t < 0.7f ? clamp01(t / 0.15f) : clamp01(1 - (t - 0.7f) / 0.15f);
+			starSprite(P.tglow, cx, cy, S * 2.3f, 0.65f * ga, 0xFFC828, 0);
+			if (t > 0.12f && t < 0.6f) { // the ring of light races out
+				float k = (t - 0.12f) / 0.48f;
+				starSprite(P.tring, cx, cy, S * (0.3f + 2.3f * BOS_easeOut3(k)), 1 - k, STAR_GOLD, 0);
+			}
+			float k = (t - 0.12f) / 0.7f; // the burst: out fast, falling, smaller, turning
+			if (k > 0 && k < 1)
+				for (int i = 0; i < STAR_SPARKS; i++) {
+					float d = BOS_easeOut3(k) * sv[i];
+					starSprite(P.tstar, cx + cosf(sa[i]) * d, cy + sinf(sa[i]) * d + BOS_px(240) * k * k * sg[i],
+							   ss[i] * (1 - 0.5f * k), 1 - k, spark_rgb[i & 3], (sa[i] + k * 6) * 57.3f);
 				}
-			float sc = BOS_easeBack(t / 0.4f, 1.4f) * (1 - 0.1f * out);
-			starSprite(tg, cx, cy, (int)(S * sc), (t < 0.1f ? t / 0.1f : 1) * (1 - out));
+			float x = cx, y = cy, w, deg = 0;
+			if (t < 0.25f) { // spins in past its size
+				float q = t / 0.25f;
+				w = S * BOS_easeBack(q, 1.6f), deg = -216 * (1 - BOS_easeOut3(q));
+			} else if (t < 0.72f) { // a pulse that dies away
+				float q = (t - 0.25f) / 0.47f;
+				w = S * (1 + 0.06f * sinf((t - 0.25f) * 40) * (1 - q));
+			} else { // down into the game's card, turning once
+				float q = BOS_easeOut3(clamp01((t - 0.72f) / 0.21f));
+				x = cx + (kx - cx) * q, y = cy + (ky - cy) * q, w = S + (S * 0.12f - S) * q, deg = 360 * q;
+			}
+			if (t < 0.93f)
+				starSprite(P.tstar, x, y, w, 1, STAR_GOLD, deg);
+			if (t > 0.2f && t < 0.72f) // a glint on its upper left
+				starSprite(P.tstar, x - w * 0.22f, y - w * 0.24f, w * 0.18f, 0.9f * (1 - (t - 0.2f) / 0.52f), 0xFFFBE0, 20);
+			if (t >= 0.9f) { // it lands: a small ring pings on the card
+				float q = (t - 0.9f) / 0.1f;
+				starSprite(P.tring, kx, ky, S * (0.15f + 0.45f * q), 1 - q, STAR_GOLD, 0);
+				starSprite(P.tglow, kx, ky, S * 0.6f, 0.6f * (1 - q), 0xFFC828, 0);
+			}
 		} else {
-			float a = t < 0.08f ? t / 0.08f : 1, grey_k = t < 0.1f ? 0 : t > 0.4f ? 1 : (t - 0.1f) / 0.3f;
-			float d = t < 0.25f ? 0 : BOS_easeOut3((t - 0.25f) / 0.75f), f = t < 0.35f ? 1 : 1 - (t - 0.35f) / 0.65f;
-			f = f * f * (3 - 2 * f);
-			int w = (int)(S * (1 - 0.45f * d)), y = cy + (int)(BOS_px(60) * d);
-			starSprite(tg, cx, y, w, a * (1 - grey_k) * f);
-			starSprite(tq, cx, y, w, a * grey_k * f);
+			float dim = t < 0.15f ? t / 0.15f : t > 0.8f ? 1 - (t - 0.8f) / 0.2f : 1;
+			starSprite(P.tdot, W / 2, H / 2, W > H ? W + 8 : H + 8, 0.45f * dim, 0, 0);
+			if (t < 0.35f) { // up out of the card, darker, a shake, cracks
+				float q = t / 0.35f, m = BOS_easeOut3(clamp01(q * 1.6f));
+				float x = kx + (cx - kx) * m, y = ky + (cy - ky) * m, w = S * (0.12f + (0.85f - 0.12f) * m);
+				if (q > 0.6f)
+					x += sinf(q * 90) * BOS_px(12) * (q - 0.6f) / 0.4f;
+				uint32_t col = q > 0.6f ? mixRgb(STAR_GOLD, 0xC9A800, (q - 0.6f) / 0.4f) : STAR_GOLD;
+				if (q < 0.75f)
+					starSprite(P.tstar, x, y, w, 1, col, 0);
+				else { // the cracks open: the six pieces a hair apart
+					float gap = BOS_px(4) * (q - 0.75f) / 0.25f;
+					for (int i = 0; i < STAR_SHARDS; i++) {
+						float a = i * (float)M_PI / 3 - (float)M_PI / 2 + 0.3f + (float)M_PI / 6;
+						starSprite(P.tshard[i], x + cosf(a) * gap, y + sinf(a) * gap, w, 1, col, 0);
+					}
+				}
+			} else { // the pieces fall, turning grey; a white flash where it broke
+				float q = (t - 0.35f) / 0.65f, w = S * 0.85f;
+				uint32_t col = mixRgb(0xC9A800, 0x78787C, clamp01(q * 2));
+				for (int i = 0; i < STAR_SHARDS; i++) {
+					float a = i * (float)M_PI / 3 - (float)M_PI / 2 + 0.3f + (float)M_PI / 6, spin = (i & 1 ? 1 : -1) * (0.6f + 0.15f * i);
+					float x = cx + cosf(a) * q * BOS_px(240), y = cy + (sinf(a) - 0.6f) * q * BOS_px(160) + BOS_px(760) * q * q;
+					// each piece turns about its own middle, not the star's: the picture turns about the star's
+					// middle, so it is moved back by where that carries the piece's middle
+					float th = spin * q * 2.6f, mx = cosf(a) * w * 0.2f, my = sinf(a) * w * 0.2f;
+					x += mx - (cosf(th) * mx - sinf(th) * my), y += my - (sinf(th) * mx + cosf(th) * my);
+					starSprite(P.tshard[i], x, y, w, 1 - q, col, th * 57.3f);
+				}
+				if (q < 0.4f)
+					starSprite(P.tglow, cx, cy, BOS_px(40) + BOS_px(240) * q, 0.6f * (1 - q / 0.4f), 0xFFFFFF, 0);
+			}
 		}
 		PLAT_GPU_Flip();
 		if (t >= 1)
 			break;
 	}
-	PLAT_spriteRemove(tg);
-	PLAT_spriteRemove(tq);
-	PLAT_spriteRemove(tw);
+	starPicsDrop(&P);
 }
 
 #include "bos_games.inc"

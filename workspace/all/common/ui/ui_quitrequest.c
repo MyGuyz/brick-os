@@ -1,5 +1,6 @@
 #include "ui_quitrequest.h"
-#include "ui_confirmdialog.h"
+#include "bos_ui.h"
+#include "i18n.h"
 #include "api.h"
 #include "defines.h"
 
@@ -15,9 +16,10 @@ void UI_handleQuitRequest(SDL_Surface* screen, bool* quit, bool* dirty,
 
 	PAD_reset();
 
-	// UI_confirmModal keeps PWR_update running, so auto-sleep and the power
-	// button still work while the prompt is up
-	if (UI_confirmModal(screen, title, subtitle, NULL, false, true))
+	// the leave popup every app's B uses (DESIGN 5.7, backlog §7.4); it keeps auto-sleep and the power key working.
+	// The box has the question only: `subtitle` ("Your settings are automatically saved") is not shown.
+	(void)subtitle;
+	if (BOS_askLeave(screen, I18N_text(title)))
 		*quit = true;
 	*dirty = true;
 }

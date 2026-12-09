@@ -4704,6 +4704,12 @@ void PWR_update(bool* _dirty, IndicatorType* _show_setting, PWR_callback_t befor
 			show_setting = INDICATOR_VOLUME;
 			setting_shown_at = now;
 		}
+		// the status bar's mute icon follows the level: keymon's HUD shows the change, so nothing else repaints
+		static int was_mute_icon = -1;
+		int mute_icon = speaker_muted || GetVolume() == 0;
+		if (was_mute_icon != -1 && mute_icon != was_mute_icon)
+			dirty = true;
+		was_mute_icon = mute_icon;
 	}
 
 	LEDS_applyRules();

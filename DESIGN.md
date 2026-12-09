@@ -214,10 +214,29 @@ Nothing on screen is smaller than 22.
 | Back to Home | Fade in from black | 200 ms |
 | Focus | The highlight tweens to its new place | 120–180 ms |
 | Carousel, wheel | The spring of §5.3 | ~200 ms |
-| Sheet / pop-up | Slides up from the bottom; the page behind dims to 60 % black | 220 ms |
+| Sheet | Slides up from the bottom; the page behind dims to 60 % black | 220 ms |
+| Leave popup ("ออกจาก … ไหม") | A box pops up in the middle (88 % → past its size → 100 %); the page dims to 60 % black. Closing: shrinks to 94 % and fades | 240 / 160 ms |
 | Toggle | The knob slides; the track colour cross-fades | 150 ms |
 | End of a list | A held direction with nowhere to go: the page nudges 12 px towards the wall and back, once per hold (§5.10 bump) | 160 ms |
 
+- **Order: the rules every move follows (2026-12-09, user: "ทำเป็นระบบ อะไรควรมาก่อนมาหลัง"):**
+  1. **One base colour.** What dims, fades or arrives goes toward the theme's background (ธีมสี › พื้นหลัง: black or
+     dark grey), never toward black on a grey theme: page moves add the rest of the way to it, the black under an
+     arriving page and the clear when an app quits are it (`generic_video.c` `baseRgb` / `baseLift`).
+  2. **A page carries its own background.** A page whose background is the cover tone (§5.13) moves with its tone:
+     the picture kept of the old page has its tone under it (it was kept with black there: the black flash), and
+     the coming page's tone moves under it (the old page showed through it).
+  3. **Bottom to top, one layer each:** base colour → background picture (cover tone) → the page → its pictures →
+     the focus (DESIGN §1) → an overlay (sheet, leave popup, keyboard, the star) → the system HUD (keymon) → toasts.
+     While an overlay moves, the page under it is still.
+  4. **Drawn first, then moved.** A page is drawn whole before it moves; what is already on the screen does not move
+     again: in the in-game Options (and Settings) the root shows the focused category's page on the right, so
+     going into it (or back) moves only the focus (it slid the same page over itself: "ทับข้อความที่ขึ้นอยู่แล้ว").
+  5. **One at a time.** A new press mid-way bends the running path from where it is (below); an overlay takes no
+     press until it is open.
+  6. **Sound with the first frame**, never after the picture.
+  7. **The bars tell the truth at once:** the status bar repaints the moment one of its icons changes (the mute icon
+     follows the volume: keymon's HUD shows the level, so nothing else repainted it).
 - **As built (2026-11-13; board `design/v2-MotionSound.html`, kit `common/ui/bos_motion.c`):**
   - One curve everywhere: out-quart (the board's `cubic-bezier(.2,.8,.2,1)`).
   - A move starts from where the thing is: a new press mid-way bends the path, nothing jumps.
@@ -239,7 +258,16 @@ Nothing on screen is smaller than 22.
   - **The sheet** (`ContextMenu`, every app's MENU / SELECT sheet) slides up from the hint bar over a dim that
     deepens to 60 %, 220 ms, moved by the GPU (16-17 ms a frame). An open sheet that nothing changes draws nothing
     (Files and the image viewer used to draw every frame while it was up).
-  - Not yet: YouTube (its own code), and the list-end bump in the apps that lack it.
+  - **The leave popup** (2026-12-09, mockup brick_center_popup_and_grand_star_mockup, replaces the sheet that rose
+    from the bottom): every app's "ออกจาก … ไหม" (`BOS_askQuit` / `BOS_askLeave`) and YouTube's. The §7.1 card
+    (660 wide, `surface`, radius 28): a `danger` circle 88 with `power`, the question 40/700 centred (up to 3 lines),
+    then two buttons side by side, 80 high, fully round, on `surface2`: **ออก** (words in `danger`) and **ยกเลิก**.
+    The focus starts on ยกเลิก (a slip of A does not leave) and glides between them 120 ms; on ออก it is `danger`
+    with white words, on ยกเลิก the focus colour. ◀▶ (and ▲▼) move, A picks, B is ยกเลิก. Hints: A เลือก · B ยกเลิก.
+    Opening: the dim deepens to 60 % while the box pops from 88 % past its size and settles, 240 ms. ยกเลิก / B: it
+    shrinks to 94 % and fades with the dim, 160 ms. ออก: the app leaves at once (Home's shrink takes over). While it
+    moves the box is a GPU sprite; once still it is drawn on the page.
+  - Not yet: YouTube's page moves (its own code), and the list-end bump in the apps that lack it.
 - **Press animations (suggested 2026-12-06 with สุ่มเกม v3; the user: "ทำทั้งหมดเลย" 2026-12-09):**
   - **Reworked 2026-12-09 after the user tried them** ("ไวมากและไม่สมูท", "ไม่เห็นผล", the keyboard "กดกลับไม่เลื่อนลง",
     the star "ไม่ชัดเจน", the card close "ดูแปลกๆ"; wanted: smooth, one movement, no seams). The slides the eye
@@ -262,11 +290,15 @@ Nothing on screen is smaller than 22.
      40 %, 240 ms, overshooting about 2 %. **Closing the keyboard** (B on an empty field, SELECT, START / ค้นหา) it
      goes down off the screen, 260 ms, while the page under it comes back up from 40 % (`BOS_TR_DOWN`).
   4. Every game opens with the loading scene of §5.13 (built).
-  5. **X on a game (เพิ่มในรายการโปรด):** its own sound at once (`BOS_SFX_FAV`: C E G up and a high C left ringing;
-     each ชุดเสียง has one). A gold glow swells and fades behind a gold star (190 px) that pops past its size and
-     settles, 8 small stars fly out and fade, then everything fades together, 0.9 s. **Taken out:** `BOS_SFX_UNFAV`
-     (a soft fall of a fifth); the gold star is there, turns grey, sinks 60 px and shrinks away, 0.6 s. GPU sprites
-     over the page, which is not drawn again; the pictures are made once (the star from its edge distance: no stall).
+  5. **X on a game (เพิ่มในรายการโปรด), v3 2026-12-09** (user: "อลังการกว่านี้ เหมือนชอบเกมนี้จริงๆ", mockup
+     brick_center_popup_and_grand_star_mockup): **Put in, 1.3 s:** the page dims to 55 %, a gold star (300 px) spins
+     in from nothing past its size and settles, a ring of light races out, 22 small stars (gold, pale gold, orange,
+     white) burst and fall turning, a glint sits on its upper left, it pulses, then it flies down into the game's
+     card turning once and a small ring pings there. Sound `BOS_SFX_FAV`: C E G C E up, a held C E G chord, four
+     sparkles (1.1 s). **Taken out, 1.0 s:** the star comes up out of the card, darkens, shakes, its six pieces crack
+     a hair apart, then break and fall turning grey behind a white flash. Sound `BOS_SFX_UNFAV`: two falling slides,
+     a low thud as it breaks, three small crunches. Each ชุดเสียง has its own pair. GPU sprites over the page (turned
+     ones: `PLAT_spriteAddTurned`), white pictures tinted when drawn, made once.
   6. **X on a เล่นต่อ card (ปิด), one movement, 300 ms:** the card sinks 40 px, shrinks to 75 % and is gone by 80 % of
      the way, drawn under the others, while the cards after it slide left into its place (the last card closing: the
      ones before it slide right); the caption fades out and the next one fades in (160 ms).

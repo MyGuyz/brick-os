@@ -244,6 +244,8 @@ Controls	การควบคุม
 Shortcuts	ปุ่มลัด
 Frontend	ทั่วไป
 Emulator Settings	ตั้งค่าอีมูเลเตอร์
+Exit Emulator Settings?	ออกจากตั้งค่าอีมูเลเตอร์ไหม
+Exit Launch Options?	ออกจากตัวเลือกการเปิดไหม
 Shader Settings	ตั้งค่าเชดเดอร์
 Screen Scaling	การขยายภาพ
 Screen Effect	เอฟเฟกต์หน้าจอ
@@ -364,7 +366,7 @@ Checking for update..	กำลังตรวจหาอัปเดต…
 Fetching release info...	กำลังดึงข้อมูลเวอร์ชัน...
 Press any button to close	กดปุ่มใดก็ได้เพื่อปิด
 Your settings are automatically saved	การตั้งค่าบันทึกอัตโนมัติ
-Exit Settings?	ออกจากการตั้งค่า?
+Exit Settings?	ออกจากตั้งค่าไหม
 Reset to defaults?	คืนค่าเริ่มต้น?
 Wrong PIN. Try again.	PIN ไม่ถูก ลองใหม่
 PINs did not match. Try again.	PIN ไม่ตรงกัน ลองใหม่
@@ -1090,7 +1092,6 @@ Public domain	สาธารณะ
 Type	พิมพ์
 Leave %s?	ออกจาก %s ไหม
 Leave	ออก
-Stay	อยู่ต่อ
 RetroAchievements	RetroAchievements
 Move saves and states between two Bricks	ย้ายเซฟและเซฟสเตตระหว่าง Brick สองเครื่อง
 Via USB-C cable	ผ่านสาย USB-C

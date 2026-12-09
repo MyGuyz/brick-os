@@ -12,45 +12,122 @@
 #include "api.h"
 #include <stdio.h>
 #include <string.h>
+#include <math.h>
 
-// ---- leaving an app (DESIGN 7.7): the §5.7 sheet YouTube's render_quit_prompt draws, for every app ----
-// The page behind is the frame on screen, dimmed to 60 % black between the bars once; the sheet (surface, radius
-// 32) slides up from the hint bar (220 ms): the question 34/700, then rows 88 (40/500, 600 focused) with an icon 32.
+// ---- leaving an app (DESIGN 7.7, §5.7 "Leave popup", v3 2026-12-09): a box in the middle, for every app ----
+// The page behind is the frame on screen; it dims to 60 % black between the bars while the box pops up from 88 %
+// past its size and settles (240 ms); closing shrinks it to 94 % and fades it with the dim (160 ms). The box is the
+// §7.1 card (660 wide, surface, radius 28): a danger circle 88 with `power`, the question 40/700 centred (3 lines),
+// then two buttons side by side, 80 high, radius 40: ออก (danger words) and ยกเลิก. The focus starts on ยกเลิก and
+// glides between them 120 ms; on ออก it is red with white words. While it moves the box is a GPU sprite; once still
+// it is drawn on the page.
 typedef struct {
-	SDL_Surface* back;
+	SDL_Surface *back, *dimmed, *box, *dot;
 	char head[192];
 	int sel;
+	BosGlide g;
 	uint32_t t0;
-	int ms;
+	int ms, w, h;
+	bool back_up; // the page is on the GPU already: the moving frames send nothing more
 } QuitAsk;
+
+#define QUIT_PAD 40
+#define QUIT_BTN_H 80
+
+static int quitHeight(const char* head, int w) {
+	int pad = BOS_px(QUIT_PAD), inner = w - 2 * pad;
+	return pad + BOS_px(88) + BOS_px(22) + BOS_textLines(head, 40, 700, inner, 3) * BOS_lineH(40) + BOS_px(32) +
+		   BOS_px(QUIT_BTN_H) + pad;
+}
+
+// the box at (x, y) on s; f: the focus's place, 0 on ออก, 1 on ยกเลิก
+static void quitBox(SDL_Surface* s, int x, int y, QuitAsk* q, float f, bool fill) {
+	const BosTheme* th = BOS_theme();
+	int w = q->w, h = q->h, pad = BOS_px(QUIT_PAD), inner = w - 2 * pad, circ = BOS_px(88), ic = BOS_px(50);
+	if (fill)
+		BOS_rrect(s, x, y, w, h, BOS_px(28), th->surface);
+	int ty = y + pad, cx = x + w / 2;
+	BOS_rrect(s, cx - circ / 2, ty, circ, circ, circ / 2, BOS_C_DANGER);
+	BOS_icon(s, "power", 0xFFFFFF, 1, cx - ic / 2, ty + (circ - ic) / 2, ic);
+	ty += circ + BOS_px(22);
+	BOS_textWrapCentre(s, q->head, 40, 700, BOS_C_TEXT, 1, x + pad, ty, inner, 3);
+	int by = y + h - pad - BOS_px(QUIT_BTN_H), gap = BOS_px(24), bw = (inner - gap) / 2, bh = BOS_px(QUIT_BTN_H);
+	for (int i = 0; i < 2; i++)
+		BOS_rrect(s, x + pad + i * (bw + gap), by, bw, bh, bh / 2, th->surface2);
+	int near = f < 0.5f ? 0 : 1, fx = x + pad + (int)(f * (bw + gap));
+	BOS_rrect(s, fx, by, bw, bh, bh / 2, near == 0 ? BOS_C_DANGER : th->focus); // the focus, last (DESIGN §1)
+	static const char* const words[2] = {"Leave", "Cancel"};
+	for (int i = 0; i < 2; i++) {
+		const char* wd = I18N_text(words[i]);
+		uint32_t tc = i == near ? (i == 0 ? 0xFFFFFF : th->onfocus) : i == 0 ? BOS_C_DANGER : BOS_C_TEXT;
+		int tw = BOS_textW(wd, 34, 600);
+		BOS_textMid(s, wd, 34, 600, tc, 1, x + pad + i * (bw + gap) + (bw - tw) / 2, by + bh / 2);
+	}
+}
+
+// the box as a picture with see-through round corners, for the GPU while it pops or closes
+static SDL_Surface* quitPicture(QuitAsk* q) {
+	SDL_Surface* o = SDL_CreateRGBSurfaceWithFormat(0, q->w, q->h, 32, SDL_PIXELFORMAT_ARGB8888);
+	if (!o)
+		return NULL;
+	SDL_FillRect(o, NULL, BOS_map(o, BOS_theme()->surface));
+	quitBox(o, 0, 0, q, (float)q->sel, false);
+	float r = (float)BOS_px(28);
+	for (int y = 0; y < q->h; y++) {
+		uint32_t* row = (uint32_t*)((uint8_t*)o->pixels + y * o->pitch);
+		for (int x = 0; x < q->w; x++) {
+			float dx = x + 0.5f < r ? r - (x + 0.5f) : x + 0.5f > q->w - r ? x + 0.5f - (q->w - r) : 0;
+			float dy = y + 0.5f < r ? r - (y + 0.5f) : y + 0.5f > q->h - r ? y + 0.5f - (q->h - r) : 0;
+			if (dx <= 0 || dy <= 0)
+				continue;
+			float k = r + 0.5f - sqrtf(dx * dx + dy * dy);
+			k = k < 0 ? 0 : k > 1 ? 1 : k;
+			row[x] = (row[x] & 0xFFFFFF) | ((uint32_t)(k * 255) << 24);
+		}
+	}
+	return o;
+}
+
+// one frame of the pop (k 0..1, opening) or the close (k 1..0): the page, the dim and the box as GPU sprites
+static void quitMoving(SDL_Surface* s, QuitAsk* q, float dim, float scale, float alpha) {
+	if (q->back_up)
+		PLAT_skipUpload(); // only the sprites move (a whole-screen upload is ~10 ms a frame)
+	else
+		SDL_BlitSurface(q->back, NULL, s, NULL);
+	q->back_up = true;
+	SDL_Texture *td = q->dot ? PLAT_textureForSurface(q->dot) : NULL, *tb = q->box ? PLAT_textureForSurface(q->box) : NULL;
+	PLAT_spriteRemove(td);
+	PLAT_spriteRemove(tb);
+	int top = BOS_px(BOS_BAR_H);
+	if (td && dim > 0)
+		PLAT_spriteAdd(td, NULL, &(SDL_Rect){0, top, s->w, s->h - 2 * top}, (Uint8)(153 * dim), NULL);
+	int w = (int)(q->w * scale), h = (int)(q->h * scale), cy = top + (s->h - 2 * top) * 47 / 100;
+	if (tb && alpha > 0)
+		PLAT_spriteAdd(tb, NULL, &(SDL_Rect){(s->w - w) / 2, cy - h / 2, w, h}, (Uint8)(255 * (alpha > 1 ? 1 : alpha)), NULL);
+}
+
+static void quitDropSprites(QuitAsk* q) {
+	if (q->dot)
+		PLAT_spriteRemove(PLAT_textureForSurface(q->dot));
+	if (q->box)
+		PLAT_spriteRemove(PLAT_textureForSurface(q->box));
+}
 
 static void quitRender(SDL_Surface* s, void* vctx) {
 	QuitAsk* q = vctx;
-	const BosTheme* th = BOS_theme();
-	SDL_BlitSurface(q->back, NULL, s, NULL);
-	int W = s->w, bottom = s->h - BOS_px(BOS_BAR_H), rh = BOS_px(88), padx = BOS_px(40);
-	int head = BOS_px(24) + BOS_lineH(34) + BOS_px(16), sh = head + 2 * rh + BOS_px(28);
 	float t = q->ms > 0 ? (SDL_GetTicks() - q->t0) / (float)q->ms : 1;
-	int top = bottom - sh + (t < 1 ? (int)(sh * (1 - BOS_ease(t))) : 0);
-	BOS_rrect(s, 0, top, W, sh + BOS_px(40), BOS_px(32), th->surface);
-	char h[192];
-	BOS_fit(q->head, 34, 700, W - 2 * padx, h, sizeof(h));
-	BOS_text(s, h, 34, 700, BOS_C_TEXT, 1, padx, top + BOS_px(24));
-	static const char* const words[2] = {"Leave", "Stay"};
-	static const char* const icons[2] = {"power", "play"};
-	for (int i = 0; i < 2; i++) {
-		int x = padx - BOS_px(8), y = top + head + i * rh, w = W - 2 * padx + BOS_px(16);
-		bool foc = i == q->sel;
-		if (foc) {
-			int dw = w / 50, dh = rh / 50;
-			BOS_rrect(s, x - dw, y - dh, w + 2 * dw, rh + 2 * dh, BOS_px(22), th->focus);
-		}
-		uint32_t tc = foc ? th->onfocus : i == 0 ? BOS_C_DANGER : BOS_C_TEXT;
-		int lx = x + BOS_px(28), cy = y + rh / 2, ic = BOS_px(32);
-		BOS_icon(s, icons[i], tc, 1, lx, cy - ic / 2, ic);
-		BOS_textMid(s, I18N_text(words[i]), 40, foc ? 600 : 500, tc, 1, lx + BOS_px(48), cy);
+	if (t < 1 && q->box) {
+		float a = t * 2.5f;
+		quitMoving(s, q, BOS_easeOut3(t), 0.88f + 0.12f * BOS_easeBack(t, 1.2f), a > 1 ? 1 : a);
+		return;
 	}
-	BosHint r[2] = {{"A", I18N_text("Select")}, {"B", I18N_text("Close")}};
+	quitDropSprites(q);
+	q->back_up = false;
+	SDL_BlitSurface(q->dimmed, NULL, s, NULL);
+	int top = BOS_px(BOS_BAR_H), cy = top + (s->h - 2 * top) * 47 / 100;
+	float f = BOS_glideTo(&q->g, (float)q->sel, 120, false);
+	quitBox(s, (s->w - q->w) / 2, cy - q->h / 2, q, f, true);
+	BosHint r[2] = {{"A", I18N_text("Select")}, {"B", I18N_text("Cancel")}};
 	BOS_hintBar(s, r, 2, NULL, 0);
 }
 
@@ -65,7 +142,7 @@ static int quitHandle(void* vctx) {
 		q->sel ^= 1;
 		return UI_MODAL_DIRTY;
 	}
-	return SDL_GetTicks() - q->t0 < (uint32_t)q->ms + 20 ? UI_MODAL_DIRTY : UI_MODAL_CONTINUE;
+	return SDL_GetTicks() - q->t0 < (uint32_t)q->ms + 20 || BOS_glideMoving(&q->g) ? UI_MODAL_DIRTY : UI_MODAL_CONTINUE;
 }
 
 bool BOS_askQuit(SDL_Surface* screen, const char* app) {
@@ -77,34 +154,70 @@ bool BOS_askQuit(SDL_Surface* screen, const char* app) {
 	return BOS_askLeave(screen, head);
 }
 
-// the same sheet with the app's own question (already translated)
+// the same box with the app's own question (already translated)
 bool BOS_askLeave(SDL_Surface* screen, const char* question) {
 	QuitAsk q = {0};
-	q.back = SDL_ConvertSurface(screen, screen->format, 0);
-	if (q.back) { // the page behind, 60 % black between the bars
-		int top = BOS_px(BOS_BAR_H), bh = screen->h - 2 * top;
-		SDL_Surface* dim = SDL_CreateRGBSurfaceWithFormat(0, screen->w, bh, 32, SDL_PIXELFORMAT_ARGB8888);
-		if (dim) {
-			SDL_FillRect(dim, NULL, SDL_MapRGBA(dim->format, 0, 0, 0, 153));
-			SDL_SetSurfaceBlendMode(dim, SDL_BLENDMODE_BLEND);
-			SDL_BlitSurface(dim, NULL, q.back, &(SDL_Rect){0, top, screen->w, bh});
-			SDL_FreeSurface(dim);
-		}
-	}
 	snprintf(q.head, sizeof(q.head), "%s", question);
+	q.sel = 1; // ยกเลิก: a slip of A does not leave
+	q.w = BOS_px(660), q.h = quitHeight(q.head, q.w);
+	q.back = SDL_ConvertSurface(screen, screen->format, 0);
+	q.dimmed = SDL_ConvertSurface(screen, screen->format, 0);
+	if (!q.back || !q.dimmed) {
+		if (q.back)
+			SDL_FreeSurface(q.back);
+		if (q.dimmed)
+			SDL_FreeSurface(q.dimmed);
+		return true; // no memory for the picture: leave as before
+	}
+	int top = BOS_px(BOS_BAR_H), bh = screen->h - 2 * top; // the page behind, 60 % black between the bars
+	SDL_Surface* dim = SDL_CreateRGBSurfaceWithFormat(0, screen->w, bh, 32, SDL_PIXELFORMAT_ARGB8888);
+	if (dim) {
+		SDL_FillRect(dim, NULL, SDL_MapRGBA(dim->format, 0, 0, 0, 153));
+		SDL_SetSurfaceBlendMode(dim, SDL_BLENDMODE_BLEND);
+		SDL_BlitSurface(dim, NULL, q.dimmed, &(SDL_Rect){0, top, screen->w, bh});
+		SDL_FreeSurface(dim);
+	}
+	q.ms = BOS_motionMs(240);
+	if (q.ms > 0) { // the GPU pictures for the pop; without them it appears at once
+		q.box = quitPicture(&q);
+		q.dot = SDL_CreateRGBSurfaceWithFormat(0, 4, 4, 32, SDL_PIXELFORMAT_ARGB8888);
+		if (q.dot)
+			SDL_FillRect(q.dot, NULL, 0xFF000000);
+	}
 	q.t0 = SDL_GetTicks();
-	q.ms = BOS_motionMs(220);
 	BOS_partialCancel();
 	BOS_transCancel();
 	BOS_sfx(BOS_SFX_OPEN);
 	BOS_sfxFlush();
-	int r = 0;
-	if (q.back) {
-		UI_ModalOpts o = {screen, quitRender, quitHandle, &q, NULL, 0, false, true};
-		r = UI_modalLoop(&o);
-		SDL_FreeSurface(q.back);
-	} else
-		r = 1; // no memory for the picture: leave as before
+	UI_ModalOpts o = {screen, quitRender, quitHandle, &q, NULL, 0, false, true};
+	int r = UI_modalLoop(&o);
+	int close = r == 1 ? 0 : BOS_motionMs(160);
+	if (close > 0 && q.box) { // staying: it shrinks a little and fades with the dim
+		SDL_Surface* was = q.box;
+		PLAT_freeSurfaceTexture(was);
+		SDL_FreeSurface(was);
+		q.box = quitPicture(&q); // with the focus where it is now
+		uint32_t c0 = SDL_GetTicks();
+		for (;;) {
+			float t = (SDL_GetTicks() - c0) / (float)close;
+			if (t > 1)
+				t = 1;
+			float e = BOS_easeOut3(t);
+			quitMoving(screen, &q, 1 - e, 1 - 0.06f * e, 1 - e);
+			GFX_flip(screen);
+			if (t >= 1)
+				break;
+		}
+	}
+	quitDropSprites(&q);
+	SDL_Surface* pics[2] = {q.box, q.dot};
+	for (int i = 0; i < 2; i++)
+		if (pics[i]) {
+			PLAT_freeSurfaceTexture(pics[i]);
+			SDL_FreeSurface(pics[i]);
+		}
+	SDL_FreeSurface(q.back);
+	SDL_FreeSurface(q.dimmed);
 	return r == 1;
 }
 

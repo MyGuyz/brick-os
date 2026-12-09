@@ -19,7 +19,7 @@
 						  // Brick Pro, so it stays open while the menus are in use and is opened ahead at start)
 #define SFX_LATE_MS 250	 // a sound that waited longer than this for the device is dropped, not played late
 #define SFX_USER_DIR SHARED_USERDATA_PATH "/sounds"
-#define SFX_TONES 8 // tones in one sound at most
+#define SFX_TONES 12 // tones in one sound at most
 
 typedef struct {
 	float f, d, g, to, at; // Hz, seconds, gain 0..1, slide to Hz (0 = none), start offset seconds
@@ -43,9 +43,14 @@ static const Pack packs[3] = {
 			// a fanfare: G C E up, a held C+G chord, two sparkles on top
 			[BOS_SFX_WIN] = {{784, .09f, .15f}, {1047, .09f, .15f, 0, .08f}, {1319, .09f, .15f, 0, .16f}, {1047, .45f, .13f, 0, .24f},
 							 {1568, .45f, .13f, 0, .24f}, {2093, .16f, .08f, 0, .40f}, {2637, .22f, .07f, 0, .50f}},
-			// C E G up and a high C left ringing; out: a soft fall of a fifth
-			[BOS_SFX_FAV] = {{1047, .07f, .15f}, {1319, .07f, .15f, 0, .06f}, {1568, .07f, .15f, 0, .12f}, {2093, .30f, .14f, 0, .18f}},
-			[BOS_SFX_UNFAV] = {{784, .09f, .15f}, {523, .18f, .15f, 0, .08f}},
+			// in (§5.7 "star", 2026-12-09 v3): C E G C E up, a held C E G chord, four sparkles on top, 1.1 s
+			[BOS_SFX_FAV] = {{523, .22f, .13f}, {659, .22f, .13f, 0, .06f}, {784, .22f, .13f, 0, .12f}, {1047, .22f, .13f, 0, .18f},
+							 {1319, .26f, .13f, 0, .24f}, {1047, .70f, .07f, 0, .34f}, {1319, .70f, .07f, 0, .34f},
+							 {1568, .70f, .07f, 0, .34f}, {2637, .18f, .05f, 0, .45f}, {3136, .18f, .05f, 0, .52f},
+							 {3951, .18f, .05f, 0, .59f}, {3136, .22f, .04f, 0, .66f}},
+			// out: two falling slides, a low thud as it breaks, three small crunches
+			[BOS_SFX_UNFAV] = {{880, .35f, .15f, 330}, {660, .35f, .09f, 247, .05f}, {110, .25f, .26f, 60, .38f},
+							   {1400, .06f, .05f, 0, .40f}, {1100, .06f, .05f, 0, .45f}, {900, .06f, .05f, 0, .50f}},
 		}},
 	{1, {
 			[BOS_SFX_MOVE] = {{1800, .012f, .20f}},
@@ -58,8 +63,11 @@ static const Pack packs[3] = {
 			[BOS_SFX_LAUNCH] = {{1400, .02f, .25f}, {2100, .02f, .25f, 0, .05f}, {2800, .12f, .22f, 0, .10f}},
 			[BOS_SFX_WIN] = {{1400, .02f, .25f}, {1800, .02f, .25f, 0, .05f}, {2100, .02f, .25f, 0, .10f}, {2800, .15f, .22f, 0, .15f},
 							 {3500, .12f, .15f, 0, .26f}},
-			[BOS_SFX_FAV] = {{1800, .02f, .25f}, {2400, .02f, .25f, 0, .05f}, {3200, .12f, .22f, 0, .10f}},
-			[BOS_SFX_UNFAV] = {{2000, .03f, .22f}, {1300, .05f, .22f, 0, .05f}},
+			[BOS_SFX_FAV] = {{1400, .03f, .22f}, {1800, .03f, .22f, 0, .05f}, {2100, .03f, .22f, 0, .10f}, {2800, .04f, .22f, 0, .15f},
+							 {2800, .30f, .10f, 0, .24f}, {3500, .30f, .10f, 0, .24f}, {4200, .08f, .08f, 0, .40f},
+							 {5000, .08f, .07f, 0, .48f}},
+			[BOS_SFX_UNFAV] = {{2000, .20f, .20f, 800}, {220, .12f, .30f, 120, .22f}, {1700, .02f, .12f, 0, .24f},
+							   {1300, .02f, .12f, 0, .28f}},
 		}},
 	{2, {
 			[BOS_SFX_MOVE] = {{740, .03f, .05f}},
@@ -72,8 +80,10 @@ static const Pack packs[3] = {
 			[BOS_SFX_LAUNCH] = {{392, .07f, .08f}, {523, .07f, .08f, 0, .07f}, {659, .07f, .08f, 0, .14f}, {784, .07f, .08f, 0, .21f}, {1047, .2f, .08f, 0, .28f}},
 			[BOS_SFX_WIN] = {{523, .06f, .07f}, {659, .06f, .07f, 0, .07f}, {784, .06f, .07f, 0, .14f}, {1047, .25f, .07f, 0, .21f},
 							 {1319, .25f, .06f, 0, .21f}},
-			[BOS_SFX_FAV] = {{659, .05f, .07f}, {880, .05f, .07f, 0, .06f}, {1319, .22f, .07f, 0, .12f}},
-			[BOS_SFX_UNFAV] = {{659, .06f, .07f}, {440, .12f, .07f, 0, .06f}},
+			[BOS_SFX_FAV] = {{523, .16f, .06f}, {659, .16f, .06f, 0, .07f}, {784, .16f, .06f, 0, .14f}, {1047, .20f, .06f, 0, .21f},
+							 {1047, .60f, .04f, 0, .30f}, {1319, .60f, .04f, 0, .30f}, {1568, .60f, .04f, 0, .30f},
+							 {2093, .20f, .03f, 0, .45f}},
+			[BOS_SFX_UNFAV] = {{659, .30f, .07f, 330}, {110, .25f, .10f, 70, .32f}},
 		}},
 };
 static const char* names[BOS_SFX_COUNT] = {"", "move", "ok", "back", "bump", "on", "off", "open", "launch", "win", "fav", "unfav"};

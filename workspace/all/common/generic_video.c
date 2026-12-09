@@ -28,6 +28,8 @@
 #include <sys/mman.h>
 #include <sys/file.h>
 #include "shader_strip.h"
+#include "config.h"
+#include "bos_tokens.h"
 #include "ui/ui_scroll_fade.h"
 #include <linux/fb.h>
 #include <sys/ioctl.h>
@@ -1341,12 +1343,35 @@ void PLAT_keepScreenOnQuit(void) {
 	keep_screen_on_quit = true;
 }
 
+// The page's own background (ธีมสี > พื้นหลัง): every move dims toward it and starts from it, never from black on a
+// grey theme (DESIGN 5.7 "One base colour")
+static uint32_t baseRgb(void) {
+	return CFG_getTheme(THEME_BG) == 1 ? BOS_C_SURFACE : BOS_C_BG;
+}
+static void baseColor(Uint8 a) {
+	uint32_t b = baseRgb();
+	SDL_SetRenderDrawColor(vid.renderer, (b >> 16) & 255, (b >> 8) & 255, b & 255, a);
+}
+// Light below 1 is a colour mod, which goes toward black: on a grey page this adds the rest of the way to grey, so
+// out = page * light + base * (1 - light). a: the page's own alpha.
+static void baseLift(const SDL_Rect* r, float light, Uint8 a) {
+	uint32_t b = baseRgb();
+	if (!b || light >= 1 || a == 0)
+		return;
+	float k = 1 - (light < 0 ? 0 : light);
+	SDL_SetRenderDrawBlendMode(vid.renderer, SDL_BLENDMODE_ADD);
+	SDL_SetRenderDrawColor(vid.renderer, (Uint8)(((b >> 16) & 255) * k), (Uint8)(((b >> 8) & 255) * k),
+						   (Uint8)((b & 255) * k), a);
+	SDL_RenderFillRect(vid.renderer, r);
+	SDL_SetRenderDrawBlendMode(vid.renderer, SDL_BLENDMODE_NONE);
+}
+
 static void clearVideo(void) {
 	SDL_FillRect(vid.screen, NULL, SDL_transparentBlack);
 	SDL_UpdateTexture(vid.stream_layer1, NULL, vid.screen->pixels, vid.screen->pitch);
 	bandShadowInvalidate(); // the texture no longer matches the bars' last copies
 	SDL_SetRenderTarget(vid.renderer, NULL);
-	SDL_SetRenderDrawColor(vid.renderer, 0, 0, 0, 255);
+	baseColor(255);
 	for (int i = 0; i < 3; i++) {
 		SDL_RenderClear(vid.renderer);
 		SDL_RenderCopy(vid.renderer, vid.stream_layer1, NULL, NULL);
@@ -1728,6 +1753,7 @@ typedef struct {
 	bool opaque; // PLAT_spriteAddUnderOpaque: drawn without blending, covering what is under it
 	Uint8 alpha;
 	SDL_Color tint; // a colour mod (PLAT_spriteAddShaded, PLAT_spriteAddTinted): white = the texture's own colours
+	float angle;	// degrees clockwise about its middle (PLAT_spriteAddTurned), 0 for the rest
 } Sprite;
 static Sprite sprites[MAX_SPRITES];
 static int sprite_count = 0;
@@ -1776,6 +1802,7 @@ static void spriteAddTo(Sprite* list, int* count, int max, SDL_Texture* tex, con
 	s->opaque = false;
 	s->alpha = alpha;
 	s->tint = (SDL_Color){255, 255, 255, 255};
+	s->angle = 0;
 }
 
 void PLAT_spriteAdd(SDL_Texture* tex, const SDL_Rect* src, const SDL_Rect* dst, Uint8 alpha, const SDL_Rect* clip) {
@@ -1793,6 +1820,13 @@ void PLAT_spriteAddTinted(SDL_Texture* tex, const SDL_Rect* src, const SDL_Rect*
 void PLAT_spriteAddShaded(SDL_Texture* tex, const SDL_Rect* src, const SDL_Rect* dst, Uint8 alpha, Uint8 shade,
 						  const SDL_Rect* clip) {
 	PLAT_spriteAddTinted(tex, src, dst, alpha, (SDL_Color){shade, shade, shade, 255}, clip);
+}
+
+void PLAT_spriteAddTurned(SDL_Texture* tex, const SDL_Rect* dst, Uint8 alpha, SDL_Color tint, float angle) {
+	int n = sprite_count;
+	spriteAddTo(sprites, &sprite_count, MAX_SPRITES, tex, NULL, dst, alpha, NULL);
+	if (sprite_count > n)
+		sprites[n].tint = (SDL_Color){tint.r, tint.g, tint.b, 255}, sprites[n].angle = angle;
 }
 
 void PLAT_spriteAddUnder(SDL_Texture* tex, const SDL_Rect* src, const SDL_Rect* dst, Uint8 alpha,
@@ -2027,6 +2061,8 @@ static void drawSpriteList(const Sprite* list, int count, bool faded) {
 		if (faded && i >= sprite_fade.from && i < sprite_fade.to &&
 			spriteInFade(&d, s->has_clip ? &c : &whole, sy))
 			drawSpriteFaded(s, &d, s->has_clip ? &c : &whole, sy);
+		else if (s->angle != 0)
+			SDL_RenderCopyEx(vid.renderer, s->tex, s->has_src ? &s->src : NULL, &d, s->angle, NULL, SDL_FLIP_NONE);
 		else
 			SDL_RenderCopy(vid.renderer, s->tex, s->has_src ? &s->src : NULL, &d);
 		if (tinted)
@@ -2207,6 +2243,14 @@ bool PLAT_pageGrab(const SDL_Rect* area) {
 	SDL_SetTextureBlendMode(vid.stream_layer1, SDL_BLENDMODE_NONE);
 	SDL_SetTextureBlendMode(page_tex, SDL_BLENDMODE_NONE);
 	int bad = SDL_SetRenderTarget(vid.renderer, page_tex);
+	if (!bad && under_count > 0) { // the page's background picture (the cover tone, §5.13) under it: a page whose
+		baseColor(255);				// own background is see-through was kept with black there (DESIGN 5.7 "Order")
+		SDL_RenderClear(vid.renderer);
+		sprite_xf.dx = -area->x, sprite_xf.dy = -area->y;
+		drawSpriteList(under_sprites, under_count, false);
+		sprite_xf.dx = sprite_xf.dy = 0;
+		SDL_SetTextureBlendMode(vid.stream_layer1, SDL_BLENDMODE_BLEND);
+	}
 	if (!bad)
 		bad = SDL_RenderCopy(vid.renderer, vid.stream_layer1, area, NULL);
 	if (!bad) { // the page's GPU pictures (a carousel's) are part of it
@@ -2362,20 +2406,30 @@ static bool drawPageMove(void) {
 		bool from = (pass == 0) != page_q.from_top;
 		if (from) {
 			if (page_q.black) {
-				SDL_SetRenderDrawColor(vid.renderer, 0, 0, 0, 255);
+				baseColor(255);
 				SDL_RenderFillRect(vid.renderer, &clip);
 			} else if (page_tex && page_q.from_light >= 0) {
 				Uint8 c = lightByte(page_q.from_light);
 				SDL_SetTextureColorMod(page_tex, c, c, c);
 				SDL_Rect dst = PAGE_SCY(page_q.area, page_q.from_dx, page_q.from_dy);
 				SDL_RenderCopy(vid.renderer, page_tex, NULL, &dst);
+				baseLift(&dst, page_q.from_light, 255);
 			}
 		} else if (page_q.to_alpha > 0) {
 			Uint8 c = lightByte(page_q.to_light), a = lightByte(page_q.to_alpha);
 			SDL_SetTextureColorMod(vid.stream_layer1, c, c, c);
 			SDL_SetTextureAlphaMod(vid.stream_layer1, a);
-			SDL_SetTextureBlendMode(vid.stream_layer1, a < 255 ? SDL_BLENDMODE_BLEND : SDL_BLENDMODE_NONE);
+			bool tone = under_count > 0 && !page_q.zoom; // its background picture moves with it, under it
+			SDL_SetTextureBlendMode(vid.stream_layer1, a < 255 || tone ? SDL_BLENDMODE_BLEND : SDL_BLENDMODE_NONE);
 			SDL_Rect dst = PAGE_SCY(page_q.area, page_q.to_dx, page_q.to_dy);
+			if (tone) {
+				sprite_xf.dx = page_q.to_dx, sprite_xf.dy = page_q.to_dy, sprite_xf.light = c, sprite_xf.k = a;
+				sprite_xf.has_clip = SDL_IntersectRect(&dst, &clip, &sprite_xf.clip);
+				if (sprite_xf.has_clip)
+					drawSpriteList(under_sprites, under_count, false);
+				sprite_xf = (typeof(sprite_xf)){0, 0, 255, 255, false};
+				SDL_RenderSetClipRect(vid.renderer, &clip);
+			}
 			SDL_RenderCopy(vid.renderer, vid.stream_layer1, &page_q.area, &dst);
 			if (!page_q.zoom) {
 				sprite_xf.dx = page_q.to_dx, sprite_xf.dy = page_q.to_dy, sprite_xf.light = c, sprite_xf.k = a;
@@ -2387,6 +2441,7 @@ static bool drawPageMove(void) {
 				sprite_xf = (typeof(sprite_xf)){0, 0, 255, 255, false};
 				SDL_RenderSetClipRect(vid.renderer, &clip);
 			}
+			baseLift(&dst, page_q.to_light, a); // the page and its pictures
 		}
 	}
 	if (page_q.zoom) {
@@ -2396,6 +2451,7 @@ static bool drawPageMove(void) {
 		SDL_SetTextureBlendMode(vid.stream_layer1, SDL_BLENDMODE_NONE);
 		SDL_Rect dst = PAGE_SC(page_q.zdst, 0);
 		SDL_RenderCopy(vid.renderer, vid.stream_layer1, &page_q.zsrc, &dst);
+		baseLift(&dst, page_q.zlight, 255);
 	}
 	if (page_q.cover && page_q.calpha > 0) {
 		SDL_Rect r = PAGE_SC(page_q.crect, 0);
@@ -2406,7 +2462,7 @@ static bool drawPageMove(void) {
 			SDL_RenderCopy(vid.renderer, page_q.ctex, NULL, &r);
 		} else {
 		SDL_SetRenderDrawBlendMode(vid.renderer, SDL_BLENDMODE_BLEND);
-		SDL_SetRenderDrawColor(vid.renderer, 0, 0, 0, lightByte(page_q.calpha));
+		baseColor(lightByte(page_q.calpha));
 		SDL_RenderFillRect(vid.renderer, &r);
 		SDL_SetRenderDrawBlendMode(vid.renderer, SDL_BLENDMODE_NONE);
 		}

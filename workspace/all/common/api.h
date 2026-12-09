@@ -898,6 +898,8 @@ void PLAT_spriteAddShaded(SDL_Texture* tex, const SDL_Rect* src, const SDL_Rect*
 // color).
 void PLAT_spriteAddTinted(SDL_Texture* tex, const SDL_Rect* src, const SDL_Rect* dst, Uint8 alpha, SDL_Color tint,
 						  const SDL_Rect* clip);
+// The same, turned `angle` degrees clockwise about its middle (the favourite star's spin, §5.7)
+void PLAT_spriteAddTurned(SDL_Texture* tex, const SDL_Rect* dst, Uint8 alpha, SDL_Color tint, float angle);
 // The scroll fade over a list's own sprites (the launcher lists' "more this way" cue, ui_scroll_fade.h): the sprites
 // added over the screen between Begin and End fade out toward the outer edge of either band, rows top_y .. top_y +
 // top_h toward top_y and bottom_y - bottom_h .. bottom_y toward bottom_y (screen px; a band 0 tall is none), at
