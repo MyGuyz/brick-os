@@ -69,6 +69,7 @@ static BosTrans tr_kind;
 static int tr_state; // 0 idle, 1 waiting for the new page's first frame, 2 moving
 static uint32_t tr_t0, tr_begun;
 static int tr_ms;
+static float tr_early; // a page change already gliding while the new page's pictures load: how far (0 = not)
 static bool tr_gpu; // the pictures are textures, moved by the compositor (BOS_SWTRANS=1: the old way, to compare)
 
 static bool gpuMoves(void) {
@@ -147,7 +148,7 @@ void BOS_transBegin(SDL_Surface* s, BosTrans kind, const SDL_Rect* area) {
 	if (kind == BOS_TR_SHRINK && motionMode() != 0)
 		kind = BOS_TR_ARRIVE; // น้อย: the fade
 	// SHRINK 420: long enough to follow the picture into its tile (the user, 2026-12-09: 260 was a blink)
-	int full = kind == BOS_TR_FADE || kind == BOS_TR_ARRIVE ? 200 : kind == BOS_TR_SHRINK ? 420 : kind == BOS_TR_DOWN ? 260 : kind == BOS_TR_PUSH || kind == BOS_TR_POP ? 280 : 240;
+	int full = kind == BOS_TR_FADE || kind == BOS_TR_ARRIVE ? 200 : kind == BOS_TR_SHRINK ? 420 : kind == BOS_TR_DOWN ? 260 : kind == BOS_TR_PUSH || kind == BOS_TR_POP ? 320 : 240;
 	tr_ms = BOS_motionMs(full);
 	tr_state = 0;
 	if (tr_ms <= 0 || !s)
@@ -169,6 +170,7 @@ void BOS_transBegin(SDL_Surface* s, BosTrans kind, const SDL_Rect* area) {
 		kind = BOS_TR_FADE; // น้อย: nothing slides
 	tr_kind = kind;
 	tr_state = 1;
+	tr_early = 0;
 	tr_begun = SDL_GetTicks();
 }
 
@@ -177,6 +179,19 @@ void BOS_transBegin(SDL_Surface* s, BosTrans kind, const SDL_Rect* area) {
 bool BOS_transHold(SDL_Surface* s, int max_ms) {
 	if (tr_state != 1 || !s || SDL_GetTicks() - tr_begun >= (uint32_t)max_ms)
 		return false;
+	if (tr_gpu && (tr_kind == BOS_TR_PUSH || tr_kind == BOS_TR_POP)) {
+		// the old page starts going at once; the new one (not shown before 25 %) waits there for its pictures
+		uint32_t now = SDL_GetTicks();
+		if (tr_early <= 0)
+			tr_t0 = now;
+		tr_early = (float)(now - tr_t0) / (float)tr_ms;
+		if (tr_early > 0.25f)
+			tr_early = 0.25f;
+		if (tr_early <= 0)
+			tr_early = 0.0001f;
+		PLAT_pageAxis(&tr_area, tr_kind == BOS_TR_PUSH ? 1 : -1, tr_early);
+		return true;
+	}
 	if (tr_gpu) {
 		PLAT_pageShow(&tr_area, tr_kind == BOS_TR_ARRIVE || tr_kind == BOS_TR_SHRINK, false, 0, 1, 0, 1, 0);
 		return true;
@@ -209,7 +224,8 @@ bool BOS_transFrame(SDL_Surface* s) {
 			return false;
 		}
 		tr_state = 2;
-		tr_t0 = SDL_GetTicks();
+		tr_t0 = SDL_GetTicks() - (uint32_t)(tr_early * tr_ms); // on from where the wait left it
+		tr_early = 0;
 	}
 	float t = (float)(SDL_GetTicks() - tr_t0) / (float)tr_ms;
 	if (t >= 1) {

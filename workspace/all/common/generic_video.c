@@ -18,6 +18,7 @@
 #include "platform.h"
 #include "api.h"
 #include <stdlib.h>
+#include <math.h>
 #include <pthread.h>
 #include <stdint.h>
 #include <fcntl.h>
@@ -2020,6 +2021,7 @@ static struct {
 	bool has_clip;
 	SDL_Rect clip;
 	bool blend; // fade even the opaque ones (a background picture cross-fading)
+	float fx;   // and a part of a pixel more to the right (a page change's glide: no 1 px steps)
 } sprite_xf = {0, 0, 255, 255, false};
 
 static void drawSpriteList(const Sprite* list, int count, bool faded) {
@@ -2064,7 +2066,10 @@ static void drawSpriteList(const Sprite* list, int count, bool faded) {
 			drawSpriteFaded(s, &d, s->has_clip ? &c : &whole, sy);
 		else if (s->angle != 0)
 			SDL_RenderCopyEx(vid.renderer, s->tex, s->has_src ? &s->src : NULL, &d, s->angle, NULL, SDL_FLIP_NONE);
-		else
+		else if (sprite_xf.fx != 0) {
+			SDL_FRect fd = {d.x + sprite_xf.fx * sx, (float)d.y, (float)d.w, (float)d.h};
+			SDL_RenderCopyF(vid.renderer, s->tex, s->has_src ? &s->src : NULL, &fd);
+		} else
 			SDL_RenderCopy(vid.renderer, s->tex, s->has_src ? &s->src : NULL, &d);
 		if (tinted)
 			SDL_SetTextureColorMod(s->tex, 255, 255, 255);
@@ -2416,24 +2421,44 @@ static Uint8 lightByte(float v) {
 	return v <= 0 ? 0 : v >= 1 ? 255 : (Uint8)(v * 255);
 }
 
-// over the screen's texture, under the upper layers; the sprites (the new page's pictures) move with the new page.
-// True: they were drawn here.
-static float out3(float t) {
-	t = t < 0 ? 0 : t > 1 ? 1 : t;
-	return 1 - (1 - t) * (1 - t) * (1 - t);
+
+// cubic-bezier(0.4, 0, 0.2, 1), "standard" easing: starts gently, quickest in the middle, settles slowly
+static float easeStd(float t) {
+	if (t <= 0)
+		return 0;
+	if (t >= 1)
+		return 1;
+	float u = t; // solve x(u) = t (Newton), then y(u)
+	for (int i = 0; i < 6; i++) {
+		float x = 3 * (1 - u) * (1 - u) * u * 0.4f + 3 * (1 - u) * u * u * 0.2f + u * u * u - t;
+		float dx = 3 * (1 - u) * (1 - u) * 0.4f + 6 * (1 - u) * u * (0.2f - 0.4f) + 3 * u * u * (1 - 0.2f);
+		if (dx < 1e-4f)
+			break;
+		u -= x / dx;
+		u = u < 0 ? 0 : u > 1 ? 1 : u;
+	}
+	return 3 * (1 - u) * u * u + u * u * u;
 }
 
-// DESIGN 5.7 "Page change" (option C, user 2026-12-09): the background does not move; the old one's colour turns
-// into the new one's where it is (smoothstep). The old page goes 40 px the other way while it fades out (the first
-// 45 % of the time); the new one comes 40 px in while it fades in (from 30 % to the end): the old one is mostly gone
-// by then, no double picture. A page with no background picture of its own has the base colour for one (DESIGN 5.7 "Order").
+static float smooth01(float t) {
+	t = t < 0 ? 0 : t > 1 ? 1 : t;
+	return t * t * (3 - 2 * t);
+}
+
+// DESIGN 5.7 "Page change" (option C, smoothed 2026-12-09): the background does not move; the old one's colour turns
+// into the new one's where it is. Both pages ride one curve (easeStd) the whole time, at a part of a pixel: the old
+// one 40 px the other way, the new one the last 40 px in, so the motion never starts or stops halfway. The old page
+// fades out over the first 40 %, the new one in from 25 % to the end (smoothstep each: no kink); the overlap is short
+// and both go the same way, so it reads as one glide, not a double picture. A page with no background picture of its
+// own has the base colour for one (DESIGN 5.7 "Order").
 static void drawPageAxis(float kx, float ky) {
 	float t = page_q.axis_t < 0 ? 0 : page_q.axis_t > 1 ? 1 : page_q.axis_t;
-	float o = out3(t / 0.45f), n = out3((t - 0.3f) / 0.7f), b = t * t * (3 - 2 * t);
-	int dir = page_q.axis, shift = vid.screen->w * 40 / 1024;
+	float m = easeStd(t), oa = 1 - smooth01(t / 0.4f), na_f = smooth01((t - 0.25f) / 0.75f);
+	int dir = page_q.axis;
+	float shift = vid.screen->w * 40 / 1024.0f;
 	SDL_Rect a = page_q.area;
 	SDL_Rect clip = {(int)(a.x * kx), (int)(a.y * ky), (int)(a.w * kx + 0.5f), (int)(a.h * ky + 0.5f)};
-#define AX_DST(dx) (SDL_Rect){(int)((a.x + (dx)) * kx), (int)(a.y * ky), clip.w, clip.h}
+#define AX_DST(dx) (SDL_FRect){(a.x + (dx)) * kx, a.y * ky, (float)clip.w, (float)clip.h}
 	SDL_RenderSetClipRect(vid.renderer, &clip);
 	baseColor(255);
 	SDL_RenderFillRect(vid.renderer, &clip);
@@ -2443,36 +2468,40 @@ static void drawPageAxis(float kx, float ky) {
 		SDL_RenderCopy(vid.renderer, page_bg_tex, NULL, &clip);
 	}
 	if (new_bg) { // the new page's background over it, still, coming up
-		sprite_xf.k = lightByte(b), sprite_xf.blend = true;
+		sprite_xf.k = lightByte(smooth01(t)), sprite_xf.blend = true;
 		sprite_xf.has_clip = true, sprite_xf.clip = clip;
 		drawSpriteList(under_sprites, under_count, false);
 		sprite_xf = (typeof(sprite_xf)){0, 0, 255, 255, false};
 		SDL_RenderSetClipRect(vid.renderer, &clip);
 	}
-	if (page_tex) {
+	if (page_tex && oa > 0) {
 		SDL_SetTextureColorMod(page_tex, 255, 255, 255);
 		SDL_SetTextureBlendMode(page_tex, SDL_BLENDMODE_BLEND);
 		// the old page out the other way (a solid one's own background is the base colour under it: the same)
-		SDL_SetTextureAlphaMod(page_tex, lightByte(1 - o));
-		SDL_Rect d = AX_DST(-dir * shift * o);
-		SDL_RenderCopy(vid.renderer, page_tex, NULL, &d);
+		SDL_SetTextureAlphaMod(page_tex, lightByte(oa));
+		SDL_FRect d = AX_DST(-dir * shift * m);
+		SDL_RenderCopyF(vid.renderer, page_tex, NULL, &d);
 		SDL_SetTextureAlphaMod(page_tex, 255);
 	}
-	int dx = (int)(dir * shift * (1 - n));
-	Uint8 na = lightByte(n);
+	float dx = dir * shift * (1 - m);
+	Uint8 na = lightByte(na_f);
 	SDL_SetTextureColorMod(vid.stream_layer1, 255, 255, 255);
 	SDL_SetTextureAlphaMod(vid.stream_layer1, na);
 	SDL_SetTextureBlendMode(vid.stream_layer1, SDL_BLENDMODE_BLEND);
-	SDL_Rect d = AX_DST(dx);
-	SDL_RenderCopy(vid.renderer, vid.stream_layer1, &a, &d);
-	sprite_xf.dx = dx, sprite_xf.k = na;
-	sprite_xf.has_clip = SDL_IntersectRect(&d, &clip, &sprite_xf.clip);
+	SDL_FRect d = AX_DST(dx);
+	SDL_RenderCopyF(vid.renderer, vid.stream_layer1, &a, &d);
+	int idx = (int)floorf(dx);
+	sprite_xf.dx = idx, sprite_xf.fx = dx - idx, sprite_xf.k = na;
+	sprite_xf.has_clip = na > 0;
+	sprite_xf.clip = clip;
 	if (sprite_xf.has_clip)
 		drawSpriteList(sprites, sprite_count, true);
 	sprite_xf = (typeof(sprite_xf)){0, 0, 255, 255, false};
 #undef AX_DST
 }
 
+// over the screen's texture, under the upper layers; the sprites (the new page's pictures) move with the new page.
+// True: they were drawn here.
 static bool drawPageMove(void) {
 	if (!page_q.on)
 		return false;

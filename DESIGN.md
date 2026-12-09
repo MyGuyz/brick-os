@@ -209,7 +209,7 @@ Nothing on screen is smaller than 22.
 
 | What | How | Time |
 |---|---|---|
-| Push a page / back | **The background stays still** (2026-12-09, option C of mockup page_change_options_compare; the user: the whole screen sliding "ไม่สมูท"): its colour turns into the new page's where it is (smoothstep). The old page moves 40 px left and fades out (first 45 %); the new one comes 40 px from the right and fades in (from 30 %). Back: the other way. | 280 ms |
+| Push a page / back | **The background stays still** (2026-12-09, option C of mockup page_change_options_compare; the user: the whole screen sliding "ไม่สมูท"): its colour turns into the new page's where it is (smoothstep). Both pages ride **one** curve, cubic-bezier(0.4, 0, 0.2, 1), for the whole time and at sub-pixel positions (smoothed 2026-12-09, the user: still "ไม่ค่อยสมูท" — the new page used to start at full speed at 30 % and the glide stepped 1 px at a time): the old page goes 40 px left and fades out over the first 40 %, the new one comes the last 40 px from the right and fades in from 25 % to the end (smoothstep fades). Back: the other way. When the new page still waits for its pictures (Home → เกม), the old page already starts going; the new one waits for them at 25 %, where it is not yet shown. | 320 ms |
 | Open an app or game | The focused tile scales up to full screen, then fades to black. The app starts. | 260 ms |
 | Back to Home | Fade in from black | 200 ms |
 | Focus | The highlight tweens to its new place | 120–180 ms |
