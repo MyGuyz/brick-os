@@ -18,7 +18,7 @@
 // The page behind is the frame on screen; it dims to 60 % black between the bars while the box pops up from 88 %
 // past its size and settles (240 ms); closing shrinks it to 94 % and fades it with the dim (160 ms). The box is the
 // §7.1 card (660 wide, surface, radius 28): a danger circle 88 with `power`, the question 40/700 centred (3 lines),
-// then two buttons side by side, 80 high, radius 40: ออก (danger words) and ยกเลิก. The focus starts on ยกเลิก and
+// then two buttons side by side, 80 high, radius 40: ออก (danger words) and ยกเลิก. The focus starts on ออก and
 // glides between them 120 ms; on ออก it is red with white words. While it moves the box is a GPU sprite; once still
 // it is drawn on the page.
 typedef struct {
@@ -158,7 +158,7 @@ bool BOS_askQuit(SDL_Surface* screen, const char* app) {
 bool BOS_askLeave(SDL_Surface* screen, const char* question) {
 	QuitAsk q = {0};
 	snprintf(q.head, sizeof(q.head), "%s", question);
-	q.sel = 1; // ยกเลิก: a slip of A does not leave
+	q.sel = 0; // ออก first (user 2026-12-09); B is always ยกเลิก
 	q.w = BOS_px(660), q.h = quitHeight(q.head, q.w);
 	q.back = SDL_ConvertSurface(screen, screen->format, 0);
 	q.dimmed = SDL_ConvertSurface(screen, screen->format, 0);

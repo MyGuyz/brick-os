@@ -959,6 +959,7 @@ void PLAT_skipUpload(void);
 // and the screen's own `area` shifted by to_dx, lit by to_light, at to_alpha (0: not drawn); from_top: the kept
 // picture goes over the screen's instead of under. pageZoom, with a pageShow: `src` of the screen once more, at dst.
 bool PLAT_pageGrab(const SDL_Rect* area);
+void PLAT_pageAxis(const SDL_Rect* area, int dir, float t); // DESIGN 5.7 page change: dir 1 deeper, -1 back
 void PLAT_pageShow(const SDL_Rect* area, bool black, bool from_top, int from_dx, float from_light, int to_dx,
 				   float to_light, float to_alpha);
 void PLAT_pageZoom(const SDL_Rect* src, const SDL_Rect* dst, float light);

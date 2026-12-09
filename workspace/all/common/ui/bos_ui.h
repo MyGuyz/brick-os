@@ -71,7 +71,7 @@ void BOS_icon(SDL_Surface* dst, const char* name, uint32_t rgb, float alpha, int
 
 // ---- leaving an app (DESIGN 7.7, bos_shared.c): B on the app's first page asks first ----
 // A box in the middle over the page now on `screen` (§5.7 "Leave popup"): "ออกจาก <app> ไหม" with ออก (danger) and
-// ยกเลิก (focused first); ◀▶ move, A picks, B stays. Blocking (auto-sleep and the power key keep working). `app` is the English name (translated here).
+// ยกเลิก (ออก focused first); ◀▶ move, A picks, B stays. Blocking (auto-sleep and the power key keep working). `app` is the English name (translated here).
 // True: leave. Either way the caller draws its page again (GPU sprites were dropped).
 bool BOS_askQuit(SDL_Surface* screen, const char* app);
 bool BOS_askLeave(SDL_Surface* screen, const char* question); // the same box, the app's own question

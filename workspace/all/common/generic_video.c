@@ -2019,6 +2019,7 @@ static struct {
 	Uint8 light, k;
 	bool has_clip;
 	SDL_Rect clip;
+	bool blend; // fade even the opaque ones (a background picture cross-fading)
 } sprite_xf = {0, 0, 255, 255, false};
 
 static void drawSpriteList(const Sprite* list, int count, bool faded) {
@@ -2046,7 +2047,7 @@ static void drawSpriteList(const Sprite* list, int count, bool faded) {
 			SDL_RenderSetClipRect(vid.renderer, s->has_clip ? &c : NULL);
 		SDL_SetTextureAlphaMod(s->tex, (Uint8)(s->alpha * sprite_xf.k / 255));
 		SDL_BlendMode bm = SDL_BLENDMODE_BLEND;
-		if (s->opaque) {
+		if (s->opaque && !sprite_xf.blend) {
 			SDL_GetTextureBlendMode(s->tex, &bm);
 			SDL_SetTextureBlendMode(s->tex, SDL_BLENDMODE_NONE);
 		}
@@ -2214,8 +2215,12 @@ void PLAT_skipUpload(void) {
 
 // ---- Brick OS page moves ----
 static SDL_Texture* page_tex = NULL;
+static SDL_Texture* page_bg_tex = NULL; // the old page's background picture alone (its cover tone), for BOS_TR_PUSH/POP
+static bool page_has_bg;				// page_tex is then the page alone, see-through where the tone was
 static int page_tw, page_th;
 static struct {
+	int axis; // a page deeper (1) or back (-1): the background stays, the page glides (DESIGN 5.7 "Page change")
+	float axis_t;
 	bool on, black, from_top, zoom, cover;
 	SDL_Rect area, zsrc, zdst, crect;
 	int from_dx, from_dy, to_dx, to_dy;
@@ -2233,17 +2238,37 @@ bool PLAT_pageGrab(const SDL_Rect* area) {
 	if (!page_tex || page_tw != area->w || page_th != area->h) {
 		if (page_tex)
 			SDL_DestroyTexture(page_tex);
+		if (page_bg_tex)
+			SDL_DestroyTexture(page_bg_tex);
 		page_tex = SDL_CreateTexture(vid.renderer, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_TARGET, area->w, area->h);
+		page_bg_tex = NULL;
 		page_tw = area->w, page_th = area->h;
 	}
 	if (!page_tex)
 		return false;
+	page_has_bg = false;
+	if (under_count > 0) { // the background and the page apart: a page change keeps the one still and moves the other
+		if (!page_bg_tex)
+			page_bg_tex = SDL_CreateTexture(vid.renderer, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_TARGET, area->w, area->h);
+		if (page_bg_tex && SDL_SetRenderTarget(vid.renderer, page_bg_tex) == 0) {
+			baseColor(255);
+			SDL_RenderClear(vid.renderer);
+			sprite_xf.dx = -area->x, sprite_xf.dy = -area->y;
+			drawSpriteList(under_sprites, under_count, false);
+			sprite_xf.dx = sprite_xf.dy = 0;
+			SDL_SetRenderTarget(vid.renderer, NULL);
+			page_has_bg = true;
+		}
+	}
 	SDL_BlendMode was = SDL_BLENDMODE_BLEND;
 	SDL_GetTextureBlendMode(vid.stream_layer1, &was);
 	SDL_SetTextureBlendMode(vid.stream_layer1, SDL_BLENDMODE_NONE);
 	SDL_SetTextureBlendMode(page_tex, SDL_BLENDMODE_NONE);
 	int bad = SDL_SetRenderTarget(vid.renderer, page_tex);
-	if (!bad && under_count > 0) { // the page's background picture (the cover tone, §5.13) under it: a page whose
+	if (!bad && page_has_bg) { // the page alone, its own alpha kept
+		SDL_SetRenderDrawColor(vid.renderer, 0, 0, 0, 0);
+		SDL_RenderClear(vid.renderer);
+	} else if (!bad && under_count > 0) { // the page's background picture (the cover tone, §5.13) under it: a page whose
 		baseColor(255);				// own background is see-through was kept with black there (DESIGN 5.7 "Order")
 		SDL_RenderClear(vid.renderer);
 		sprite_xf.dx = -area->x, sprite_xf.dy = -area->y;
@@ -2342,10 +2367,18 @@ bool PLAT_lastFrame(SDL_Surface* out) {
 	return last_kept && lastRead(last_kept, out) && !lastBlack(out);
 }
 
+void PLAT_pageAxis(const SDL_Rect* area, int dir, float t) {
+	if (!area)
+		return;
+	PLAT_pageShow(area, false, false, 0, 1, 0, 1, 1);
+	page_q.axis = dir, page_q.axis_t = t;
+}
+
 void PLAT_pageShow(const SDL_Rect* area, bool black, bool from_top, int from_dx, float from_light, int to_dx,
 				   float to_light, float to_alpha) {
 	if (!area)
 		return;
+	page_q.axis = 0;
 	page_q.on = true, page_q.zoom = false, page_q.cover = false, page_q.to_dy = 0, page_q.from_dy = 0, page_q.ctex = NULL;
 	page_q.area = *area, page_q.black = black, page_q.from_top = from_top;
 	page_q.from_dx = from_dx, page_q.from_light = from_light;
@@ -2385,12 +2418,78 @@ static Uint8 lightByte(float v) {
 
 // over the screen's texture, under the upper layers; the sprites (the new page's pictures) move with the new page.
 // True: they were drawn here.
+static float out3(float t) {
+	t = t < 0 ? 0 : t > 1 ? 1 : t;
+	return 1 - (1 - t) * (1 - t) * (1 - t);
+}
+
+// DESIGN 5.7 "Page change" (option C, user 2026-12-09): the background does not move; the old one's colour turns
+// into the new one's where it is (smoothstep). The old page goes 40 px the other way while it fades out (the first
+// 45 % of the time); the new one comes 40 px in while it fades in (from 30 % to the end): the old one is mostly gone
+// by then, no double picture. A page with no background picture of its own has the base colour for one (DESIGN 5.7 "Order").
+static void drawPageAxis(float kx, float ky) {
+	float t = page_q.axis_t < 0 ? 0 : page_q.axis_t > 1 ? 1 : page_q.axis_t;
+	float o = out3(t / 0.45f), n = out3((t - 0.3f) / 0.7f), b = t * t * (3 - 2 * t);
+	int dir = page_q.axis, shift = vid.screen->w * 40 / 1024;
+	SDL_Rect a = page_q.area;
+	SDL_Rect clip = {(int)(a.x * kx), (int)(a.y * ky), (int)(a.w * kx + 0.5f), (int)(a.h * ky + 0.5f)};
+#define AX_DST(dx) (SDL_Rect){(int)((a.x + (dx)) * kx), (int)(a.y * ky), clip.w, clip.h}
+	SDL_RenderSetClipRect(vid.renderer, &clip);
+	baseColor(255);
+	SDL_RenderFillRect(vid.renderer, &clip);
+	bool new_bg = under_count > 0, old_bg = page_has_bg && page_bg_tex;
+	if (old_bg) {
+		SDL_SetTextureBlendMode(page_bg_tex, SDL_BLENDMODE_NONE);
+		SDL_RenderCopy(vid.renderer, page_bg_tex, NULL, &clip);
+	}
+	if (new_bg) { // the new page's background over it, still, coming up
+		sprite_xf.k = lightByte(b), sprite_xf.blend = true;
+		sprite_xf.has_clip = true, sprite_xf.clip = clip;
+		drawSpriteList(under_sprites, under_count, false);
+		sprite_xf = (typeof(sprite_xf)){0, 0, 255, 255, false};
+		SDL_RenderSetClipRect(vid.renderer, &clip);
+	}
+	if (page_tex) {
+		SDL_SetTextureColorMod(page_tex, 255, 255, 255);
+		SDL_SetTextureBlendMode(page_tex, SDL_BLENDMODE_BLEND);
+		// the old page out the other way (a solid one's own background is the base colour under it: the same)
+		SDL_SetTextureAlphaMod(page_tex, lightByte(1 - o));
+		SDL_Rect d = AX_DST(-dir * shift * o);
+		SDL_RenderCopy(vid.renderer, page_tex, NULL, &d);
+		SDL_SetTextureAlphaMod(page_tex, 255);
+	}
+	int dx = (int)(dir * shift * (1 - n));
+	Uint8 na = lightByte(n);
+	SDL_SetTextureColorMod(vid.stream_layer1, 255, 255, 255);
+	SDL_SetTextureAlphaMod(vid.stream_layer1, na);
+	SDL_SetTextureBlendMode(vid.stream_layer1, SDL_BLENDMODE_BLEND);
+	SDL_Rect d = AX_DST(dx);
+	SDL_RenderCopy(vid.renderer, vid.stream_layer1, &a, &d);
+	sprite_xf.dx = dx, sprite_xf.k = na;
+	sprite_xf.has_clip = SDL_IntersectRect(&d, &clip, &sprite_xf.clip);
+	if (sprite_xf.has_clip)
+		drawSpriteList(sprites, sprite_count, true);
+	sprite_xf = (typeof(sprite_xf)){0, 0, 255, 255, false};
+#undef AX_DST
+}
+
 static bool drawPageMove(void) {
 	if (!page_q.on)
 		return false;
 	page_q.on = false;
 	if (!vid.screen || !vid.stream_layer1)
 		return false;
+	if (page_q.axis) {
+		int ow = 0, oh = 0;
+		SDL_GetRendererOutputSize(vid.renderer, &ow, &oh);
+		SDL_BlendMode was = SDL_BLENDMODE_BLEND;
+		SDL_GetTextureBlendMode(vid.stream_layer1, &was);
+		drawPageAxis((float)ow / vid.screen->w, (float)oh / vid.screen->h);
+		SDL_SetTextureAlphaMod(vid.stream_layer1, 255);
+		SDL_SetTextureBlendMode(vid.stream_layer1, was);
+		SDL_RenderSetClipRect(vid.renderer, NULL);
+		return true;
+	}
 	bool moved = !page_q.zoom; // a launch's zoom leaves them where they are
 	int ow = 0, oh = 0;
 	SDL_GetRendererOutputSize(vid.renderer, &ow, &oh);

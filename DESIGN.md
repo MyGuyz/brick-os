@@ -209,7 +209,7 @@ Nothing on screen is smaller than 22.
 
 | What | How | Time |
 |---|---|---|
-| Push a page / back | The new page slides in from the right. The old one moves left 30 % and darkens to 35 %. Back plays it reversed. | 240 ms |
+| Push a page / back | **The background stays still** (2026-12-09, option C of mockup page_change_options_compare; the user: the whole screen sliding "ไม่สมูท"): its colour turns into the new page's where it is (smoothstep). The old page moves 40 px left and fades out (first 45 %); the new one comes 40 px from the right and fades in (from 30 %). Back: the other way. | 280 ms |
 | Open an app or game | The focused tile scales up to full screen, then fades to black. The app starts. | 260 ms |
 | Back to Home | Fade in from black | 200 ms |
 | Focus | The highlight tweens to its new place | 120–180 ms |
@@ -223,9 +223,9 @@ Nothing on screen is smaller than 22.
   1. **One base colour.** What dims, fades or arrives goes toward the theme's background (ธีมสี › พื้นหลัง: black or
      dark grey), never toward black on a grey theme: page moves add the rest of the way to it, the black under an
      arriving page and the clear when an app quits are it (`generic_video.c` `baseRgb` / `baseLift`).
-  2. **A page carries its own background.** A page whose background is the cover tone (§5.13) moves with its tone:
-     the picture kept of the old page has its tone under it (it was kept with black there: the black flash), and
-     the coming page's tone moves under it (the old page showed through it).
+  2. **A background does not move with its page.** The picture kept of the old page is kept in two: its background
+     (the cover tone, §5.13) and the page alone. A page change cross-fades the backgrounds in place and glides only
+     the pages (kit `PLAT_pageAxis`; it was kept with black under it: the black flash).
   3. **Bottom to top, one layer each:** base colour → background picture (cover tone) → the page → its pictures →
      the focus (DESIGN §1) → an overlay (sheet, leave popup, keyboard, the star) → the system HUD (keymon) → toasts.
      While an overlay moves, the page under it is still.
@@ -262,7 +262,7 @@ Nothing on screen is smaller than 22.
     from the bottom): every app's "ออกจาก … ไหม" (`BOS_askQuit` / `BOS_askLeave`) and YouTube's. The §7.1 card
     (660 wide, `surface`, radius 28): a `danger` circle 88 with `power`, the question 40/700 centred (up to 3 lines),
     then two buttons side by side, 80 high, fully round, on `surface2`: **ออก** (words in `danger`) and **ยกเลิก**.
-    The focus starts on ยกเลิก (a slip of A does not leave) and glides between them 120 ms; on ออก it is `danger`
+    The focus starts on ออก (user 2026-12-09: "เลือกปุ่ม ออก"; B is always ยกเลิก) and glides between them 120 ms; on ออก it is `danger`
     with white words, on ยกเลิก the focus colour. ◀▶ (and ▲▼) move, A picks, B is ยกเลิก. Hints: A เลือก · B ยกเลิก.
     Opening: the dim deepens to 60 % while the box pops from 88 % past its size and settles, 240 ms. ยกเลิก / B: it
     shrinks to 94 % and fades with the dim, 160 ms. ออก: the app leaves at once (Home's shrink takes over). While it

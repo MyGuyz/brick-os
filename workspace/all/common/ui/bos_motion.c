@@ -147,7 +147,7 @@ void BOS_transBegin(SDL_Surface* s, BosTrans kind, const SDL_Rect* area) {
 	if (kind == BOS_TR_SHRINK && motionMode() != 0)
 		kind = BOS_TR_ARRIVE; // น้อย: the fade
 	// SHRINK 420: long enough to follow the picture into its tile (the user, 2026-12-09: 260 was a blink)
-	int full = kind == BOS_TR_FADE || kind == BOS_TR_ARRIVE ? 200 : kind == BOS_TR_SHRINK ? 420 : kind == BOS_TR_DOWN ? 260 : 240;
+	int full = kind == BOS_TR_FADE || kind == BOS_TR_ARRIVE ? 200 : kind == BOS_TR_SHRINK ? 420 : kind == BOS_TR_DOWN ? 260 : kind == BOS_TR_PUSH || kind == BOS_TR_POP ? 280 : 240;
 	tr_ms = BOS_motionMs(full);
 	tr_state = 0;
 	if (tr_ms <= 0 || !s)
@@ -222,10 +222,8 @@ bool BOS_transFrame(SDL_Surface* s) {
 	float e = BOS_ease(t);
 	int w = tr_area.w;
 	if (tr_gpu) { // s holds the new page, and so does its texture: the compositor moves the two
-		if (tr_kind == BOS_TR_PUSH)
-			PLAT_pageShow(&tr_area, false, false, -(int)(w * 0.3f * e), 1 - 0.65f * e, (int)(w * (1 - e)), 1, 1);
-		else if (tr_kind == BOS_TR_POP)
-			PLAT_pageShow(&tr_area, false, true, (int)(w * e), 1, -(int)(w * 0.3f * (1 - e)), 0.35f + 0.65f * e, 1);
+		if (tr_kind == BOS_TR_PUSH || tr_kind == BOS_TR_POP) // the background stays; the page glides 40 px (§5.7)
+			PLAT_pageAxis(&tr_area, tr_kind == BOS_TR_PUSH ? 1 : -1, t);
 		else if (tr_kind == BOS_TR_UP) { // rises past its place by ~2 % and settles; the old page dims to 40 %
 			PLAT_pageShow(&tr_area, false, false, 0, 1 - 0.6f * e, 0, 1, 1);
 			PLAT_pageShiftY((int)(tr_area.h * (1 - BOS_easeBack(t, 0.75f))));
