@@ -1329,9 +1329,23 @@ Every screen the app has today, redrawn with §5; nothing dropped. Status bar ti
 - **Options (`-Options`, SELECT on a video, and the player's menu):** the §6.10 sheet: header thumb 160×90 + title +
   meta; two columns of tiles 80 high: ดูภายหลัง, ติดตาม/เลิกติดตามช่อง, คำอธิบาย, ความคิดเห็น, ไปที่ช่อง, ข้อมูลช่อง,
   แคสต์ไปทีวี, ดาวน์โหลด (the player adds การเล่น first: quality, speed, captions …).
-- **Player (`-Player`):** the video player's overlay (§7.3): the name and channel at the top, chips คุณภาพ · ความเร็ว ·
-  คำบรรยาย · ติดตาม, the red seek bar with chapter marks and the chapter's name between the times, the hint bar
-  A เล่น/หยุด · B ออก · X ซ่อน · Y ความคิดเห็น · L1 R1 ตอน.
+- **Player (`-Player`; modern look approved 2026-12-10, mockup `youtube_player_modern_mockup`; the user: the old
+  one looked "เก่ามากเหมือนแอปหลายปีที่แล้ว"):** no black bands; the controls lie on the picture, which dims 35 % under
+  them (25 % more while paused), over a black fade at the top (to 250) and the bottom (from 468).
+  - Top row (y 28, 56 high): a 56 back circle (`#1C1C1E` 72 %) with ‹, the name (sheet title) and "channel · views"
+    (`text2`), the status (WiFi, clock, battery) on the same row, no band.
+  - Centre: |◀ · ⟲10 · play/pause · ⟳10 · ▶| (icons 54, 102 apart); playing = a 112 glass circle with ❙❙, paused =
+    a white circle with a black ▶. It pops 12 % (220 ms) when it changes.
+  - Bottom: "0:24 / 4:28 · chapter" left at y 566, chips (icon + value, 48 high, glass) right: คุณภาพ, ความเร็ว,
+    คำบรรยาย, ติดตาม; the bar at y 644, 8 high, red played on white 25 %, chapters cut as 4 px gaps, knob 22.
+    Hints without a band: playing L1 R1 คลิปก่อน/ถัดไป · X คำบรรยาย · B กลับ · A หยุด; paused Y ความคิดเห็น ·
+    SELECT ตัวเลือก · B กลับ · A เล่น.
+  - ◀▶ (and L2/R2's 30 s): the top and the centre go, the bar grows to 12 (knob 28) in 150 ms, the time rides over
+    the knob, both times under the bar; a soft half-disc on that side with |▶ and "+10 วินาที" (presses within
+    0.8 s the same way add up: +20, +30 …), holding 400 ms then fading 400 ms.
+  - Controls come in 180 ms (sliding 8 px) and go in 260 ms, 2.6 s after the last press. With them gone, only the
+    picture: no line (the user, 2026-12-10).
+  - Not yet: a preview picture over the knob while scrubbing (needs YouTube's storyboards).
 - **Comments / description (`-Comments`, `-Description`):** a 640 panel on the right over the dimmed page, radius 28:
   a title 36/700 and a line under it; comments with a 48 letter circle, @name · time · likes, text 24, "▸ N การตอบกลับ"
   in `primary`; the focused one on `focus`. Description: the title 30/700, pills (views, date, likes), the text 26.
