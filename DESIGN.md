@@ -1337,7 +1337,8 @@ Every screen the app has today, redrawn with §5; nothing dropped. Status bar ti
   - Centre: |◀ · ⟲5 · play/pause · ⟳10 · ▶| (icons 54, 102 apart); playing = a 112 glass circle with ❙❙, paused =
     a white circle with a black ▶ (the icon's own optical centre, no extra shift). It pops 12 % (220 ms) when it changes.
     They take the focus (the user, 2026-12-10): with the whole controls up (▲, A, paused) ◀▶ move a ring of the focus
-    colour between them (it glides ~150 ms; a small button gets a 84 glass disc under it) and A presses the one in
+    colour between them (it jumps, no glide: a playing clip holds the screen at 30 fps and a glide stuttered; a small
+    button gets a 84 glass disc under it) and A presses the one in
     focus: |◀ the clip before, ⟲ −5 s, ⟳ +10 s, ▶| the next clip. It starts on play/pause each time the controls come
     up. The A hint says เลือก off play/pause.
   - Bottom: "0:24 / 4:28 · chapter" left at y 566, chips (icon + value, 48 high, glass) right: คุณภาพ, ความเร็ว,
