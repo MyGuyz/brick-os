@@ -1411,6 +1411,19 @@ Pattern: YouTube on TVs / consoles for the player, Steam Deck / Switch for the k
   first page, then one more B asks before leaving the app (§5.7 sheet: ออกจาก <app> ไหม · ออก (danger) · อยู่ต่อ).
   SELECT = options of the focused thing, START = the app's main menu, everywhere.
 
+- **Motion, sounds, idle (board `design/v3-YouTubeMotion.html`, approved 2026-12-10):** the OS's curves and times
+  (§5.7). The focus ring glides card to card (150 ms) and the rows follow it (200 ms); a held direction at the end
+  bumps 12 px (160 ms). The drawer comes from the left and sheets rise from the hint bar (220 ms) while the page
+  behind dims to 60 %; the comments / description panel comes from the right (240 ms); focus fills in the drawer,
+  sheets and Settings glide (150 ms). The white tab chip glides; a picture that arrives fades in (150 ms); a toast
+  rises 8 px and fades in (180 ms), fades out (200 ms). A new page (rail, channel, search, list) pushes: the old
+  page goes 40 px and fades, the new one comes 40 px (320 ms, cubic-bezier(.4,0,.2,1); B goes the other way),
+  the background and bars stay. The player keeps no motion of its own (it runs at the clip's 30 fps; §7.5 Player).
+  Sounds are the OS's (§5.10, the same level and pack): A ok, B back, moves, SELECT/START a sheet, the end of a
+  list bumps; silent while a clip plays or loads. A still page draws nothing (a frame after any input, while
+  something moves or loads, when the status bar changes, and once every 2 s): idle on Home went from 84 % of a
+  core to ~4 %. The status bar shows the mute icon as the OS does (left of WiFi).
+
 ### 7.5b YouTube โพสต์ (board `design/round2/v2-YouTubePost`, approved 2026-11-17)
 - **Post tiles** show the post's first picture (JPEG at the first size ≥ 640 px: the URLs ask for WebP, which the app
   can't decode). A post with several pictures has a badge top right: image icon + "1/3" (`DZ_BADGE` on black 72 %).
