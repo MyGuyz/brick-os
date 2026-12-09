@@ -1334,13 +1334,17 @@ Every screen the app has today, redrawn with §5; nothing dropped. Status bar ti
   them (25 % more while paused), over a black fade at the top (to 250) and the bottom (from 468).
   - Top row (y 28, 56 high): a 56 back circle (`#1C1C1E` 72 %) with ‹, the name (sheet title) and "channel · views"
     (`text2`), the status (WiFi, clock, battery) on the same row, no band.
-  - Centre: |◀ · ⟲10 · play/pause · ⟳10 · ▶| (icons 54, 102 apart); playing = a 112 glass circle with ❙❙, paused =
-    a white circle with a black ▶. It pops 12 % (220 ms) when it changes.
+  - Centre: |◀ · ⟲5 · play/pause · ⟳10 · ▶| (icons 54, 102 apart); playing = a 112 glass circle with ❙❙, paused =
+    a white circle with a black ▶ (the icon's own optical centre, no extra shift). It pops 12 % (220 ms) when it changes.
+    They take the focus (the user, 2026-12-10): with the whole controls up (▲, A, paused) ◀▶ move a ring of the focus
+    colour between them (it glides ~150 ms; a small button gets a 84 glass disc under it) and A presses the one in
+    focus: |◀ the clip before, ⟲ −5 s, ⟳ +10 s, ▶| the next clip. It starts on play/pause each time the controls come
+    up. The A hint says เลือก off play/pause.
   - Bottom: "0:24 / 4:28 · chapter" left at y 566, chips (icon + value, 48 high, glass) right: คุณภาพ, ความเร็ว,
     คำบรรยาย, ติดตาม; the bar at y 644, 8 high, red played on white 25 %, chapters cut as 4 px gaps, knob 22.
     Hints without a band: playing L1 R1 คลิปก่อน/ถัดไป · X คำบรรยาย · B กลับ · A หยุด; paused Y ความคิดเห็น ·
     SELECT ตัวเลือก · B กลับ · A เล่น.
-  - ◀▶ (and L2/R2's 30 s): the top and the centre go, the bar grows to 12 (knob 28) in 150 ms, the time rides over
+  - ◀▶ with nothing up (and L2/R2's 30 s) skip at once, −5 s / +10 s: the top and the centre go, the bar grows to 12 (knob 28) in 150 ms, the time rides over
     the knob, both times under the bar; a soft half-disc on that side with |▶ and "+10 วินาที" (presses within
     0.8 s the same way add up: +20, +30 …), holding 400 ms then fading 400 ms.
   - Controls come in 180 ms (sliding 8 px) and go in 260 ms, 2.6 s after the last press. With them gone, only the
@@ -1385,7 +1389,8 @@ Every screen the app has today, redrawn with §5; nothing dropped. Status bar ti
 
 ### 7.7 ปุ่มจอย (boards `design/round2/v2-Controls`, approved 2026-11-16)
 Pattern: YouTube on TVs / consoles for the player, Steam Deck / Switch for the keyboard.
-- **Player:** A play/pause · B back · ◀▶ 10 s (hold = scrub) · **▲ shows the controls and the title** · **▼ an
+- **Player:** A play/pause (or the focused centre button) · B back · ◀▶ −5 s / +10 s with the controls hidden, the
+  centre buttons' focus with them up (2026-12-10; hold = scrub) · **▲ shows the controls and the title** · **▼ an
   "ถัดไป" row of next clips from the bottom (A plays one)** · **L1/R1 previous / next clip** · **L2/R2 previous /
   next chapter (no chapters: −/+30 s)** · **X captions on/off** · Y comments · SELECT options · **START hides the
   controls**. Volume is on the side buttons only (▲▼ no longer change it). Hint bar while the controls show:

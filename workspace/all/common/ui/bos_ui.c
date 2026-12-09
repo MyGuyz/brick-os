@@ -730,6 +730,20 @@ static int battery(SDL_Surface* s, int right, int cy, bool percent) { // draws r
 	return x;
 }
 
+uint32_t BOS_statusSig(void) {
+	int bits = CFG_getStatusBar(), charging = 0, pct = 0;
+	PWR_getBattery(&charging, &pct);
+	time_t now = time(NULL);
+	uint32_t k = (uint32_t)bits;
+	k = BOS_keyMix(k, (uint32_t)(now / 60));
+	k = BOS_keyMix(k, (uint32_t)(pct * 2 + (charging ? 1 : 0)));
+	k = BOS_keyMix(k, (uint32_t)(((bits & STATUSBAR_WIFI) && PWR_isOnline()) |
+								 (((bits & STATUSBAR_MUTE) && (GetSpeakerMute() || GetVolume() == 0)) << 1) |
+								 (((bits & STATUSBAR_BT) && PLAT_btIsConnected()) << 2) |
+								 (((bits & STATUSBAR_MUSIC) && music_playing) << 3)));
+	return k;
+}
+
 void BOS_statusBar(SDL_Surface* s, const char* title) {
 	int h = BOS_px(BOS_BAR_H), cy = h / 2, pad = BOS_px(BOS_BAR_PAD);
 	SDL_FillRect(s, &(SDL_Rect){0, 0, s->w, h}, BOS_map(s, BOS_theme()->bg));

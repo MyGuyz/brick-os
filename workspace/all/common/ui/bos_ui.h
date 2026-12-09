@@ -81,6 +81,7 @@ void BOS_resultCard(SDL_Surface* s, const char* icon, uint32_t colour, const cha
 // ---- status bar (§5.1): title left; music · BT · mute · WiFi · clock · battery right ----
 void BOS_setMusicPlaying(bool playing); // the app that knows (nextui asks the music service) tells the kit
 void BOS_statusBar(SDL_Surface* dst, const char* title);
+uint32_t BOS_statusSig(void); // what the status bar would show now, as a number (partial frames: it changed)
 
 // ---- hint bar (§5.2): right = A,B,X,Y order (A drawn rightmost), max 4; left = system buttons, max 2 ----
 typedef struct {

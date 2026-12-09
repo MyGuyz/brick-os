@@ -421,6 +421,10 @@ bool BOS_partialBeginR(SDL_Surface* s, uint32_t key, bool ok, const SDL_Rect* r)
 	if (off < 0)
 		off = getenv("BOS_NOPARTIAL") != NULL;
 	SDL_Rect all = {0, 0, s->w, s->h}, in = {0, 0, 0, 0};
+	// the status bar is outside every band: when one of its icons changes (mute, WiFi, the clock …) the whole
+	// screen goes up (the user, 2026-12-10: the mute icon stayed after unmuting until a press redrew Home)
+	if (key)
+		key = BOS_keyMix(key, BOS_statusSig());
 	bool same = !off && ok && key && key == pf_key && s == pf_s && GFX_flipCount() == pf_flip && tr_state == 0 && r &&
 				SDL_IntersectRect(r, &all, &in);
 	pf_key = key;
