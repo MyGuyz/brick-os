@@ -4,6 +4,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include "ui_listview.h"
+#include "bos_ui.h"
 #include "ui_draw.h"
 #include "initial_jump.h"
 #include "list_nav.h"
@@ -40,8 +41,13 @@ static bool row_is_header_cb(void* v, int i) {
 }
 
 // Selectable-row steps over the headers (ListNav_step, ListNav_nearest, ListNav_adjacent).
+// a fresh press wraps at the ends; a held one stops there and knocks (DESIGN 5.7 "End of a list")
 static int step_selectable(ListView* v, int from, int dir) {
-	return ListNav_step(v->count, v->no_wrap, from, dir, row_is_header_cb, v);
+	bool fresh = PAD_justPressed(dir < 0 ? BTN_UP : BTN_DOWN);
+	int to = ListNav_step(v->count, v->no_wrap || !fresh, from, dir, row_is_header_cb, v);
+	if (to == from && v->count > 0)
+		BOS_bump(dir);
+	return to;
 }
 
 static int nearest_selectable(ListView* v, int target, int dir) {

@@ -600,7 +600,7 @@ void BOS_uiSettingsPage(SDL_Surface* s, UISettingsItem* items, int count, int se
 }
 
 bool BOS_uiSettingsMoving(void) {
-	return BOS_glideMoving(&sp_pill) || BOS_glideMoving(&sp_scroll);
+	return BOS_glideMoving(&sp_pill) || BOS_glideMoving(&sp_scroll) || BOS_bumpActive();
 }
 
 // ---- the shared list dialog (ListDialog: add to playlist …) as a page with a group (board v2-MusicAddTo) ----

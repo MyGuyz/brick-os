@@ -17,7 +17,7 @@ if [ "$PLATFORM" != "tg5040" ]; then
 fi
 
 YTC_REPO=https://github.com/MyGuyz/ytc
-YTC_COMMIT=28dd04178f3da90e3815f755fb9f766981a43fcb
+YTC_COMMIT=b5591e5b11cebee5fe2c4658b667037d746a3b31
 
 PREBUILTS_DIR="$(cd "$(dirname "$0")" && pwd)"
 WORK="$PREBUILTS_DIR/work/ytc"

@@ -190,6 +190,8 @@ int BOS_groupRows(SDL_Surface* s, const SDL_Rect* area, int rh, int count, int s
 	BOS_rrect(s, gx, y, gw, visible * rh, BOS_px(BOS_RADIUS_GROUP), th->surface);
 	int ggx = (int)(gw * BOS_ROW_SCALE) - gw, ggy = (int)(rh * BOS_ROW_SCALE) - rh;
 	SDL_Rect wide = {gx - ggx, y - ggy, gw + 2 * ggx, visible * rh + 2 * ggy};
+	int bump = focused ? BOS_bumpPx() : 0; // a held direction at the end: the focus knocks against it
+	fsel += bump;
 	ListViewRow hr;
 	memset(&hr, 0, sizeof(hr));
 	get(ctx, sl, focused, &hr);
@@ -211,7 +213,7 @@ int BOS_groupRows(SDL_Surface* s, const SDL_Rect* area, int rh, int count, int s
 		bool hot = focused && i == sel && !r.is_header, open = !focused && i == sel;
 		if (hot)
 			SDL_SetClipRect(s, &wide);
-		drawRow(s, &r, gx, gw, ry, rh, hot, open);
+		drawRow(s, &r, gx, gw, hot ? ry + bump : ry, rh, hot, open);
 		if (hot)
 			SDL_SetClipRect(s, &box);
 		else if (i + 1 != sel && i != sel && i + 1 < count && ry + rh < y + visible * rh) {
@@ -320,7 +322,8 @@ void BOS_listViewRender(ListView* v, SDL_Surface* s) {
 }
 
 bool BOS_listViewBusy(ListView* v) {
-	return v->input_pending || BOS_glideMoving(&v->bos_pill) || BOS_glideMoving(&v->bos_scroll) || BOS_marqueeActive();
+	return v->input_pending || BOS_glideMoving(&v->bos_pill) || BOS_glideMoving(&v->bos_scroll) || BOS_marqueeActive() ||
+		   BOS_bumpActive();
 }
 
 // ---- two columns (board v2-MusicRadioAdd / v2-VideoTVAdd / Settings) ----
@@ -357,5 +360,5 @@ void BOS_columns(SDL_Surface* s, const BosColumnsView* v) {
 
 bool BOS_columnsMoving(void) {
 	return BOS_glideMoving(&col_lp) || BOS_glideMoving(&col_ls) || BOS_glideMoving(&col_rp) ||
-		   BOS_glideMoving(&col_rs) || BOS_marqueeActive();
+		   BOS_glideMoving(&col_rs) || BOS_marqueeActive() || BOS_bumpActive();
 }

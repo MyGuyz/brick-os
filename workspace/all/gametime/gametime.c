@@ -669,6 +669,12 @@ int main(int argc, char* argv[]) {
 			if (PAD_justPressed(BTN_A)) {
 				detail = true;
 				dirty = true;
+			} else if (PAD_justRepeated(BTN_UP) && selected == 0 && !PAD_justPressed(BTN_UP)) {
+				BOS_bump(-1); // held at the top: it stops there and knocks; a fresh press wraps (DESIGN 5.7)
+				dirty = true;
+			} else if (PAD_justRepeated(BTN_DOWN) && selected == count - 1 && !PAD_justPressed(BTN_DOWN)) {
+				BOS_bump(1);
+				dirty = true;
 			} else if (PAD_justRepeated(BTN_UP)) {
 				selected -= 1;
 				if (selected < 0) {
@@ -716,7 +722,7 @@ int main(int argc, char* argv[]) {
 		if (UI_statusBarChanged())
 			dirty = true;
 
-		if (BOS_glideMoving(&gt_pill) || BOS_glideMoving(&gt_scroll))
+		if (BOS_glideMoving(&gt_pill) || BOS_glideMoving(&gt_scroll) || BOS_bumpActive())
 			dirty = true;
 		if (dirty && count > 0) {
 			BOS_pageDepth(screen, detail ? 1 : 0); // the detail page slides in over the list (DESIGN 5.7)

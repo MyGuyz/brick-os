@@ -239,8 +239,9 @@ static int sfxWorker(void* unused) {
 		uint32_t now = SDL_GetTicks();
 		if (!dev && need_dev) {
 			need_dev = 0;
-			if (!SDL_WasInit(SDL_INIT_AUDIO))
-				SDL_InitSubSystem(SDL_INIT_AUDIO);
+			// SDL counts these: ours is paired with the quit below, so a game's own audio (SND_init) is untouched.
+			// While audio is up SDL runs a hotplug thread (~1.5 % of a core): it goes when the device closes.
+			SDL_InitSubSystem(SDL_INIT_AUDIO);
 			SDL_AudioSpec want = {0}, got;
 			want.freq = SFX_RATE;
 			want.format = AUDIO_S16SYS;
@@ -248,6 +249,8 @@ static int sfxWorker(void* unused) {
 			want.samples = 512;
 			want.callback = sfxCallback;
 			dev = SDL_OpenAudioDevice(NULL, 0, &want, &got, 0);
+			if (!dev)
+				SDL_QuitSubSystem(SDL_INIT_AUDIO);
 			if (dev) {
 				SDL_PauseAudioDevice(dev, 0);
 				if (getenv("BOS_BENCH"))
@@ -256,11 +259,14 @@ static int sfxWorker(void* unused) {
 				LOG_info("BOS_sfx: no audio device: %s\n", SDL_GetError());
 		} else if (dev && !playing && now - last_sound > SFX_IDLE_MS) {
 			SDL_CloseAudioDevice(dev);
+			SDL_QuitSubSystem(SDL_INIT_AUDIO);
 			dev = 0;
 		}
 	}
-	if (dev)
+	if (dev) {
 		SDL_CloseAudioDevice(dev);
+		SDL_QuitSubSystem(SDL_INIT_AUDIO);
+	}
 	dev = 0;
 	return 0;
 }
