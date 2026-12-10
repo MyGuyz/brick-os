@@ -1369,7 +1369,8 @@ Every screen the app has today, redrawn with §5; nothing dropped. Status bar ti
     0.8 s the same way add up: +20, +30 …), holding 400 ms then fading 400 ms.
   - Controls come in 180 ms (sliding 8 px) and go in 260 ms, 2.6 s after the last press. With them gone, only the
     picture: no line (the user, 2026-12-10).
-  - Not yet: a preview picture over the knob while scrubbing (needs YouTube's storyboards).
+  - While seeking, the frame at that time (YouTube's storyboard, 256 wide 16:9 in a 4 px glass frame, radius 14)
+    sits over the time bubble, kept inside the bar's ends; none when the clip has no storyboard.
 - **Comments / description (`-Comments`, `-Description`):** a 640 panel on the right over the dimmed page, radius 28:
   a title 36/700 and a line under it; comments with a 48 letter circle, @name · time · likes, text 24, "▸ N การตอบกลับ"
   in `primary`; the focused one on `focus`. Description: the title 30/700, pills (views, date, likes), the text 26.
