@@ -594,9 +594,9 @@ void BOS_uiSettingsPage(SDL_Surface* s, UISettingsItem* items, int count, int se
 	}
 	int fy = y + vis * BOS_px(96) + BOS_px(12);
 	if (desc && desc[0])
-		fy += BOS_textWrap(s, desc, 26, 400, BOS_C_TEXTOFF, 1, area.x + BOS_px(28), fy, area.w - BOS_px(28), 2);
+		fy += BOS_textWrap(s, desc, 26, 400, BOS_C_TEXTOFF, 1, area.x + BOS_px(28), fy, area.w - BOS_px(56), 2);
 	if (status_msg && status_msg[0])
-		BOS_textWrap(s, I18N_text(status_msg), 26, 600, BOS_C_TEXT2, 1, area.x + BOS_px(28), fy, area.w - BOS_px(28), 1);
+		BOS_textWrap(s, I18N_text(status_msg), 26, 600, BOS_C_TEXT2, 1, area.x + BOS_px(28), fy, area.w - BOS_px(56), 1);
 }
 
 bool BOS_uiSettingsMoving(void) {

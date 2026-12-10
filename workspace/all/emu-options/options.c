@@ -459,7 +459,7 @@ static int build_section_rows(bool per_game) {
 	// here looks like it did nothing at all. row_section -1 flags it below.
 	if (per_game && n < MAX_ROWS) {
 		row_section[n] = -1;
-		snprintf(row_text[n], ROW_TEXT_MAX, "Clear All Overrides (%d)", count_overrides());
+		snprintf(row_text[n], ROW_TEXT_MAX, "%s (%d)", I18N_text("Clear All Overrides"), count_overrides());
 		n++;
 	}
 	for (int i = 0; i < n; i++)
@@ -864,6 +864,15 @@ int main(int argc, char* argv[]) {
 
 	int saved_stdout = pick ? stdout_park() : -1;
 
+	// the page's name: the game without its file's extension ("Final Fantasy Tactics Advance", not "….gba")
+	static char shown[256];
+	if (game_name) {
+		snprintf(shown, sizeof(shown), "%s", game_name);
+		char* dot = strrchr(shown, '.');
+		if (dot && dot != shown && strlen(dot) <= 5 && !strchr(dot, ' '))
+			*dot = ' ';
+		game_name = shown;
+	}
 	screen = GFX_init(MODE_MAIN);
 	UI_showSplashScreen(screen, game_name ? game_name : "Emulator Settings");
 

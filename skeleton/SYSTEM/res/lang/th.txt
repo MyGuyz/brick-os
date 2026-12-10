@@ -1643,3 +1643,4 @@ Opening…	กำลังเปิด…
 Search "%s"	ค้นหา "%s"
 New search	ค้นหาใหม่
 Folder · %d games	โฟลเดอร์ · %d เกม
+Clear All Overrides	ล้างค่าเฉพาะเกมนี้ทั้งหมด
