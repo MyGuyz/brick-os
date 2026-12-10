@@ -76,6 +76,7 @@ static int animationdirection = 0;
 int bos_last_page = 0;
 bool bos_zoom_ok = false;
 bool bos_launched_out = false;
+extern bool bos_app_scene; // an app's loading scene is up: it stays (the app carries on from it)
 
 static void Menu_init(void) {
 	stack = Array_new(); // array of open Directories
@@ -196,6 +197,7 @@ int main(int argc, char* argv[]) {
 	// a stale flag would ride into the auto-resumed game as a silent netplay
 	// launch. Stale = a previous launch never consumed it.
 	unlink(NETPLAY_LAUNCH_PATH);
+	unlink("/tmp/bos_launch_scene"); // an app that did not take its loading scene (DESIGN 5.13): the next one must not
 
 	if (autoResume()) {
 		// a Launch Options request left behind must not fire after the resumed game
@@ -756,8 +758,10 @@ int main(int argc, char* argv[]) {
 			if (PLAT_holdDisplayOnExit())
 				_exit(0);
 			PLAT_keepScreenOnQuit();
-		}
+		} else if (bos_app_scene)
+			PLAT_keepScreenOnQuit();
 		GFX_quit();
+		unlink(BOS_LASTFRAME_PATH); // the launcher's own frame: an app that leaves none shrinks a black panel home
 		_exit(0);
 	}
 

@@ -210,7 +210,8 @@ Nothing on screen is smaller than 22.
 | What | How | Time |
 |---|---|---|
 | Push a page / back | **The background stays still** (2026-12-09, option C of mockup page_change_options_compare; the user: the whole screen sliding "ไม่สมูท"): its colour turns into the new page's where it is (smoothstep). Both pages ride **one** curve, cubic-bezier(0.4, 0, 0.2, 1), for the whole time and at sub-pixel positions (smoothed 2026-12-09, the user: still "ไม่ค่อยสมูท" — the new page used to start at full speed at 30 % and the glide stepped 1 px at a time): the old page goes 40 px left and fades out over the first 40 %, the new one comes the last 40 px from the right and fades in from 25 % to the end (smoothstep fades). Back: the other way. When the new page still waits for its pictures (Home → เกม), the old page already starts going; the new one waits for them at 25 %, where it is not yet shown. | 320 ms |
-| Open an app or game | The focused tile scales up to full screen, then fades to black. The app starts. | 260 ms |
+| Open an app | The app loading scene of §5.13 (the tile grows into it) | 340 ms, then held |
+| Open a game | The game loading scene of §5.13 | 1.4 s |
 | Back to Home | Fade in from black | 200 ms |
 | Focus | The highlight tweens to its new place | 120–180 ms |
 | Carousel, wheel | The spring of §5.3 | ~200 ms |
@@ -379,7 +380,25 @@ User, 2026-12-06: the other pages in the same tone as สุ่มเกม (§6
   sides are a blurred, dark copy of itself (they come in as it grows); a black shade at the bottom (210 tall) fades in with the name 40/700,
   "<console> · กำลังเปิดเกม…" 26 `text2` and a green progress bar; at the end the cover zooms in to 125 % and
   everything fades to black (0.4 s, smooth), and the game starts. 1.4 s; ภาพเคลื่อนไหว น้อย: 0.8 s, no growing; ปิด:
-  none. Apps (not games) keep the short §5.7 launch zoom.
+  none.
+- **App loading scene, every app** (APPROVED 2026-12-10, style A of mockup `design/v3-AppLaunch.html`; the user:
+  "หน้า loading อนิเมชั่นตอนเข้าแอปต่างๆไม่มีเลยอยากให้มี"). The same language as the game's scene, the app's icon in
+  place of a cover:
+  1. **The tile grows** from where it was to fill the screen (300 ms, out-cubic), its corners going square and its
+     colour from the focus colour to `bg`; the icon rides to the middle (centre y 300) and grows to 128 (its own
+     size: sharp), turning from the dark focus colour to the app's colour.
+  2. **The words come in** (from 180 ms, 150 ms): the app's name 40/700 (top 430), "กำลังเปิด…" 26 `text2` (top
+     488), and the bar's track 400×8, radius 4, `surface2` (top 552). The OS ends here (340 ms) and leaves this
+     frame on the screen (it does not clear it on the way out), so the screen holds it while the app starts.
+  3. **The app carries on from the same frame:** an app that knows the scene (YouTube) draws it as its first frame,
+     with a green segment (`#30D158`, 40 % of the track) running along the track (1.1 s a lap), until its first
+     page is ready (YouTube: Home's list is in, at most 1.5 s — past that its page shows its own loading; any press ends it). Then the bar fills (200 ms), the
+     words and icon fade (200 ms) and the page fades in under them. The OS tells it the colours in
+     `/tmp/bos_launch_scene` (`bg icon track`, hex), which it deletes; no file: no scene.
+  - The screen goes black ~0.35 s when the app opens its window (the Brick's one layer, §5.12): the scene is on
+    both sides of it, so it reads as one.
+  - Apps that do not know the scene: the held frame, the black, then their page.
+  - ภาพเคลื่อนไหว น้อย: no growing, the scene fades in (120 ms); ปิด: none (black, as before).
 - **Power:** the tone is a GPU picture under the page (the page's own `bg` pixels are made clear once a frame that is
   drawn), the glow a GPU sprite; nothing more is drawn while a page is still.
 

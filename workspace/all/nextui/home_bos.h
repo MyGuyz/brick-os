@@ -27,6 +27,7 @@ int HomeBos_page(void);						// 1 Home, 2 แอปทั้งหมด (page c
 const SDL_Rect* HomeBos_launchRect(void);
 // the game loading scene (DESIGN 5.13), blocking; false: ภาพเคลื่อนไหว ปิด (nothing shown)
 bool HomeBos_launchScene(SDL_Surface* s, const char* rom, const char* name, const SDL_Rect* from); // the focused cover or tile of the page last drawn, NULL if none
+bool HomeBos_appScene(SDL_Surface* s, const char* pak, const SDL_Rect* from); // an app (pak) starts: its loading scene, left on the screen
 int BosGames_page(void);					// 10 the wheel, 11 a console's games
 HomeBosInput HomeBos_handleInput(unsigned long now, bool* dirty, bool tap_menu);
 void HomeBos_quit(void);

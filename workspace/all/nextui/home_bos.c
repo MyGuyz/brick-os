@@ -1777,6 +1777,111 @@ int BosAction_poll(bool* dirty) {
 	return 1;
 }
 
+// ---- the app loading scene (DESIGN 5.13 "App loading scene"): every app (a pak) starts through it ----
+// Blocking, like the game's. The focused tile grows from where it was (from, else a tile's size in the middle) to
+// fill the screen, its colour going from the focus colour to bg; the icon rides to the middle and grows to 128 in the
+// app's colour; the name, "กำลังเปิด…" and the bar's empty track come in. Ends on that frame, presented twice (both
+// sides of the screen hold it) and left up: the app carries on from it (it reads the colours from
+// /tmp/bos_launch_scene). Reduced motion: it fades in. False: ภาพเคลื่อนไหว ปิด.
+static float sceneOut3(float t) { // out-cubic
+	t = t < 0 ? 0 : t > 1 ? 1 : t;
+	float v = 1 - t;
+	return 1 - v * v * v;
+}
+static float sceneSmooth(float t) {
+	t = t < 0 ? 0 : t > 1 ? 1 : t;
+	return t * t * (3 - 2 * t);
+}
+bool HomeBos_appScene(SDL_Surface* s, const char* pak, const SDL_Rect* from) {
+	int m = BOS_motionMs(340);
+	if (m <= 0 || !s || !pak)
+		return false;
+	vcStop(); // a video cover's ffmpeg must not outlive the launcher
+	bool full = m >= 340;
+	const BosApp* app = NULL;
+	if (!bos_napps)
+		BosApps_build();
+	for (int i = 0; i < bos_napps && !app; i++)
+		if (bos_apps[i].kind == BOS_APP_KIND_PAK && !strcmp(bos_apps[i].path, pak))
+			app = &bos_apps[i];
+	char name[96];
+	if (app)
+		snprintf(name, sizeof(name), "%s", I18N_text(app->name));
+	else { // a pak that is not one of the apps: its folder's name
+		const char* b = strrchr(pak, '/');
+		snprintf(name, sizeof(name), "%s", b ? b + 1 : pak);
+		char* dot = strrchr(name, '.');
+		if (dot && !strcasecmp(dot, ".pak"))
+			*dot = '\0';
+	}
+	const char* icon = app ? app->icon : "box";
+	const BosTheme* th = BOS_theme();
+	uint32_t col = BOS_iconColor(app ? app->color : BOS_C_SECONDARY) & 0xFFFFFF, bg = th->bg & 0xFFFFFF;
+	uint32_t track = th->surface2 & 0xFFFFFF;
+	SDL_Surface* page = full ? GFX_captureRendererToSurface() : NULL; // the page as it is (with its sprites)
+	SDL_Surface* page32 = page ? SDL_ConvertSurfaceFormat(page, s->format->format, 0) : NULL;
+	if (page)
+		SDL_FreeSurface(page);
+	int sw = s->w, sh = s->h, isz = BOS_px(128), icy = BOS_px(300);
+	int ic0 = (int)(BOS_px(BOS_ICON) * BOS_FOCUS_SCALE + 0.5f);
+	SDL_Rect a0 = from && from->w > 0 ? *from : (SDL_Rect){sw / 2 - ic0, sh / 2 - ic0, ic0 * 2, ic0 * 2};
+	int r0 = (int)(BOS_px(BOS_TILE_RADIUS) * BOS_FOCUS_SCALE + 0.5f);
+	char nm[128];
+	BOS_fit(name, 40, 700, sw - 4 * BOS_px(BOS_PAGE_PAD), nm, sizeof(nm));
+	const char* sub = I18N_text("Opening…");
+	FILE* f = fopen("/tmp/bos_launch_scene.part", "w"); // the app draws the same frame first: colours, name, words
+	if (f) {
+		fprintf(f, "%06X %06X %06X\n%s\n%s\n%s\n", bg, col, track, nm, sub, icon);
+		fclose(f);
+		rename("/tmp/bos_launch_scene.part", "/tmp/bos_launch_scene");
+	}
+	int tw = BOS_px(400), tx = (sw - tw) / 2;
+	float grow = full ? 0.3f : 0, w0 = full ? 0.18f : 0, wd = full ? 0.15f : m / 1000.0f, total = full ? m / 1000.0f : wd;
+	PLAT_spritesClear();
+	uint32_t t0 = SDL_GetTicks();
+	for (int last = 0; last < 2;) { // the last frame twice: both sides of the screen hold it
+		float e = (SDL_GetTicks() - t0) / 1000.0f;
+		if (e >= total)
+			e = total, last++;
+		float u = full ? sceneOut3(e / grow) : 1, c = full ? sceneSmooth(e / grow) : 1;
+		float wa = sceneSmooth((e - w0) / wd); // the words (reduced motion: the whole scene) coming in
+		GFX_startFrame();
+		if (full) {
+			if (u < 1 && page32)
+				SDL_BlitSurface(page32, NULL, s, NULL);
+			SDL_Rect r = {(int)(a0.x + (0 - a0.x) * u), (int)(a0.y + (0 - a0.y) * u), (int)(a0.w + (sw - a0.w) * u),
+						  (int)(a0.h + (sh - a0.h) * u)};
+			int rad = (int)(r0 * (1 - u));
+			if (u >= 1)
+				SDL_FillRect(s, NULL, SDL_MapRGBA(s->format, (bg >> 16) & 255, (bg >> 8) & 255, bg & 255, 255));
+			else
+				BOS_rrect(s, r.x, r.y, r.w, r.h, rad, mixRGB(th->focus & 0xFFFFFF, bg, c));
+			float cx = a0.x + a0.w / 2.0f, cy = a0.y + a0.h / 2.0f;
+			cx += (sw / 2.0f - cx) * u, cy += (icy - cy) * u;
+			int sz = (int)(ic0 + (isz - ic0) * u + 0.5f);
+			if (c < 1)
+				BOS_icon(s, icon, th->onfocus, 1 - c, (int)(cx - sz / 2.0f), (int)(cy - sz / 2.0f), sz);
+			if (c > 0)
+				BOS_icon(s, icon, col, c, (int)(cx - sz / 2.0f), (int)(cy - sz / 2.0f), sz);
+		} else { // reduced motion: the whole scene fades in over the page as it is
+			if (page32)
+				SDL_BlitSurface(page32, NULL, s, NULL);
+			else
+				SDL_FillRect(s, NULL, SDL_MapRGBA(s->format, (bg >> 16) & 255, (bg >> 8) & 255, bg & 255, 255));
+			BOS_icon(s, icon, col, 1, sw / 2 - isz / 2, icy - isz / 2, isz);
+		}
+		if (wa > 0) {
+			BOS_text(s, nm, 40, 700, BOS_C_TEXT, wa, (sw - BOS_textW(nm, 40, 700)) / 2, BOS_px(430));
+			BOS_text(s, sub, 26, 400, BOS_C_TEXT2, wa, (sw - BOS_textW(sub, 26, 400)) / 2, BOS_px(488));
+			BOS_rrect(s, tx, BOS_px(552), tw, BOS_px(8), BOS_px(4), mixRGB(bg, track, wa));
+		}
+		GFX_flip(s);
+	}
+	if (page32)
+		SDL_FreeSurface(page32);
+	return true;
+}
+
 // ---- the game loading scene (DESIGN 5.13): every game starts through it ----
 // Blocking, like BOS_launchOut. The screen as it was (with its sprites) is kept as a picture and dims away while the
 // game's cover, whole at its own shape and sharp, grows from where it was (from, else the middle) to fill the screen

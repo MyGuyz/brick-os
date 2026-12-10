@@ -31,6 +31,10 @@ extern int bos_last_page;
 extern bool bos_zoom_ok, bos_launched_out;
 const SDL_Rect* HomeBos_launchRect(void);
 bool HomeBos_launchScene(SDL_Surface* s, const char* rom, const char* name, const SDL_Rect* from);
+bool HomeBos_appScene(SDL_Surface* s, const char* pak, const SDL_Rect* from);
+// the app (pak) queuePakLaunch is starting: queueNext plays its loading scene (DESIGN 5.13), which stays on the screen
+static char scene_pak[MAX_PATH];
+bool bos_app_scene = false;
 // the game Entry_open is starting: queueNext plays its loading scene (DESIGN 5.13)
 static char scene_rom[MAX_PATH], scene_name[256];
 
@@ -45,6 +49,8 @@ static void queueNext(char* cmd) {
 		if (HomeBos_launchScene(screen, scene_rom, scene_name, from))
 			bos_launched_out = true;
 		scene_rom[0] = '\0';
+	} else if (scene_pak[0] && HomeBos_appScene(screen, scene_pak, bos_last_page && bos_zoom_ok ? HomeBos_launchRect() : NULL)) {
+		bos_launched_out = bos_app_scene = true; // an app: its loading scene (DESIGN 5.13), left up for the app
 	} else if (bos_last_page) { // from one of Brick OS's pages: the chosen picture grows as the page goes dark (§5.7)
 		BOS_sfxFlush();
 		BOS_launchOut(screen, bos_zoom_ok ? HomeBos_launchRect() : NULL);
@@ -53,6 +59,7 @@ static void queueNext(char* cmd) {
 	// Every external launch (rom, pak, script, auto-resume) comes through here and then leaves nextui with
 	// _exit, so CollCount_quit never runs: write the collection counts now (the worker defers its writes).
 	CollCount_flush();
+	scene_pak[0] = '\0';
 }
 
 // Builds the queued shell command "'a'" or "'a' 'b'" (b may be NULL), each
@@ -289,6 +296,7 @@ static bool queuePakLaunch(char* path) {
 		startgame = false; // keep the launcher on the menu instead of blanking
 		return false;
 	}
+	snprintf(scene_pak, sizeof(scene_pak), "%s", path);
 	queueNext(cmd);
 	return true;
 }
