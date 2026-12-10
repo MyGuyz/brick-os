@@ -46,339 +46,10 @@ struct ListLayout {
 
 #define BIG_PILL_SIZE 40
 #define IMG_MARGIN 6
-#define IMG_MAX_WIDTH BIG_PILL_SIZE - IMG_MARGIN
-#define IMG_MAX_HEIGHT BIG_PILL_SIZE - IMG_MARGIN
 
 static SDL_Surface* screen;
-static SDL_Surface** romImages;
-static bool* romImagesTried; // romImages[i] was loaded (NULL = no image)
 
 static PlayActivities* play_activities;
-
-///////
-
-int _renderText(const char* text, TTF_Font* font, SDL_Color color, SDL_Rect* rect, bool right_align) {
-	int text_width = 0;
-	SDL_Surface* textSurface = GFX_renderText(font, text, color);
-	if (textSurface != NULL) {
-		text_width = textSurface->w;
-		if (right_align)
-			SDL_BlitSurface(textSurface, NULL, screen, &(SDL_Rect){rect->w - textSurface->w, rect->y, rect->w, rect->h});
-		else
-			SDL_BlitSurface(textSurface, NULL, screen, rect);
-		SDL_FreeSurface(textSurface);
-	}
-	return text_width;
-}
-
-int renderText(const char* text, TTF_Font* font, SDL_Color color, SDL_Rect* rect) {
-	return _renderText(text, font, color, rect, false);
-}
-
-// Set a pixel color on the surface
-void _setPixel(SDL_Surface* surface, int x, int y, Uint32 color) {
-	if (x < 0 || x >= surface->w || y < 0 || y >= surface->h) {
-		return; // Out of bounds check
-	}
-
-	// Lock surface if needed
-	SDL_LockSurface(surface);
-
-	Uint8* pixelPtr = (Uint8*)surface->pixels + y * surface->pitch + x * surface->format->BytesPerPixel;
-
-	switch (surface->format->BytesPerPixel) {
-	case 1:
-		*pixelPtr = color;
-		break;
-	case 2:
-		*(Uint16*)pixelPtr = color;
-		break;
-	case 3:
-		if (SDL_BYTEORDER == SDL_BIG_ENDIAN) {
-			pixelPtr[0] = (color >> 16) & 0xFF;
-			pixelPtr[1] = (color >> 8) & 0xFF;
-			pixelPtr[2] = color & 0xFF;
-		} else {
-			pixelPtr[0] = color & 0xFF;
-			pixelPtr[1] = (color >> 8) & 0xFF;
-			pixelPtr[2] = (color >> 16) & 0xFF;
-		}
-		break;
-	case 4:
-		*(Uint32*)pixelPtr = color;
-		break;
-	}
-
-	SDL_UnlockSurface(surface);
-}
-
-// Draw a filled circle
-void _drawFilledCircle(SDL_Surface* surface, int cx, int cy, int radius, Uint32 color) {
-	for (int y = -radius; y <= radius; y++) {
-		for (int x = -radius; x <= radius; x++) {
-			if (x * x + y * y <= radius * radius) {
-				_setPixel(surface, cx + x, cy + y, color);
-			}
-		}
-	}
-}
-
-// Draw a filled rounded rectangle
-void renderRoundedRectangle(SDL_Rect rect, Uint32 color, int radius) {
-	// Fill the center and straight edges
-	SDL_Rect fillRect = {rect.x + radius, rect.y, rect.w - 2 * radius, rect.h};
-	SDL_FillRect(screen, &fillRect, color);
-
-	fillRect.x = rect.x;
-	fillRect.y = rect.y + radius;
-	fillRect.w = rect.w;
-	fillRect.h = rect.h - 2 * radius;
-	SDL_FillRect(screen, &fillRect, color);
-
-	// Draw the corner circles
-	_drawFilledCircle(screen, rect.x + radius, rect.y + radius, radius, color);							  // Top-left
-	_drawFilledCircle(screen, rect.x + rect.w - radius - 1, rect.y + radius, radius, color);			  // Top-right
-	_drawFilledCircle(screen, rect.x + radius, rect.y + rect.h - radius - 1, radius, color);			  // Bottom-left
-	_drawFilledCircle(screen, rect.x + rect.w - radius - 1, rect.y + rect.h - radius - 1, radius, color); // Bottom-right
-}
-
-// Mask s (32-bit with an alpha channel, any channel order) to the circle inscribed in it: each pixel's alpha times how
-// much of it lies inside (anti-aliased over a px), the real row pitch used (GFX_ApplyRoundedCorners indexed rows by the
-// scaled image's width, which left fill-scaled art's corners unmasked, and had no anti-aliasing). A surface without
-// alpha can't hold the mask (SDL_MapRGBA drops it): callers convert to ARGB8888 first.
-static void maskCircle(SDL_Surface* s) {
-	if (!s)
-		return;
-	if (s->format->BytesPerPixel != 4 || s->format->Amask == 0) {
-		LOG_warn("gametime: maskCircle needs a 32-bit surface with alpha (format %s)\n",
-				 SDL_GetPixelFormatName(s->format->format));
-		return;
-	}
-	float r = (s->w < s->h ? s->w : s->h) / 2.0f, cx = s->w / 2.0f, cy = s->h / 2.0f;
-	if (SDL_MUSTLOCK(s))
-		SDL_LockSurface(s);
-	for (int y = 0; y < s->h; y++) {
-		Uint32* row = (Uint32*)((Uint8*)s->pixels + y * s->pitch);
-		float dy = y + 0.5f - cy;
-		for (int x = 0; x < s->w; x++) {
-			float dx = x + 0.5f - cx;
-			float cover = r - sqrtf(dx * dx + dy * dy) + 0.5f;
-			if (cover >= 1.0f)
-				continue;
-			Uint8 cr, cg, cb, ca;
-			SDL_GetRGBA(row[x], s->format, &cr, &cg, &cb, &ca);
-			ca = cover <= 0.0f ? 0 : (Uint8)(ca * cover + 0.5f);
-			row[x] = SDL_MapRGBA(s->format, cr, cg, cb, ca);
-		}
-	}
-	if (SDL_MUSTLOCK(s))
-		SDL_UnlockSurface(s);
-}
-
-// The dark grey circle behind a game without a picture, built once (anti-aliased) at the thumbnail size.
-static SDL_Surface* blankCircle(void) {
-	static SDL_Surface* s = NULL;
-	if (!s) {
-		s = SDL_CreateRGBSurfaceWithFormat(0, SCALE1(IMG_MAX_WIDTH), SCALE1(IMG_MAX_HEIGHT), 32, SDL_PIXELFORMAT_RGBA32);
-		if (s) {
-			SDL_FillRect(s, NULL, SDL_MapRGBA(s->format, TRIAD_DARK_GRAY, 255));
-			maskCircle(s);
-			SDL_SetSurfaceBlendMode(s, SDL_BLENDMODE_BLEND);
-		}
-	}
-	return s;
-}
-
-SDL_Surface* loadRomImage(char* image_path) {
-	if (!exists(image_path))
-		return NULL;
-
-	SDL_Surface* img = Image_load(image_path);
-	if (!img)
-		return NULL;
-
-	// ARGB8888 whatever the file holds (24-bit PNG, JPEG, WebP, paletted): the circle mask needs an alpha channel
-	if (img->format->format != SDL_PIXELFORMAT_ARGB8888) {
-		SDL_Surface* argb = SDL_ConvertSurfaceFormat(img, SDL_PIXELFORMAT_ARGB8888, 0);
-		SDL_FreeSurface(img);
-		img = argb;
-		if (!img)
-			return NULL;
-	}
-
-	SDL_Surface* dst = SDL_CreateRGBSurfaceWithFormat(0, SCALE1(IMG_MAX_WIDTH), SCALE1(IMG_MAX_HEIGHT), 32, SDL_PIXELFORMAT_ARGB8888);
-	if (!dst) {
-		SDL_FreeSurface(img);
-		return NULL;
-	}
-	GFX_blitScaled(GFX_SCALE_FILL, img, dst);
-	maskCircle(dst);
-	SDL_SetSurfaceBlendMode(dst, SDL_BLENDMODE_BLEND);
-	SDL_FreeSurface(img);
-
-	return dst;
-}
-
-void initRomImages() {
-	// Thumbnails are decoded when their row is first drawn (romImageAt), not
-	// all up front: each decode reads a full-size screenshot
-	romImages = calloc(play_activities->count > 0 ? play_activities->count : 1, sizeof(SDL_Surface*));
-	romImagesTried = calloc(play_activities->count > 0 ? play_activities->count : 1, sizeof(bool));
-}
-
-static SDL_Surface* romImageAt(int index) {
-	if (!romImages || !romImagesTried || index < 0 || index >= play_activities->count)
-		return NULL;
-	if (!romImagesTried[index]) {
-		romImagesTried[index] = true;
-		romImages[index] = loadRomImage(play_activities->play_activity[index]->rom->image_path);
-	}
-	return romImages[index];
-}
-
-void freeRomImages() {
-	for (int i = 0; romImages && i < play_activities->count; i++) {
-		SDL_FreeSurface(romImages[i]);
-	}
-	free(romImages);
-	free(romImagesTried);
-	romImages = NULL;
-	romImagesTried = NULL;
-}
-
-void renderList(int count, int start, int end, int selected) {
-	char rom_name[255];
-	char total[25];
-	char average[25];
-	char plays[25];
-
-	int num_width = 0;
-
-	const int elemHeight = SCALE1(BIG_PILL_SIZE);
-	const int thumbMargin = SCALE1(IMG_MARGIN);
-	const int textHeight = (elemHeight - thumbMargin) / 2;
-
-	// Row text (LIST-LAYOUT §10.3/§10.6): the game name is the list label (UI_TEXT_LABEL, 16 logical) and the
-	// stats line its secondary text (UI_TEXT_SECONDARY, 0.8 x). Line boxes are 1.2 x their size with the
-	// glyphs centred, and the pair is centred in the row (as on the rich rows).
-	const int label_px = UI_textRolePx(UI_TEXT_LABEL);
-	const int detail_px = UI_textRolePx(UI_TEXT_SECONDARY);
-	const int title_box = (int)(label_px * 1.2f + 0.5f);
-	const int detail_box = (int)(detail_px * 1.2f + 0.5f);
-	const int pair_top = (elemHeight - title_box - detail_box) / 2;
-	// each role font is fetched, measured and dropped before the next UIFont_get
-	int title_h = label_px;
-	{
-		TTF_Font* f = UI_textRole(UI_TEXT_LABEL, false);
-		if (f)
-			title_h = TTF_FontHeight(f);
-	}
-	const int title_y = pair_top + (title_box - title_h) / 2;
-	int detail_h = detail_px;
-	{
-		TTF_Font* f = UI_textRole(UI_TEXT_SECONDARY, false);
-		if (f)
-			detail_h = TTF_FontHeight(f);
-	}
-	const int detail_y = pair_top + title_box + (detail_box - detail_h) / 2;
-
-	int selected_row = selected - start;
-	for (int index = start, row = 0; index < end; index++, row++) {
-		bool isSelected = selected_row == row;
-
-		PlayActivity* entry = play_activities->play_activity[index];
-		ROM* rom = entry->rom;
-
-		renderRoundedRectangle((SDL_Rect){
-								   layout.list_display_start_x,
-								   layout.list_display_start_y + row * elemHeight,
-								   layout.list_display_size_x,
-								   elemHeight},
-							   isSelected ? RGB_WHITE : RGB_BLACK, SCALE1(BIG_PILL_SIZE / 2));
-
-		SDL_Surface* romImage = romImageAt(index);
-		if (romImage) {
-			SDL_Rect rectRomImage = {
-				layout.list_display_start_x + num_width + thumbMargin / 2 + (SCALE1(IMG_MAX_WIDTH) - romImage->w) / 2,
-				layout.list_display_start_y + elemHeight * row + thumbMargin / 2,
-				SCALE1(IMG_MAX_WIDTH),
-				SCALE1(IMG_MAX_HEIGHT)};
-			SDL_BlitSurface(romImage, NULL, screen, &rectRomImage);
-		} else {
-			SDL_Rect rectRomImage = {
-				layout.list_display_start_x + num_width + thumbMargin / 2,
-				layout.list_display_start_y + elemHeight * row + thumbMargin / 2,
-				SCALE1(IMG_MAX_WIDTH),
-				SCALE1(IMG_MAX_HEIGHT)};
-
-			SDL_Surface* blank = blankCircle();
-			if (blank)
-				SDL_BlitSurface(blank, NULL, screen, &(SDL_Rect){rectRomImage.x, rectRomImage.y});
-
-			SDL_Rect rect;
-			GFX_assetRect(ASSET_GAMEPAD, &rect);
-			int x = rectRomImage.x;
-			int y = rectRomImage.y;
-			x += (SCALE1(IMG_MAX_WIDTH) - rect.w) / 2;
-			y += (SCALE1(IMG_MAX_HEIGHT) - rect.h) / 2;
-
-			GFX_blitAssetColor(ASSET_GAMEPAD, NULL, screen, &(SDL_Rect){x, y}, THEME_COLOR1);
-		}
-
-		cleanName(rom_name, rom->name);
-		SDL_Color textColor = COLOR_WHITE;
-		if (isSelected) {
-			textColor = COLOR_BLACK;
-		}
-		int row_y = layout.list_display_start_y + elemHeight * row;
-		// 14 dp between the thumbnail and its text (the rich list's gap, LIST-LAYOUT §10.2)
-		int text_x = layout.list_display_start_x + num_width + thumbMargin / 2 + SCALE1(IMG_MAX_WIDTH) + NX_DP(14);
-		// the name ends half a row before the capsule's right end, with an ellipsis when it is longer
-		{
-			TTF_Font* nameFont = UI_textRole(UI_TEXT_LABEL, false);
-			if (!nameFont)
-				nameFont = font.large;
-			int name_max_w = layout.list_display_start_x + layout.list_display_size_x - elemHeight / 2 - text_x;
-			char name_fit[sizeof(rom_name)];
-			GFX_truncateText(nameFont, rom_name, name_fit, sizeof(name_fit), name_max_w, 0);
-			renderText(name_fit, nameFont, textColor, &(SDL_Rect){text_x, row_y + title_y, layout.list_display_size_x, textHeight});
-		}
-
-		serializeTime(total, entry->play_time_total);
-		serializeTime(average, entry->play_time_average);
-		snprintf(plays, sizeof(plays), "%d", entry->play_count);
-
-		// values first in the accent color, lowercase labels in muted gray
-		const char* details[] = {total, " total  ·  ", average, " avg  ·  ", plays, entry->play_count == 1 ? " play" : " plays"};
-		SDL_Rect detailsRect = {text_x, row_y + detail_y, layout.list_display_size_x, textHeight};
-		// accent only reads well on the selected white pill; use light gray on dark rows
-		SDL_Color valueCol = isSelected ? uintToColour(THEME_COLOR2_255) : COLOR_LIGHT_TEXT;
-		// fetched right before use (a UIFont pointer is only valid until the next UIFont_get)
-		TTF_Font* detailFont = UI_textRole(UI_TEXT_SECONDARY, false);
-		if (!detailFont)
-			detailFont = font.small;
-		// clipped like the name: the segment that crosses the limit is ellipsised and the rest dropped
-		int details_end = layout.list_display_start_x + layout.list_display_size_x - elemHeight / 2;
-		for (int i = 0; i < 6; i++) {
-			SDL_Color detailCol = i % 2 == 0 ? valueCol : COLOR_DARK_TEXT;
-			int room = details_end - detailsRect.x;
-			int seg_w = 0;
-			GFX_measureText(detailFont, details[i], &seg_w, NULL);
-			if (seg_w <= room) {
-				detailsRect.x += renderText(details[i], detailFont, detailCol, &detailsRect);
-				continue;
-			}
-			char seg_fit[64];
-			snprintf(seg_fit, sizeof(seg_fit), "%s", details[i]);
-			if (room > 0 && GFX_truncateText(detailFont, details[i], seg_fit, sizeof(seg_fit), room, 0) <= room)
-				renderText(seg_fit, detailFont, detailCol, &detailsRect);
-			break;
-		}
-	}
-
-	if (count > layout.items_per_page)
-		UI_renderScrollArrows(screen, layout.up_y, layout.down_y, start > 0, end < count);
-}
 
 // ---- the Brick OS pages (DESIGN 7.9) ----
 static SDL_Surface** bosArt;	  // each game's picture, as it is (the kit rounds it)
@@ -446,7 +117,7 @@ static void render_list_bos(int selected, bool confirm) {
 	int bottom = screen->h - BOS_px(BOS_BAR_H) - BOS_px(12);
 	BOS_groupRows(screen, &(SDL_Rect){gx, y, gw, bottom - y}, BOS_px(BOS_ROW_H), play_activities->count, selected, true,
 				  &gt_scroll_i, &gt_pill, &gt_scroll, false, gt_row, NULL);
-	BosHint h[] = {{"A", I18N_text("Details")}, {"B", I18N_text("Exit")}, {"X", I18N_text("Delete")}};
+	BosHint h[] = {{"A", I18N_text("Details")}, {"B", I18N_text("Back")}, {"X", I18N_text("Delete")}};
 	BOS_hintBar(screen, h, 3, NULL, 0);
 	if (confirm) {
 		char rom_name[255];
@@ -480,6 +151,403 @@ static void gt_week(int rom_id, int mins[7]) {
 		sqlite3_finalize(st);
 	}
 	play_activity_db_close(db);
+}
+
+// ---- the สถิติ page (DESIGN 6.11, style A of design/v3-Stats.html): play time and battery cards ----
+#define ST_BAT_LOG "/mnt/SDCARD/.userdata/shared/battery.log"
+#define ST_GAP 900 // no log for longer than this (asleep, off): the line breaks
+typedef struct {
+	long t;
+	short pct;
+	char usb;
+} StBat;
+static StBat* st_bat;
+static int st_bat_n, st_bat_cap;
+static uint32_t st_bat_read; // SDL ticks of the last read (0 = never)
+
+static void st_bat_add(long t, int p, int u) {
+	if (st_bat_n == st_bat_cap) {
+		st_bat_cap = st_bat_cap ? st_bat_cap * 2 : 1024;
+		st_bat = realloc(st_bat, st_bat_cap * sizeof(StBat));
+	}
+	st_bat[st_bat_n++] = (StBat){t, (short)(p < 0 ? 0 : p > 100 ? 100 : p), (char)(u != 0)};
+}
+// keymon's log (5 min marks + charger in / out), then "now" from the battery itself
+static void st_bat_load(int pct, bool chg) {
+	st_bat_n = 0;
+	FILE* f = fopen(ST_BAT_LOG, "r");
+	if (f) {
+		long t, prev = 0;
+		int p, u;
+		while (fscanf(f, "%ld %d %d", &t, &p, &u) == 3) {
+			if (t < prev) // the clock was set back: start over from there
+				st_bat_n = 0;
+			prev = t;
+			st_bat_add(t, p, u);
+		}
+		fclose(f);
+	}
+	long now = (long)time(NULL);
+	if (st_bat_n && st_bat[st_bat_n - 1].t > now) // the clock was set back since: nothing after now
+		while (st_bat_n && st_bat[st_bat_n - 1].t > now)
+			st_bat_n--;
+	st_bat_add(now, pct, chg);
+	st_bat_read = SDL_GetTicks();
+}
+
+// minutes to empty (or to full while charging) from the last stretch in the same state; -1 = too little to say
+static int st_bat_estimate(bool chg) {
+	int last = st_bat_n - 1, i = last;
+	long now = st_bat[last].t;
+	while (i > 0 && st_bat[i - 1].usb == chg && st_bat[i].t - st_bat[i - 1].t <= ST_GAP && now - st_bat[i - 1].t <= 3600)
+		i--;
+	long span = now - st_bat[i].t;
+	int d = chg ? st_bat[last].pct - st_bat[i].pct : st_bat[i].pct - st_bat[last].pct;
+	if (span < (chg ? 900 : 1800) || d <= 0)
+		return -1;
+	return (int)((long)(chg ? 100 - st_bat[last].pct : st_bat[last].pct) * span / 60 / d);
+}
+
+static uint32_t st_mix(uint32_t a, uint32_t b, float k) { // k of a over b
+	int r = (int)(((a >> 16) & 255) * k + ((b >> 16) & 255) * (1 - k));
+	int g = (int)(((a >> 8) & 255) * k + ((b >> 8) & 255) * (1 - k));
+	int bl = (int)((a & 255) * k + (b & 255) * (1 - k));
+	return (uint32_t)(r << 16 | g << 8 | bl);
+}
+
+// the battery line over the `span` seconds up to now, in (x, y, w, h); charging stretches as a strip under it
+static void st_bat_graph(int x, int y, int w, int h, long span, uint32_t col) {
+	uint32_t card = BOS_theme()->surface, area = BOS_map(screen, st_mix(col, card, 0.22f));
+	uint32_t line = BOS_map(screen, col), strip = BOS_map(screen, st_mix(BOS_C_OK, card, 0.55f));
+	for (int g = 1; g <= 3; g++) { // dashed lines at 25 / 50 / 75 %
+		int gy = y + h - h * g / 4;
+		for (int dx = 0; dx < w; dx += BOS_px(10))
+			SDL_FillRect(screen, &(SDL_Rect){x + dx, gy, BOS_px(4), BOS_px(2)}, BOS_map(screen, BOS_C_SURFACE2));
+	}
+	long now = st_bat[st_bat_n - 1].t, t0 = now - span;
+	int th = BOS_px(2); // half the line's width
+	for (int pass = 0; pass < 2; pass++) // the areas first, then the line over them
+		for (int i = 1; i < st_bat_n; i++) {
+			StBat a = st_bat[i - 1], b = st_bat[i];
+			if (b.t < t0 || b.t - a.t > ST_GAP || b.t <= a.t)
+				continue;
+			int x0 = x + (int)((double)(a.t - t0) * w / span), x1 = x + (int)((double)(b.t - t0) * w / span);
+			int prev = -1;
+			for (int px = x0 < x ? x : x0; px <= x1 && px < x + w; px++) {
+				float k = x1 > x0 ? (float)(px - x0) / (x1 - x0) : 1;
+				int py = y + h - (int)((a.pct + (b.pct - a.pct) * k) * h / 100);
+				if (pass == 0) {
+					SDL_FillRect(screen, &(SDL_Rect){px, py, 1, y + h - py}, area);
+					if (a.usb && b.usb)
+						SDL_FillRect(screen, &(SDL_Rect){px, y + h + BOS_px(6), 1, BOS_px(6)}, strip);
+				} else {
+					int lo = prev < 0 ? py : (prev < py ? prev : py), hi = prev < 0 ? py : (prev > py ? prev : py);
+					SDL_FillRect(screen, &(SDL_Rect){px, lo - th, 1, hi - lo + 2 * th}, line);
+				}
+				prev = py;
+			}
+		}
+	int dy = y + h - st_bat[st_bat_n - 1].pct * h / 100, r = BOS_px(10);
+	BOS_rrect(screen, x + w - r, dy - r, 2 * r, 2 * r, r, BOS_C_BG);
+	BOS_rrect(screen, x + w - BOS_px(7), dy - BOS_px(7), BOS_px(14), BOS_px(14), BOS_px(7), col);
+}
+
+// "วันนี้ 14:50" / "เมื่อวาน 14:50" / "9 ธ.ค. 14:50"
+static void st_when(long t, char* out, int n) {
+	static const char* mon[12] = {"Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"};
+	time_t now = time(NULL), at = (time_t)t;
+	struct tm a, b;
+	localtime_r(&at, &a);
+	localtime_r(&now, &b);
+	b.tm_hour = b.tm_min = b.tm_sec = 0;
+	time_t today = mktime(&b);
+	if (at >= today)
+		snprintf(out, n, "%s %02d:%02d", I18N_text("Today"), a.tm_hour, a.tm_min);
+	else if (at >= today - 86400)
+		snprintf(out, n, "%s %02d:%02d", I18N_text("Yesterday"), a.tm_hour, a.tm_min);
+	else
+		snprintf(out, n, "%d %s %02d:%02d", a.tm_mday, I18N_text(mon[a.tm_mon]), a.tm_hour, a.tm_min);
+}
+
+typedef struct {
+	int sec[7], total, before, today, future_from; // future_from: the first day still to come (7 = none)
+	int top_n, top_i[3], top_sec[3];				// the week's top games: index in play_activities
+	time_t from;
+} StWeek;
+static StWeek st_wk;
+static int st_back = -1; // the week st_wk holds (0 = this week)
+
+static void st_week_load(int back) {
+	StWeek* w = &st_wk;
+	memset(w, 0, sizeof(*w));
+	w->today = -1, w->future_from = 7;
+	time_t now = time(NULL);
+	struct tm lt;
+	localtime_r(&now, &lt);
+	int wd = (lt.tm_wday + 6) % 7; // Monday first
+	lt.tm_mday -= wd + 7 * back;
+	lt.tm_hour = lt.tm_min = lt.tm_sec = 0;
+	lt.tm_isdst = -1;
+	w->from = mktime(&lt);
+	if (back == 0)
+		w->today = wd, w->future_from = wd + 1;
+	st_back = back;
+	sqlite3* db = play_activity_db_open();
+	if (!db)
+		return;
+	enum { MAXG = 256 };
+	int ids[MAXG], secs[MAXG], ng = 0;
+	sqlite3_stmt* st = NULL;
+	if (sqlite3_prepare_v2(db, "SELECT rom_id, created_at, play_time FROM play_activity WHERE created_at >= ? AND created_at < ?",
+						   -1, &st, NULL) == SQLITE_OK) {
+		sqlite3_bind_int64(st, 1, (sqlite3_int64)(w->from - 7 * 86400));
+		sqlite3_bind_int64(st, 2, (sqlite3_int64)(w->from + 7 * 86400));
+		while (sqlite3_step(st) == SQLITE_ROW) {
+			int id = sqlite3_column_int(st, 0), sec = sqlite3_column_int(st, 2);
+			time_t at = (time_t)sqlite3_column_int64(st, 1);
+			if (at < w->from) {
+				w->before += sec;
+				continue;
+			}
+			int d = (int)((at - w->from) / 86400);
+			w->sec[d > 6 ? 6 : d] += sec;
+			w->total += sec;
+			int g = 0;
+			while (g < ng && ids[g] != id)
+				g++;
+			if (g == ng && ng < MAXG)
+				ids[ng] = id, secs[ng++] = 0;
+			if (g < ng)
+				secs[g] += sec;
+		}
+		sqlite3_finalize(st);
+	}
+	play_activity_db_close(db);
+	for (int k = 0; k < 3; k++) { // the three most, each found in the app's list (its name and picture)
+		int best = -1;
+		for (int g = 0; g < ng; g++)
+			if (secs[g] > 0 && (best < 0 || secs[g] > secs[best]))
+				best = g;
+		if (best < 0)
+			break;
+		for (int i = 0; i < play_activities->count; i++)
+			if (play_activities->play_activity[i]->rom->id == ids[best]) {
+				w->top_i[w->top_n] = i, w->top_sec[w->top_n++] = secs[best];
+				break;
+			}
+		secs[best] = 0;
+	}
+}
+
+// "สัปดาห์นี้ · 7–13 ธ.ค." / "สัปดาห์ที่แล้ว · 30 พ.ย.–6 ธ.ค."
+static void st_week_label(char* out, int n) {
+	static const char* mon[12] = {"Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"};
+	char nm[64];
+	if (st_back == 0)
+		snprintf(nm, sizeof(nm), "%s", I18N_text("This week"));
+	else if (st_back == 1)
+		snprintf(nm, sizeof(nm), "%s", I18N_text("Last week"));
+	else
+		snprintf(nm, sizeof(nm), I18N_text("%d weeks ago"), st_back);
+	time_t a = st_wk.from, b = st_wk.from + 6 * 86400 + 3600;
+	struct tm ta, tb;
+	localtime_r(&a, &ta);
+	localtime_r(&b, &tb);
+	if (ta.tm_mon == tb.tm_mon)
+		snprintf(out, n, "%s · %d–%d %s", nm, ta.tm_mday, tb.tm_mday, I18N_text(mon[tb.tm_mon]));
+	else
+		snprintf(out, n, "%s · %d %s–%d %s", nm, ta.tm_mday, I18N_text(mon[ta.tm_mon]), tb.tm_mday, I18N_text(mon[tb.tm_mon]));
+}
+
+static const char* st_dur(int sec, char* out, int n) { // as gt_dur, but nothing reads "0 min"
+	if (sec < 60) {
+		snprintf(out, n, I18N_text("%d min"), 0);
+		return out;
+	}
+	return gt_dur(sec, out, n);
+}
+
+static void st_card_play(int x, int y, int w, int h) {
+	char t[160], d[64];
+	StWeek* k = &st_wk;
+	BOS_rrect(screen, x, y, w, h, BOS_px(24), BOS_theme()->surface);
+	int in = BOS_px(28), cx = x + in, cw = w - 2 * in;
+	BOS_text(screen, I18N_text("Play time"), 26, 600, BOS_C_TEXT2, 1, cx, y + BOS_px(20));
+	BOS_text(screen, st_dur(k->total, d, sizeof(d)), 48, 700, BOS_C_TEXT, 1, cx, y + BOS_px(52));
+	int diff = k->total - k->before;
+	if (diff >= 60 || diff <= -60)
+		snprintf(t, sizeof(t), I18N_text(diff > 0 ? "%s more than the week before" : "%s less than the week before"),
+				 st_dur(diff > 0 ? diff : -diff, d, sizeof(d)));
+	else
+		snprintf(t, sizeof(t), "%s", I18N_text("Same as the week before"));
+	char f[160];
+	BOS_fit(t, 24, 400, cw, f, sizeof(f));
+	BOS_text(screen, f, 24, 400, BOS_C_TEXT2, 1, cx, y + BOS_px(116));
+	// the days
+	static const char* dn[7] = {"Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"};
+	int bw = BOS_px(34), gap = (cw - 7 * bw) / 6, by = y + BOS_px(160), bh = BOS_px(120), mx = 3600;
+	for (int i = 0; i < 7; i++)
+		if (k->sec[i] > mx)
+			mx = k->sec[i];
+	for (int i = 0; i < 7; i++) {
+		int bx = cx + i * (bw + gap);
+		bool future = i >= k->future_from, today = i == k->today;
+		BOS_rrect(screen, bx, by, bw, bh, BOS_px(10), 0x242428);
+		if (!future && k->sec[i] > 0) {
+			int v = (int)((long)k->sec[i] * bh / mx);
+			if (v < BOS_px(8))
+				v = BOS_px(8);
+			BOS_rrect(screen, bx, by + bh - v, bw, v, BOS_px(10), today ? BOS_theme()->primary : BOS_C_SECONDARY);
+		}
+		const char* l = I18N_text(dn[i]);
+		BOS_text(screen, l, 22, today ? 700 : 500, future ? BOS_C_TEXTOFF : today ? BOS_C_TEXT : BOS_C_TEXT2, 1,
+				 bx + (bw - BOS_textW(l, 22, today ? 700 : 500)) / 2, by + bh + BOS_px(6));
+	}
+	// the top three
+	int ty = by + bh + BOS_px(52), rh = BOS_px(46), sq = BOS_px(34);
+	if (k->top_n == 0)
+		BOS_text(screen, I18N_text("Nothing played this week"), 26, 400, BOS_C_TEXT2, 1, cx, ty + BOS_px(4));
+	for (int i = 0; i < k->top_n; i++) {
+		int ry = ty + i * rh, idx = k->top_i[i];
+		SDL_Surface* a = bosArtAt(idx);
+		SDL_Surface* p = a ? BOS_picRounded(a, sq, sq, BOS_px(9)) : NULL;
+		if (p)
+			BOS_blit(p, screen, cx, ry, 1);
+		else {
+			BOS_rrect(screen, cx, ry, sq, sq, BOS_px(9), 0x48484A);
+			BOS_icon(screen, "game", BOS_C_TEXT, 1, cx + BOS_px(5), ry + BOS_px(5), sq - BOS_px(10));
+		}
+		snprintf(d, sizeof(d), "%d:%02d", k->top_sec[i] / 3600, (k->top_sec[i] % 3600) / 60);
+		int dw = BOS_textW(d, 26, 600);
+		BOS_text(screen, d, 26, 600, BOS_C_TEXT2, 1, cx + cw - dw, ry + (sq - BOS_lineH(26)) / 2);
+		char name[255];
+		cleanName(name, play_activities->play_activity[idx]->rom->name);
+		BOS_fit(name, 26, 500, cw - sq - BOS_px(14) - dw - BOS_px(16), t, sizeof(t));
+		BOS_text(screen, t, 26, 500, BOS_C_TEXT, 1, cx + sq + BOS_px(14), ry + (sq - BOS_lineH(26)) / 2);
+	}
+}
+
+static uint32_t st_pct_col(int pct, bool chg) {
+	return chg ? BOS_C_OK : pct <= 10 ? BOS_C_DANGER : pct <= 20 ? BOS_C_WARN : BOS_C_OK;
+}
+// the battery's now: "78 %" (+ the bolt) and the line under it; returns the y under them
+static int st_bat_head(int cx, int y, int cw, int pct, bool chg) {
+	char t[96], d[64];
+	snprintf(t, sizeof(t), "%d %%", pct);
+	uint32_t pc = !chg && pct <= 20 ? st_pct_col(pct, chg) : BOS_C_TEXT;
+	BOS_text(screen, t, 48, 700, pc, 1, cx, y);
+	if (chg)
+		BOS_icon(screen, "bolt", BOS_C_OK, 1, cx + BOS_textW(t, 48, 700) + BOS_px(8), y + BOS_px(10), BOS_px(40));
+	int est = st_bat_estimate(chg);
+	t[0] = 0;
+	if (chg && pct >= 100)
+		snprintf(t, sizeof(t), "%s", I18N_text("Fully charged"));
+	else if (est > 0)
+		snprintf(t, sizeof(t), I18N_text(chg ? "Full in about %s" : "About %s left"), st_dur(est * 60, d, sizeof(d)));
+	if (t[0]) {
+		char f[96];
+		BOS_fit(t, 24, 400, cw, f, sizeof(f));
+		BOS_text(screen, f, 24, 400, chg ? BOS_C_OK : BOS_C_TEXT2, 1, cx, y + BOS_px(64));
+	}
+	return y + BOS_px(104);
+}
+
+static void st_card_battery(int x, int y, int w, int h, int pct, bool chg) {
+	char t[128], d[48];
+	BOS_rrect(screen, x, y, w, h, BOS_px(24), BOS_theme()->surface);
+	int in = BOS_px(28), cx = x + in, cw = w - 2 * in;
+	BOS_text(screen, I18N_text("Battery"), 26, 600, BOS_C_TEXT2, 1, cx, y + BOS_px(20));
+	st_bat_head(cx, y + BOS_px(52), cw, pct, chg);
+	int gy = y + BOS_px(170), gh = BOS_px(190);
+	st_bat_graph(cx, gy, cw, gh, 86400, st_pct_col(pct, chg));
+	if (st_bat_n < 3)
+		BOS_text(screen, I18N_text("Logging every 5 min from now"), 22, 400, BOS_C_TEXTOFF, 1, cx, gy + gh / 2 - BOS_px(14));
+	int ly = gy + gh + BOS_px(18);
+	const char* l[3] = {I18N_text("24 h ago"), I18N_text("12 h"), I18N_text("Now")};
+	BOS_text(screen, l[0], 22, 400, BOS_C_TEXTOFF, 1, cx, ly);
+	BOS_text(screen, l[1], 22, 400, BOS_C_TEXTOFF, 1, cx + (cw - BOS_textW(l[1], 22, 400)) / 2, ly);
+	BOS_text(screen, l[2], 22, 400, BOS_C_TEXTOFF, 1, cx + cw - BOS_textW(l[2], 22, 400), ly);
+	if (st_bat_n > 1) { // the last full charge (the log only: "now" is not a charge that was seen)
+		int i = st_bat_n - 2;
+		while (i >= 0 && st_bat[i].pct < 100)
+			i--;
+		if (i >= 0) {
+			st_when(st_bat[i].t, d, sizeof(d));
+			snprintf(t, sizeof(t), I18N_text("Last full charge %s"), d);
+		} else
+			snprintf(t, sizeof(t), "%s", I18N_text("Not fully charged in 7 days"));
+		char f[128];
+		BOS_fit(t, 24, 400, cw, f, sizeof(f));
+		BOS_text(screen, f, 24, 400, BOS_C_TEXT2, 1, cx, y + h - BOS_px(56));
+	}
+}
+
+static int st_focus = 0; // 0 play time, 1 battery
+static void st_now(int* pct, bool* chg) {
+	int c = 0, p = 0;
+	PLAT_getBatteryStatusFine(&c, &p);
+	*pct = p < 0 ? 0 : p > 100 ? 100 : p;
+	FILE* f = fopen("/sys/class/power_supply/axp2202-usb/online", "r"); // plugged in counts, also once full
+	int usb = 0;
+	if (f) {
+		if (fscanf(f, "%d", &usb) != 1)
+			usb = 0;
+		fclose(f);
+	}
+	*chg = c != 0 || usb == 1;
+	if (!st_bat_read || SDL_GetTicks() - st_bat_read > 30000) // keymon adds a line every 5 min
+		st_bat_load(*pct, *chg);
+	else
+		st_bat[st_bat_n - 1] = (StBat){(long)time(NULL), (short)*pct, (char)*chg};
+}
+
+static void render_stats_bos(void) {
+	int pct;
+	bool chg;
+	st_now(&pct, &chg);
+	SDL_FillRect(screen, NULL, BOS_map(screen, BOS_theme()->bg));
+	BOS_statusBar(screen, I18N_text("Stats"));
+	int top = BOS_px(BOS_BAR_H);
+	char wl[96];
+	st_week_label(wl, sizeof(wl));
+	int y = top + BOS_largeTitle(screen, top, I18N_text("Stats"), wl);
+	int x = BOS_px(40), gap = BOS_px(16), cw = (screen->w - 2 * x - gap) / 2;
+	int bottom = screen->h - BOS_px(BOS_BAR_H) - BOS_px(22), ch = bottom - y;
+	st_card_play(x, y, cw, ch);
+	st_card_battery(x + cw + gap, y, cw, ch, pct, chg);
+	int fx = st_focus ? x + cw + gap : x, o = BOS_px(6), r = BOS_px(5);
+	BOS_ring(screen, fx - o - r, y - o - r, cw + 2 * (o + r), ch + 2 * (o + r), BOS_px(24) + o + r, r, BOS_theme()->focus);
+	BosHint h[] = {{"A", I18N_text(st_focus ? "7 days" : "By game")}, {"B", I18N_text("Back")}};
+	BosHint l[] = {{"L1 R1", I18N_text("Week")}};
+	BOS_hintBar(screen, h, 2, l, 1);
+}
+
+// A on แบตเตอรี่: the same graph over 7 days, full width, the day letters under it
+static void render_battery7_bos(void) {
+	int pct;
+	bool chg;
+	st_now(&pct, &chg);
+	SDL_FillRect(screen, NULL, BOS_map(screen, BOS_theme()->bg));
+	BOS_statusBar(screen, I18N_text("Stats"));
+	int top = BOS_px(BOS_BAR_H);
+	int y = top + BOS_largeTitle(screen, top, I18N_text("Battery"), I18N_text("Last 7 days"));
+	int x = BOS_px(40), w = screen->w - 2 * x, bottom = screen->h - BOS_px(BOS_BAR_H) - BOS_px(12);
+	BOS_rrect(screen, x, y, w, bottom - y, BOS_px(24), BOS_theme()->surface);
+	int in = BOS_px(28), cx = x + in, cw = w - 2 * in;
+	int gy = st_bat_head(cx, y + BOS_px(20), cw, pct, chg) + BOS_px(10), gh = bottom - gy - BOS_px(70);
+	st_bat_graph(cx, gy, cw, gh, 7 * 86400L, st_pct_col(pct, chg));
+	static const char* wd[7] = {"Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"};
+	time_t now = time(NULL);
+	for (int d = 0; d < 7; d++) { // each day's letter under its middle
+		time_t at = now - (6 - d) * 86400L - 43200;
+		struct tm lt;
+		localtime_r(&at, &lt);
+		const char* l = I18N_text(wd[lt.tm_wday]);
+		int mx = cx + (int)((d + 0.5) * cw / 7);
+		BOS_text(screen, l, 22, 400, BOS_C_TEXTOFF, 1, mx - BOS_textW(l, 22, 400) / 2, gy + gh + BOS_px(20));
+	}
+	BosHint h[] = {{"B", I18N_text("Back")}};
+	BOS_hintBar(screen, h, 1, NULL, 0);
 }
 
 // board v2-ToolsGameTimeDetail: the picture 300 left; the name 48/700, the console and last play, three stat cards,
@@ -598,7 +666,7 @@ int main(int argc, char* argv[]) {
 	(void)argc;
 	(void)argv;
 	screen = GFX_init(MODE_MAIN);
-	UI_showSplashScreen(screen, "Game Time");
+	UI_showSplashScreen(screen, "Stats");
 
 	InitSettings();
 	PAD_init();
@@ -612,13 +680,12 @@ int main(int argc, char* argv[]) {
 	int count = play_activities->count;
 
 	initLayout();
-	initRomImages();
 	int selected = 0;
 	int start = 0;
 	int end = MIN(count, layout.items_per_page);
 
 	bool confirm_delete = false;
-	bool detail = false;
+	bool detail = false, list = false, bat7 = false; // สถิติ -> the game list -> a game
 	bool dirty = true;
 	IndicatorType show_setting = INDICATOR_NONE;
 	while (!app_quit) {
@@ -637,11 +704,9 @@ int main(int argc, char* argv[]) {
 				// reload the list; free images before the activities they index
 				bosArtFree();
 				detail = false;
-				freeRomImages();
 				free_play_activities(play_activities);
 				play_activities = play_activity_find_all();
 				count = play_activities->count;
-				initRomImages();
 				initLayout();
 
 				if (selected >= count)
@@ -652,9 +717,43 @@ int main(int argc, char* argv[]) {
 				end = MIN(count, start + layout.items_per_page);
 
 				confirm_delete = false;
+				st_back = -1; // the week's totals change with it
+				if (count == 0)
+					list = false;
 				dirty = true;
 			} else if (PAD_justPressed(BTN_B)) {
 				confirm_delete = false;
+				dirty = true;
+			}
+		} else if (bat7) {
+			if (PAD_justPressed(BTN_B)) {
+				bat7 = false;
+				dirty = true;
+			}
+		} else if (!list) { // สถิติ: the two cards
+			if (PAD_justPressed(BTN_LEFT) || PAD_justPressed(BTN_RIGHT)) {
+				int to = PAD_justPressed(BTN_LEFT) ? 0 : 1;
+				if (to == st_focus)
+					BOS_bump(to ? 1 : -1);
+				st_focus = to;
+				dirty = true;
+			} else if (PAD_justPressed(BTN_A)) {
+				if (st_focus)
+					bat7 = true;
+				else if (count > 0)
+					list = true;
+				dirty = true;
+			} else if (PAD_justPressed(BTN_L1)) {
+				st_week_load(st_back + 1);
+				dirty = true;
+			} else if (PAD_justPressed(BTN_R1)) {
+				if (st_back > 0)
+					st_week_load(st_back - 1);
+				else
+					BOS_bump(1);
+				dirty = true;
+			} else if (PAD_justPressed(BTN_B)) {
+				app_quit = BOS_askQuit(screen, "Stats"); // the first page: ask first (DESIGN 7.7)
 				dirty = true;
 			}
 		} else if (detail) {
@@ -709,12 +808,9 @@ int main(int argc, char* argv[]) {
 				confirm_delete = true;
 				dirty = true;
 			} else if (PAD_justPressed(BTN_B)) {
-				app_quit = BOS_askQuit(screen, "Game Tracker"); // the only page: ask first (DESIGN 7.7)
+				list = false; // back to สถิติ
 				dirty = true;
 			}
-		} else if (PAD_justPressed(BTN_B)) {
-			app_quit = BOS_askQuit(screen, "Game Tracker");
-			dirty = true;
 		}
 
 		PWR_update(&dirty, &show_setting, NULL, NULL);
@@ -724,39 +820,18 @@ int main(int argc, char* argv[]) {
 
 		if (BOS_glideMoving(&gt_pill) || BOS_glideMoving(&gt_scroll) || BOS_bumpActive())
 			dirty = true;
-		if (dirty && count > 0) {
-			BOS_pageDepth(screen, detail ? 1 : 0); // the detail page slides in over the list (DESIGN 5.7)
-			if (detail)
+		if (st_back < 0)
+			st_week_load(0);
+		if (dirty) {
+			BOS_pageDepth(screen, bat7 ? 1 : !list ? 0 : detail ? 2 : 1); // pages slide in over the one before (DESIGN 5.7)
+			if (bat7)
+				render_battery7_bos();
+			else if (!list)
+				render_stats_bos();
+			else if (detail)
 				render_detail_bos(selected, confirm_delete);
 			else
 				render_list_bos(selected, confirm_delete);
-			GFX_flip(screen);
-			dirty = false;
-		} else if (dirty) {
-			GFX_clear(screen);
-
-			if (count == 0) {
-				UI_renderMenuBar(screen, "Game Time");
-				UI_renderEmptyStateButtons(screen, "No play activity", "Play some games to track your time",
-										   (char*[]){"B", "EXIT", NULL}); // the tool's first level
-			} else {
-				char play_time_total_formatted[255];
-				serializeTime(play_time_total_formatted, play_activities->play_time_total);
-				char title[256];
-				snprintf(title, sizeof(title), "Game Time: %s", play_time_total_formatted);
-				UI_renderMenuBar(screen, title);
-
-				renderList(count, start, end, selected);
-
-				UI_renderButtonHintBar(screen, (char*[]){"B", "EXIT", "X", "DELETE", NULL});
-
-				if (confirm_delete) {
-					char rom_name[255];
-					cleanName(rom_name, play_activities->play_activity[selected]->rom->name);
-					UI_renderConfirmDialog(screen, "Delete Record?", rom_name);
-				}
-			}
-
 			GFX_flip(screen);
 			dirty = false;
 		} else
@@ -764,7 +839,6 @@ int main(int argc, char* argv[]) {
 	}
 
 	bosArtFree();
-	freeRomImages();
 	free_play_activities(play_activities);
 
 	QuitSettings();

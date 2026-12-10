@@ -1038,19 +1038,33 @@ User request: "like the theme colour page, with colour choice and a colour code"
 - Simple Mode shows only เล่นกับเพื่อน and เพิ่มในโปรด, as in v1.
 - Hint bar: **A** เลือก · **B** ปิด.
 
-### 6.11 สถิติ (new app; replaces เวลาเล่น / Game Tracker; board v2-Stats)
-- Large title "สถิติ". Two `surface` cards side by side (radius 24).
-- **เวลาเล่น:**
-  - The week's total 48/700, then a comparison line 30 `text2`.
-  - 7 day bars, Mon–Sun; today's bar is `primary`.
-  - The week's top 3 games with h:mm.
-  - Data comes from Game Tracker's database.
-- **แบตเตอรี่:**
-  - Now % 48/700, then "เหลือราว <time>".
-  - A 24 h line graph in `ok`, with the area under it at 22 %.
-  - "ชาร์จเต็มล่าสุด <time>".
-  - Needs a small logger that records the battery % every 5 min (the planned M5 battery graph).
-- Hint bar: left **L1 R1** สัปดาห์ (previous / next week); right **B** กลับ.
+### 6.11 สถิติ (APPROVED 2026-12-11, style A of `design/v3-Stats.html`; replaces เวลาเล่น / Game Tracker)
+- Status bar "สถิติ". Large title "สถิติ", with the week under it: "สัปดาห์นี้ · 7–13 ธ.ค." (another week: "สัปดาห์ก่อน" /
+  "<N> สัปดาห์ก่อน" · its dates).
+- Two `surface` cards side by side (radius 24), 464 wide, 16 apart, from y 196 to 682. Each has a header 26/600 `text2`
+  at 28 in. ←→ moves the focus between them: a 5 px `focus` ring 6 outside the card.
+- **เวลาเล่น** (from Game Tracker's database, all games):
+  - The week's total 48/700; under it 24 `text2` "มากกว่าสัปดาห์ก่อน <time>" / "น้อยกว่า…" / "เท่ากับสัปดาห์ก่อน".
+  - 7 day bars Mon–Sun, 34 wide, 120 high on a `#242428` track (radius 10). Today's bar is `primary`, the others
+    `secondary`; days still to come have no bar and a `textoff` letter. Letters 22 under the bars.
+  - The week's top 3 games: a 34 square of the game's picture (radius 9), the name 26, h:mm `text2` on the right.
+  - None played that week: "ยังไม่ได้เล่นในสัปดาห์นี้" 26 `text2` in place of the bars' games.
+- **แบตเตอรี่** (always the last 24 h; the week keys don't move it):
+  - Now "<N> %" 48/700 (in `warn` ≤ 20 %, `danger` ≤ 10 %, unless charging); charging adds the bolt in `ok`.
+  - Under it 24 `text2`: "เหลือราว <time>" from the drain of the last hour of use; charging: "เต็มในราว <time>" in
+    `ok`, "ชาร์จเต็มแล้ว" at 100 %. Too little data (under 30 min since a change): the line is left out.
+  - A 24 h line graph, 190 high: the line 4 wide in `ok` (or the % colour), the area under it at 22 %, dashed
+    `surface2` lines at 25 / 50 / 75 %, a dot at "now". Charging stretches are a 6 high `ok` strip (55 %) under it.
+    Labels 22 `textoff`: "24 ชม. ก่อน", "12 ชม.", "ตอนนี้". The line never goes past 100 %.
+  - Where nothing was logged for over 15 min (asleep or off) the line breaks; nothing is drawn across the gap.
+  - Footer 24 `text2`: "ชาร์จเต็มล่าสุด <วันนี้ / เมื่อวาน / d MMM> HH:MM", or "ไม่ได้ชาร์จเต็มใน 7 วัน".
+- **Keys:** ←→ card · A on เวลาเล่น opens the game list (the page that was the app's first page: rows, then the detail
+  page) · A on แบตเตอรี่ opens the same graph over 7 days, full width, day letters under it · L1 R1 the week before /
+  after (not past this week) · B leaves (asks first, as the app's first page).
+- Hint bar: left **L1 R1** สัปดาห์; right **A** รายเกม / 7 วัน, **B** กลับ.
+- **The battery log:** keymon writes "<time> <%> <charging 0/1>" to `.userdata/shared/battery.log` every 5 min (on
+  the clock's 5 min marks) and when the charger goes in or out. It keeps 7 days (trimmed once a day). Lines whose time
+  goes backwards (the clock was set) start over from there.
 
 ### 6.12 สุ่มเกม v4 (APPROVED 2026-12-06, mockup random_game_v4_wheel_gacha; replaces v2 of 2026-12-05)
 A page of the launcher, not an app of its own. User, 2026-12-06: choose the console first, on the เกม page's wheel;

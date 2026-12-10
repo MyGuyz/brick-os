@@ -1644,3 +1644,21 @@ Search "%s"	ค้นหา "%s"
 New search	ค้นหาใหม่
 Folder · %d games	โฟลเดอร์ · %d เกม
 Clear All Overrides	ล้างค่าเฉพาะเกมนี้ทั้งหมด
+This week	สัปดาห์นี้
+Play time	เวลาเล่น
+Now	ตอนนี้
+Week	สัปดาห์
+By game	รายเกม
+7 days	7 วัน
+%s more than the week before	มากกว่าสัปดาห์ก่อน %s
+%s less than the week before	น้อยกว่าสัปดาห์ก่อน %s
+Same as the week before	เท่ากับสัปดาห์ก่อน
+Nothing played this week	ยังไม่ได้เล่นในสัปดาห์นี้
+Fully charged	ชาร์จเต็มแล้ว
+Full in about %s	เต็มในราว %s
+About %s left	เหลือราว %s
+Logging every 5 min from now	เริ่มเก็บข้อมูลแล้ว ทุก 5 นาที
+24 h ago	24 ชม. ก่อน
+12 h	12 ชม.
+Last full charge %s	ชาร์จเต็มล่าสุด %s
+Not fully charged in 7 days	ไม่ได้ชาร์จเต็มใน 7 วัน

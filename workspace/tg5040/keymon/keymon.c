@@ -1,4 +1,5 @@
 #include <stdio.h>
+#include <time.h>
 #include <stdlib.h>
 #include <stdint.h>
 #include <unistd.h>
@@ -534,6 +535,46 @@ static void battery_toast(int pct) {
 			pic);
 	fclose(f);
 }
+// The battery log for สถิติ (DESIGN 6.11): "<time> <%> <charging>" every 5 min (on the clock's 5 min marks) and when
+// the charger goes in or out; 7 days kept, trimmed once a day. Nothing runs while asleep: the page shows the gap.
+#define BATTERY_LOG_PATH "/mnt/SDCARD/.userdata/shared/battery.log"
+#define BATTERY_LOG_DAYS 7
+static void battery_log_trim(time_t now) {
+	FILE* in = fopen(BATTERY_LOG_PATH, "r");
+	if (!in)
+		return;
+	FILE* out = fopen(BATTERY_LOG_PATH ".new", "w");
+	if (!out) {
+		fclose(in);
+		return;
+	}
+	char line[64];
+	long t;
+	while (fgets(line, sizeof(line), in))
+		if (sscanf(line, "%ld", &t) == 1 && t >= (long)now - BATTERY_LOG_DAYS * 86400L && t <= (long)now + 300)
+			fputs(line, out);
+	fclose(in);
+	fclose(out);
+	rename(BATTERY_LOG_PATH ".new", BATTERY_LOG_PATH);
+}
+static void battery_log(int cap, int usb) {
+	static time_t last_slot, last_trim;
+	static int last_usb = -1;
+	time_t now = time(NULL), slot = now - now % 300;
+	if (slot == last_slot && usb == last_usb)
+		return;
+	last_slot = slot, last_usb = usb;
+	if (now - last_trim > 86400 || now < last_trim) {
+		last_trim = now;
+		battery_log_trim(now);
+	}
+	FILE* f = fopen(BATTERY_LOG_PATH, "a");
+	if (!f)
+		return;
+	fprintf(f, "%ld %d %d\n", (long)now, cap > 100 ? 100 : cap, usb == 1);
+	fclose(f);
+}
+
 static void battery_watch(void) { // once a second from watchFnSwitch; reads the battery every 10 s
 	static int tick, warned = 100, off_wait = -1;
 	if (off_wait >= 0) { // 2 % flag up: the app in front powers off; none took it in 20 s: keymon does
@@ -551,6 +592,7 @@ static void battery_watch(void) { // once a second from watchFnSwitch; reads the
 	int cap = getInt(BATTERY_CAP_PATH), usb = getInt(BATTERY_USB_PATH);
 	if (cap <= 0)
 		return; // not readable
+	battery_log(cap, usb);
 	if (usb == 1 || cap > 10) {
 		warned = 100; // charging or charged: warn again next time
 		return;
