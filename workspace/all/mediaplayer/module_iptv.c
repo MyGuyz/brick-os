@@ -351,10 +351,10 @@ ModuleExitReason IPTVModule_run(SDL_Surface* screen) {
 			const CuratedTVChannel* channels = IPTV_curated_get_channels(curated_selected_country_code, &channel_count);
 
 			if (PAD_justRepeated(BTN_UP) && sorted_channel_count > 0) {
-				curated_channel_selected = (curated_channel_selected > 0) ? curated_channel_selected - 1 : sorted_channel_count - 1;
+				PAD_wrapNav(&curated_channel_selected, sorted_channel_count, BTN_UP, BTN_DOWN); // a fresh press wraps, a held one knocks
 				dirty = 1;
 			} else if (PAD_justRepeated(BTN_DOWN) && sorted_channel_count > 0) {
-				curated_channel_selected = (curated_channel_selected < sorted_channel_count - 1) ? curated_channel_selected + 1 : 0;
+				PAD_wrapNav(&curated_channel_selected, sorted_channel_count, BTN_UP, BTN_DOWN);
 				dirty = 1;
 			} else if (PAD_justRepeated(BTN_R1) && sorted_channel_count > 0) {
 				// L1/R1: jump by first letter (same convention as the country list).

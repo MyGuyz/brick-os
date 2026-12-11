@@ -345,15 +345,9 @@ static void rat_show_achievements(SDL_Surface* screen, const RAT_Game* game) {
 		GFX_startFrame();
 		PAD_poll();
 
-		// wrap around at both ends, like every other list in the firmware
-		if (PAD_justRepeated(BTN_DOWN) && count > 0) {
-			selected = (selected + 1) % count;
+		// a fresh press wraps at the ends, a held one stops there and knocks (DESIGN 5.7)
+		if (count > 0 && PAD_wrapNav(&selected, count, BTN_UP, BTN_DOWN))
 			dirty = true;
-		}
-		if (PAD_justRepeated(BTN_UP) && count > 0) {
-			selected = (selected - 1 + count) % count;
-			dirty = true;
-		}
 		if (PAD_pageNav(&selected, count, 5) > 0) // L2 / R2: a screen, no wrap (DESIGN 7.7)
 			dirty = true;
 		if (PAD_justPressed(BTN_B))
@@ -449,15 +443,9 @@ void RATBrowser_run(SDL_Surface* screen) {
 		GFX_startFrame();
 		PAD_poll();
 
-		// wrap around at both ends, like every other list in the firmware
-		if (PAD_justRepeated(BTN_DOWN) && count > 0) {
-			selected = (selected + 1) % count;
+		// a fresh press wraps at the ends, a held one stops there and knocks (DESIGN 5.7)
+		if (count > 0 && PAD_wrapNav(&selected, count, BTN_UP, BTN_DOWN))
 			dirty = true;
-		}
-		if (PAD_justRepeated(BTN_UP) && count > 0) {
-			selected = (selected - 1 + count) % count;
-			dirty = true;
-		}
 		if (PAD_pageNav(&selected, count, 5) > 0) // L2 / R2: a screen, no wrap (DESIGN 7.7)
 			dirty = true;
 		if (PAD_justPressed(BTN_B))

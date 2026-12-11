@@ -608,12 +608,15 @@ static inline int PAD_wrapStep(int* sel, int n, int dir, int fresh) {
 	return 2;
 }
 // The same from a pair of buttons (BTN_UP / BTN_DOWN or BTN_LEFT / BTN_RIGHT); 0 when neither moved.
+void BOS_bump(int dir); // common/ui/bos_motion.c: the knock and the nudge
 static inline int PAD_wrapNav(int* sel, int n, int btn_prev, int btn_next) {
-	if (PAD_justRepeated(btn_prev))
-		return PAD_wrapStep(sel, n, -1, PAD_justPressed(btn_prev));
-	if (PAD_justRepeated(btn_next))
-		return PAD_wrapStep(sel, n, 1, PAD_justPressed(btn_next));
-	return 0;
+	int dir = PAD_justRepeated(btn_prev) ? -1 : PAD_justRepeated(btn_next) ? 1 : 0;
+	if (!dir)
+		return 0;
+	int r = PAD_wrapStep(sel, n, dir, PAD_justPressed(dir < 0 ? btn_prev : btn_next));
+	if (r < 0)
+		BOS_bump(dir); // held against an end: it stops there and knocks
+	return r;
 }
 // A grid read row by row (`cols` across): Left / Right go along the reading order (past a row's end to the next
 // row's start), Up / Down by a row keeping the column (a short last row: its last tile). The ends wrap as above.

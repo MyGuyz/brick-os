@@ -436,11 +436,11 @@ ModuleExitReason PodcastModule_run(SDL_Surface* screen) {
 								  PAD_justRepeated(BTN_RIGHT))) {
 				// at an edge: nothing
 			} else if (PAD_justRepeated(BTN_UP) && total > 0) {
-				podcast_menu_selected = (podcast_menu_selected > 0) ? podcast_menu_selected - 1 : total - 1;
+				PAD_wrapNav(&podcast_menu_selected, total, BTN_UP, BTN_DOWN); // a fresh press wraps, a held one knocks
 				Podcast_clearTitleScroll();
 				dirty = 1;
 			} else if (PAD_justRepeated(BTN_DOWN) && total > 0) {
-				podcast_menu_selected = (podcast_menu_selected < total - 1) ? podcast_menu_selected + 1 : 0;
+				PAD_wrapNav(&podcast_menu_selected, total, BTN_UP, BTN_DOWN);
 				Podcast_clearTitleScroll();
 				dirty = 1;
 			} else if (PAD_justPressed(BTN_A) && total > 0) {
@@ -540,10 +540,10 @@ ModuleExitReason PodcastModule_run(SDL_Surface* screen) {
 			Podcast_update();
 
 			if (PAD_justRepeated(BTN_UP)) {
-				podcast_manage_selected = (podcast_manage_selected > 0) ? podcast_manage_selected - 1 : PODCAST_MANAGE_COUNT - 1;
+				PAD_wrapNav(&podcast_manage_selected, PODCAST_MANAGE_COUNT, BTN_UP, BTN_DOWN); // a fresh press wraps, a held one knocks
 				dirty = 1;
 			} else if (PAD_justRepeated(BTN_DOWN)) {
-				podcast_manage_selected = (podcast_manage_selected < PODCAST_MANAGE_COUNT - 1) ? podcast_manage_selected + 1 : 0;
+				PAD_wrapNav(&podcast_manage_selected, PODCAST_MANAGE_COUNT, BTN_UP, BTN_DOWN);
 				dirty = 1;
 			} else if (PAD_justPressed(BTN_A)) {
 				switch (podcast_manage_selected) {
@@ -625,11 +625,11 @@ ModuleExitReason PodcastModule_run(SDL_Surface* screen) {
 				} else if ((PAD_justRepeated(BTN_UP) || PAD_justRepeated(BTN_DOWN) || PAD_justRepeated(BTN_LEFT) ||
 									  PAD_justRepeated(BTN_RIGHT))) {
 				} else if (PAD_justRepeated(BTN_UP) && count > 0) {
-					podcast_top_shows_selected = (podcast_top_shows_selected > 0) ? podcast_top_shows_selected - 1 : count - 1;
+					PAD_wrapNav(&podcast_top_shows_selected, count, BTN_UP, BTN_DOWN); // a fresh press wraps, a held one knocks
 					Podcast_clearTitleScroll();
 					dirty = 1;
 				} else if (PAD_justRepeated(BTN_DOWN) && count > 0) {
-					podcast_top_shows_selected = (podcast_top_shows_selected < count - 1) ? podcast_top_shows_selected + 1 : 0;
+					PAD_wrapNav(&podcast_top_shows_selected, count, BTN_UP, BTN_DOWN);
 					Podcast_clearTitleScroll();
 					dirty = 1;
 				} else if (PAD_justPressed(BTN_A) && count > 0) {
@@ -703,11 +703,11 @@ ModuleExitReason PodcastModule_run(SDL_Surface* screen) {
 				} else if ((PAD_justRepeated(BTN_UP) || PAD_justRepeated(BTN_DOWN) || PAD_justRepeated(BTN_LEFT) ||
 									  PAD_justRepeated(BTN_RIGHT))) {
 				} else if (PAD_justRepeated(BTN_UP) && count > 0) {
-					podcast_search_selected = (podcast_search_selected > 0) ? podcast_search_selected - 1 : count - 1;
+					PAD_wrapNav(&podcast_search_selected, count, BTN_UP, BTN_DOWN); // a fresh press wraps, a held one knocks
 					Podcast_clearTitleScroll();
 					dirty = 1;
 				} else if (PAD_justRepeated(BTN_DOWN) && count > 0) {
-					podcast_search_selected = (podcast_search_selected < count - 1) ? podcast_search_selected + 1 : 0;
+					PAD_wrapNav(&podcast_search_selected, count, BTN_UP, BTN_DOWN);
 					Podcast_clearTitleScroll();
 					dirty = 1;
 				} else if (PAD_justPressed(BTN_A) && count > 0) {
@@ -803,11 +803,11 @@ ModuleExitReason PodcastModule_run(SDL_Surface* screen) {
 				dirty = 1;
 
 			if (PAD_justRepeated(BTN_UP) && count > 0) {
-				podcast_episodes_selected = (podcast_episodes_selected > 0) ? podcast_episodes_selected - 1 : count - 1;
+				PAD_wrapNav(&podcast_episodes_selected, count, BTN_UP, BTN_DOWN); // a fresh press wraps, a held one knocks
 				Podcast_clearTitleScroll();
 				dirty = 1;
 			} else if (PAD_justRepeated(BTN_DOWN) && count > 0) {
-				podcast_episodes_selected = (podcast_episodes_selected < count - 1) ? podcast_episodes_selected + 1 : 0;
+				PAD_wrapNav(&podcast_episodes_selected, count, BTN_UP, BTN_DOWN);
 				Podcast_clearTitleScroll();
 				dirty = 1;
 			} else if (PAD_justPressed(BTN_A) && count > 0 && feed) {
@@ -903,11 +903,11 @@ ModuleExitReason PodcastModule_run(SDL_Surface* screen) {
 				dirty = 1;
 
 			if (PAD_justRepeated(BTN_UP) && queue_count > 0) {
-				podcast_queue_selected = (podcast_queue_selected > 0) ? podcast_queue_selected - 1 : queue_count - 1;
+				PAD_wrapNav(&podcast_queue_selected, queue_count, BTN_UP, BTN_DOWN); // a fresh press wraps, a held one knocks
 				Podcast_clearTitleScroll();
 				dirty = 1;
 			} else if (PAD_justRepeated(BTN_DOWN) && queue_count > 0) {
-				podcast_queue_selected = (podcast_queue_selected < queue_count - 1) ? podcast_queue_selected + 1 : 0;
+				PAD_wrapNav(&podcast_queue_selected, queue_count, BTN_UP, BTN_DOWN);
 				Podcast_clearTitleScroll();
 				dirty = 1;
 			} else if (PAD_justPressed(BTN_B)) {

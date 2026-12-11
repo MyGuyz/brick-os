@@ -1621,7 +1621,7 @@ int main(int argc, char* argv[]) {
 
 		case STATE_READY:
 			if (PAD_justRepeated(BTN_UP) || PAD_justRepeated(BTN_DOWN)) {
-				home_sel = (home_sel + (PAD_justRepeated(BTN_UP) ? 2 : 1)) % 3;
+				PAD_wrapNav(&home_sel, 3, BTN_UP, BTN_DOWN);
 				if (home_sel < 2)
 					via_cable = home_sel == 0;
 				dirty = true;

@@ -1215,10 +1215,8 @@ static int run_detail(AddonEntry* e) {
 		if (PAD_justPressed(BTN_B))
 			break;
 		bool xd_un = false; // A on the uninstall row
-		if (xd_count(e) > 1 && (PAD_justRepeated(BTN_UP) || PAD_justRepeated(BTN_DOWN))) {
-			xd_sel = !xd_sel;
+		if (xd_count(e) > 1 && PAD_wrapNav(&xd_sel, 2, BTN_UP, BTN_DOWN))
 			dirty = true;
-		}
 		if (xd_sel == 1 && PAD_justPressed(BTN_A))
 			xd_un = true;
 		if (PAD_justPressed(BTN_A) && !xd_un) {

@@ -710,10 +710,8 @@ static int addressPad(char* out, size_t size) { // 1 join, 0 back
 	while (1) {
 		GFX_startFrame();
 		PAD_poll();
-		if (PAD_justRepeated(BTN_UP))
-			row = (row + 3) % 4, dirty = true;
-		if (PAD_justRepeated(BTN_DOWN))
-			row = (row + 1) % 4, dirty = true;
+		if (PAD_wrapNav(&row, 4, BTN_UP, BTN_DOWN))
+			dirty = true;
 		int step = 1; // the empty corners are passed over in the direction of the move (left: leftwards)
 		if (PAD_justRepeated(BTN_LEFT))
 			col = (col + 3) % 4, step = 3, dirty = true;

@@ -527,7 +527,13 @@ static int OptionAchievements_openMenu(MenuList* list, int i) {
 
 		int end = MIN(start + max_visible, filtered_count);
 
-		if (PAD_justRepeated(BTN_UP)) {
+		if (PAD_justRepeated(BTN_UP) && selected == 0 && !PAD_justPressed(BTN_UP)) {
+			BOS_bump(-1); // held at the top: it stops there and knocks; a fresh press wraps (DESIGN 5.7)
+			dirty = true;
+		} else if (PAD_justRepeated(BTN_DOWN) && selected == filtered_count - 1 && !PAD_justPressed(BTN_DOWN)) {
+			BOS_bump(1);
+			dirty = true;
+		} else if (PAD_justRepeated(BTN_UP)) {
 			selected--;
 			if (selected < 0) {
 				selected = filtered_count - 1;
@@ -796,10 +802,8 @@ static void Options_saveSheet(void) {
 	while (1) {
 		GFX_startFrame();
 		PAD_poll();
-		if (PAD_justRepeated(BTN_UP))
-			sel = (sel + 2) % 3, dirty = true;
-		else if (PAD_justRepeated(BTN_DOWN))
-			sel = (sel + 1) % 3, dirty = true;
+		if (PAD_wrapNav(&sel, 3, BTN_UP, BTN_DOWN))
+			dirty = true;
 		else if (PAD_justPressed(BTN_A)) {
 			which = sel;
 			break;
@@ -876,11 +880,12 @@ int Menu_options(MenuList* list) {
 
 		GFX_startFrame();
 		PAD_poll();
-		if (PAD_justRepeated(BTN_UP)) {
-			selected = optStep(items, count, selected, -1);
-			dirty = true;
-		} else if (PAD_justRepeated(BTN_DOWN)) {
-			selected = optStep(items, count, selected, 1);
+		if (PAD_justRepeated(BTN_UP) || PAD_justRepeated(BTN_DOWN)) {
+			int dir = PAD_justRepeated(BTN_UP) ? -1 : 1, to = optStep(items, count, selected, dir);
+			if ((dir < 0 ? to > selected : to < selected) && !PAD_justPressed(dir < 0 ? BTN_UP : BTN_DOWN))
+				BOS_bump(dir); // held past an end: it stops there and knocks; a fresh press wraps (DESIGN 5.7)
+			else
+				selected = to;
 			dirty = true;
 		} else if (heads && (PAD_justPressed(BTN_L1) || PAD_justPressed(BTN_R1))) {
 			// L1 / R1: the previous / next section (DESIGN.md 7.1a)
